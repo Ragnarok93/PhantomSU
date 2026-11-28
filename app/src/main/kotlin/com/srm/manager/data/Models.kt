@@ -1,0 +1,139 @@
+package com.srm.manager.data
+
+/** Raw result of one on-device command. */
+data class CommandResult(val exit: Int, val stdout: String, val stderr: String)
+
+/** Why a page cannot show live data. */
+enum class ServiceState { READY, DOWN, GATEWAY_UNAVAILABLE, DENIED }
+
+/**
+ * Decides whether a command that failed means "the root service is not running"
+ * or "the service answered and refused". A refusal is a *working* service: it
+ * must never be shown as the service-down state.
+ */
+object ServiceClassifier {
+    fun classify(result: CommandResult): ServiceState {
+        val err = result.stderr.trim()
+        val out = result.stdout.trim()
+        if (err.contains("authentication failed", ignoreCase = true)) return ServiceState.DENIED
+        // The srm client prints OK payloads without the prefix and exits 0.
+        if (result.exit == 0) return ServiceState.READY
+        if (out.startsWith("OK")) return ServiceState.READY
+        if (err.contains("direct root gateway", ignoreCase = true)) {
+            return ServiceState.GATEWAY_UNAVAILABLE
+        }
+        if (result.exit == 127 ||
+            err.contains("cannot connect", ignoreCase = true) ||
+            err.contains("No such file", ignoreCase = true) ||
+            err.contains("not found", ignoreCase = true)
+        ) {
+            return ServiceState.DOWN
+        }
+        // ERR from the daemon: it is alive and refused this request. The srm
+        // client prints that refusal on stderr, so both streams count.
+        if (out.startsWith("ERR") || err.contains("ERR ")) return ServiceState.READY
+        return if (result.exit == 0) ServiceState.READY else ServiceState.DOWN
+    }
+}
+
+/** Everything the four pages render, gathered in one refresh. */
+data class ManagerSnapshot(
+    val service: ServiceState = ServiceState.DOWN,
+    val serviceDetail: String = "",
+    val sessions: List<SessionInfo> = emptyList(),
+    val moduleSessionId: Long? = null,
+    val modules: List<ModuleInfo> = emptyList(),
+    val moduleError: String? = null,
+    val policy: List<PolicyRule> = emptyList(),
+    val audit: List<AuditEntry> = emptyList(),
+    val diag: DiagInfo? = null,
+    val probe: ProbeResult? = null,
+    val selinux: String = "unavailable",
+    val kernel: KernelInventory = KernelInventory(),
+    val actorUid: Int = -1,
+    /** GhostLock uid-0 client session, reported by the gateway (srm itself stays uid 2000). */
+    val sessionLive: Boolean = false,
+    val sessionPid: String = "",
+    val refreshedAt: String = "",
+) {
+    val pending: List<AccessRequest> get() = SrmFormat.pendingRequests(audit, policy)
+    val authorized: List<PolicyRule> get() = policy.filter { it.allow }
+    val serviceDown: Boolean get() = service != ServiceState.READY
+}
+
+/** Read-only kernel facts, available independently of the SRM daemon. */
+data class KernelInventory(
+    val release: String? = null,
+    val modules: List<String>? = null,
+) {
+    companion object {
+        fun from(release: CommandResult, modules: CommandResult): KernelInventory = KernelInventory(
+            release = release.stdout.trim().takeIf { release.exit == 0 && it.isNotEmpty() },
+            modules = modules.stdout.lineSequence()
+                .map { it.trim().substringBefore(' ') }
+                .filter { it.isNotEmpty() }
+                .sorted()
+                .toList()
+                .takeIf { modules.exit == 0 },
+        )
+    }
+}
+
+/** Gateway-reported GhostLock session state (see tools/srm_gateway.sh). */
+data class SessionProbe(
+    val live: Boolean = false,
+    val pid: String = "",
+    val clientUid: Int = -1,
+    val srmUid: Int = -1,
+    val reason: String = "",
+)
+
+/** Settings persisted in SharedPreferences; the codec is host-testable. */
+data class ManagerSettings(
+    val useDirectGateway: Boolean = true,
+    val autoCloseMinutes: Int = 5,
+    val auditRetentionDays: Int = 7,
+)
+
+object SettingsCodec {
+    const val KEY_USE_DIRECT_GATEWAY = "use_direct_gateway"
+    const val KEY_AUTO_CLOSE_MINUTES = "auto_close_minutes"
+    const val KEY_AUDIT_RETENTION_DAYS = "audit_retention_days"
+
+    val DEFAULTS = ManagerSettings()
+
+    fun encode(settings: ManagerSettings): Map<String, String> = mapOf(
+        KEY_USE_DIRECT_GATEWAY to settings.useDirectGateway.toString(),
+        KEY_AUTO_CLOSE_MINUTES to settings.autoCloseMinutes.toString(),
+        KEY_AUDIT_RETENTION_DAYS to settings.auditRetentionDays.toString(),
+    )
+
+    /** Unknown or malformed values fall back to the default, never crash. */
+    fun decode(values: Map<String, String?>): ManagerSettings {
+        val useDirectGateway = values[KEY_USE_DIRECT_GATEWAY]?.toBooleanStrictOrNull() ?: DEFAULTS.useDirectGateway
+        val autoClose = values[KEY_AUTO_CLOSE_MINUTES]?.toIntOrNull()
+            ?.coerceIn(0, 120) ?: DEFAULTS.autoCloseMinutes
+        val retention = values[KEY_AUDIT_RETENTION_DAYS]?.toIntOrNull()
+            ?.coerceIn(1, 365) ?: DEFAULTS.auditRetentionDays
+        return ManagerSettings(useDirectGateway, autoClose, retention)
+    }
+}
+
+/** User-facing text for a page that has no live service. */
+object ServiceText {
+    fun headline(state: ServiceState): String = when (state) {
+        ServiceState.READY -> "Root service running"
+        ServiceState.DOWN -> "Root service not running"
+        ServiceState.GATEWAY_UNAVAILABLE -> "Direct root gateway unavailable"
+        ServiceState.DENIED -> "Authentication refused"
+    }
+
+    fun detail(state: ServiceState, raw: String): String = when (state) {
+        ServiceState.READY -> raw
+        ServiceState.DOWN ->
+            "srmd is not listening. Start the GhostLock session and run srmd, then retry."
+        ServiceState.GATEWAY_UNAVAILABLE ->
+            "The GhostLock uid 0 gateway is not available. Do not start a second chain; return after the gateway is installed."
+        ServiceState.DENIED -> "srmd refused the shared token: restart srmd and retry."
+    }
+}
