@@ -948,17 +948,23 @@ class GhostlockViewModel(
         }
         val useShizuku = snapshot.shizukuEnabled
         val pair = snapshot.cpuPairs.getOrNull(snapshot.selectedCpuPair) ?: return
-        if (!beginOperation()) return
+        if (!beginOperation(showLogSheet = false, rootRun = true)) return
         send(GhostlockEffect.KeepScreenAwake(true))
         appendLog("==== start ${if (useShizuku) "Shizuku/V20" else "base"} ====")
         appendLog("cpu pair: ${snapshot.cpuPairLabels.getOrElse(snapshot.selectedCpuPair) { pair.toString() }}")
         viewModelScope.launch(Dispatchers.IO) {
+            var result: RootRunResult = RootRunResult.Interrupted
             try {
                 val code = runExploitUseCase(pair, useShizuku, ::appendLog)
+                result = RootRunResult.Completed(code)
                 appendLog(if (code == 0) "result: exploit completed" else "result: exploit failed (exit code=$code)")
                 appendLog("exit code=$code")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                appendLog("result: operation failed (${error.message ?: error.javaClass.simpleName})")
             } finally {
-                endOperation()
+                endOperation(result)
                 send(GhostlockEffect.KeepScreenAwake(false))
             }
         }
@@ -1537,7 +1543,7 @@ class GhostlockViewModel(
         mutableState.update { it.copy(logLines = it.logLines + uiLine) }
     }
 
-    private fun beginOperation(showLogSheet: Boolean = true): Boolean {
+    private fun beginOperation(showLogSheet: Boolean = true, rootRun: Boolean = false): Boolean {
         if (running) return false
         running = true
         mutableState.update {
@@ -1548,15 +1554,24 @@ class GhostlockViewModel(
                     executionSheetDismissible = false,
                 )
             } else {
-                it.copy(running = true)
+                it.copy(
+                    running = true,
+                    rootRunResult = if (rootRun) RootRunResult.Running else it.rootRunResult,
+                )
             }
         }
         return true
     }
 
-    private fun endOperation() {
+    private fun endOperation(rootResult: RootRunResult? = null) {
         running = false
-        mutableState.update { it.copy(running = false, executionSheetDismissible = true) }
+        mutableState.update {
+            it.copy(
+                running = false,
+                executionSheetDismissible = true,
+                rootRunResult = rootResult ?: it.rootRunResult,
+            )
+        }
     }
 
     private fun send(effect: GhostlockEffect) {

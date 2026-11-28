@@ -110,6 +110,7 @@ data class GhostlockUiState(
     val shizukuEnabled: Boolean = false,
     val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_REQUIRED,
     val running: Boolean = false,
+    val rootRunResult: RootRunResult = RootRunResult.Idle,
     val cpuPairLabels: List<String> = emptyList(),
     val cpuPairIndex: Int = 0,
     /** CPU pair from the resolved profile when it differs from the device pick. */
@@ -178,6 +179,14 @@ data class GhostlockUiState(
     val selectedManagerPackage: String? = null,
     val managerPickerVisible: Boolean = false,
 )
+
+/** Presentation status for the last run, separate from persistent root service status. */
+sealed interface RootRunResult {
+    data object Idle : RootRunResult
+    data object Running : RootRunResult
+    data class Completed(val exitCode: Int) : RootRunResult
+    data object Interrupted : RootRunResult
+}
 
 enum class DialogType { NONE, LIST, INPUT, CONFIRM, NOTICE }
 
@@ -296,7 +305,7 @@ internal fun syncNavigationPath(backStack: NavBackStack, desired: List<Ghostlock
     backStack.addAll(desired.drop(common))
 }
 
-private fun closeScreen(screen: GhostlockScreen, actions: GhostlockActions) {
+internal fun closeScreen(screen: GhostlockScreen, actions: GhostlockActions) {
     when (screen) {
         GhostlockScreen.Main -> Unit
         GhostlockScreen.Advanced -> actions.onCloseAdvanced()

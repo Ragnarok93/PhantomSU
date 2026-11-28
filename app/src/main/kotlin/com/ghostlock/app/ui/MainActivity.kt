@@ -284,10 +284,9 @@ private fun PhantomSuRoute(
         }
     PhantomSuApp(
         state = state,
-        onRun = viewModel::onRun,
+        actions = actions,
         manager = {
             ManagerTheme { ManagerApp(managerController, embedded = true) }
         },
-        legacyTools = { GhostlockApp(state = state, actions = actions) },
     )
 }

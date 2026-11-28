@@ -2,6 +2,19 @@ package com.ghostlock.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.ghostlock.app.R
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,7 +38,7 @@ import com.ghostlock.app.domain.model.ShizukuStatus
 // Feature routes, not embedded applications. The host owns navigation and insets.
 internal enum class PhantomPage(val title: String) {
     Home("PhantomSU"), Apps("Superuser"), Modules("Modules"), Settings("Settings"),
-    Diagnostics("Diagnostics"), About("About"), Profile("Advanced profile")
+    Diagnostics("Diagnostics"), About("About"), Profile("Advanced profile"), RunLogs("Run logs")
 }
 
 internal val LocalPhantomPage = compositionLocalOf<PhantomPage?> { null }
@@ -41,27 +54,36 @@ private val primaryPages = listOf(
 @Composable
 fun PhantomSuApp(
     state: GhostlockUiState,
-    onRun: () -> Unit,
+    actions: GhostlockActions,
     manager: @Composable () -> Unit,
-    legacyTools: @Composable () -> Unit,
 ) {
     PhantomSuTheme {
         var page by rememberSaveable { mutableStateOf(PhantomPage.Home) }
         val detail = page == PhantomPage.Diagnostics || page == PhantomPage.About ||
-            page == PhantomPage.Profile
+            page == PhantomPage.Profile || page == PhantomPage.RunLogs
         val selected = if (detail) PhantomPage.Settings else page
-        BackHandler(enabled = page != PhantomPage.Home) {
-            page = if (detail) PhantomPage.Settings else PhantomPage.Home
+        val profileScreen = navigationPath(state).last()
+        val navigateBack: () -> Unit = {
+            if (page == PhantomPage.Profile && profileScreen != GhostlockScreen.Main &&
+                profileScreen != GhostlockScreen.Advanced) {
+                closeScreen(profileScreen, actions)
+            } else {
+                if (page == PhantomPage.Profile) actions.onCloseAdvanced()
+                page = if (detail) PhantomPage.Settings else PhantomPage.Home
+            }
         }
+        BackHandler(enabled = page != PhantomPage.Home && !state.dialogVisible &&
+            !state.overwriteDialogVisible && state.userProfileDeleteTarget == null &&
+            !state.managerPickerVisible, onBack = navigateBack)
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
-                    title = { Text(page.title, fontWeight = FontWeight.SemiBold) },
+                    title = { Text(if (page == PhantomPage.Profile) profileTitle(profileScreen) else page.title, fontWeight = FontWeight.SemiBold) },
                     navigationIcon = {
-                        if (detail) IconButton(onClick = { page = PhantomPage.Settings }) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to settings")
+                        if (detail) IconButton(onClick = navigateBack) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -86,12 +108,13 @@ fun PhantomSuApp(
             },
         ) { padding ->
             CompositionLocalProvider(LocalPhantomPage provides page) {
-                // The unavailable legacy profile source owns its own scrolling.
-                // Keep it reachable as an advanced detail until its controls are extracted.
+                // Detail lists own their scroll state; the host owns bars and insets.
                 if (page == PhantomPage.Profile) {
                     Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                        legacyTools()
+                        key(profileScreen) { ProfileDetail(profileScreen, state, actions) }
                     }
+                } else if (page == PhantomPage.RunLogs) {
+                    RunLogsPage(state, actions, Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding))
                 } else key(page) {
                     Column(
                         Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
@@ -100,7 +123,7 @@ fun PhantomSuApp(
                     ) {
                         when (page) {
                             PhantomPage.Home -> {
-                                RootStatus(state, onRun)
+                                RootStatus(state, actions::onRun) { page = PhantomPage.RunLogs }
                                 manager()
                                 PhantomGroup("Device information") {
                                     PhantomDetail("Device", state.deviceName.ifBlank { "Unknown device" })
@@ -111,17 +134,19 @@ fun PhantomSuApp(
                             PhantomPage.Apps, PhantomPage.Modules, PhantomPage.Diagnostics, PhantomPage.About -> manager()
                             PhantomPage.Settings -> {
                                 PhantomGroup("Root configuration") {
-                                    PhantomDetail("Shizuku", shizukuLine(state))
+                                    ProfileLink("Shizuku", actions::onStatusClick, shizukuLine(state), enabled = !state.running)
                                     HorizontalDivider()
-                                    PhantomDetail("CPU pair", state.cpuPairLabels.getOrNull(state.cpuPairIndex) ?: "Not selected")
-                                    TextButton(onClick = { page = PhantomPage.Profile }, enabled = !state.running) {
-                                        Text("Advanced profile settings")
-                                    }
+                                    ProfileLink("Advanced profile settings", {
+                                        actions.onOpenAdvanced()
+                                        page = PhantomPage.Profile
+                                    }, "Profile configuration, parameters and log export", enabled = !state.running)
                                 }
                                 PhantomGroup("System") {
-                                    TextButton(onClick = { page = PhantomPage.Diagnostics }) { Text("Diagnostics and audit log") }
+                                    ProfileLink("Run logs", { page = PhantomPage.RunLogs }, "View and copy operation output")
                                     HorizontalDivider()
-                                    TextButton(onClick = { page = PhantomPage.About }) { Text("About PhantomSU") }
+                                    ProfileLink("Diagnostics and audit log", { page = PhantomPage.Diagnostics })
+                                    HorizontalDivider()
+                                    ProfileLink("About PhantomSU", { page = PhantomPage.About })
                                 }
                                 PhantomGroup("Compatibility") {
                                     Text("Root access on this stock kernel requires explicit application integration. System-wide su interception is unavailable.",
@@ -129,28 +154,59 @@ fun PhantomSuApp(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                            PhantomPage.Profile -> Unit
+                            PhantomPage.Profile, PhantomPage.RunLogs -> Unit
                         }
                         Spacer(Modifier.height(8.dp))
                     }
                 }
             }
         }
+        PhantomProfileDialogs(state, actions)
     }
 }
 
 @Composable
-private fun RootStatus(state: GhostlockUiState, onRun: () -> Unit) {
+private fun RootStatus(state: GhostlockUiState, onRun: () -> Unit, onLogs: () -> Unit) {
     PhantomGroup("Root access") {
         Text(
-            when {
-                state.running -> "Operation in progress"
-                !state.kernelSupported -> "No matching device profile"
-                else -> "Device profile available"
+            when (val result = state.rootRunResult) {
+                RootRunResult.Running -> "Starting root session"
+                is RootRunResult.Completed -> if (result.exitCode == 0) "Run completed successfully" else "Run failed"
+                RootRunResult.Interrupted -> "Run interrupted"
+                RootRunResult.Idle -> if (state.kernelSupported) "Device profile available" else "No matching device profile"
             },
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
         )
+        when (val result = state.rootRunResult) {
+            RootRunResult.Running -> {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.primaryContainer,
+                )
+                Text("Operation in progress…", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+            is RootRunResult.Completed -> {
+                val successful = result.exitCode == 0
+                Row(
+                    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val tone = if (successful) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    Icon(if (successful) Icons.Rounded.CheckCircleOutline else Icons.Rounded.ErrorOutline, null, tint = tone)
+                    Text(if (successful) "Success • Exit code 0" else "Failure • Exit code ${result.exitCode}", color = tone)
+                }
+                TextButton(onClick = onLogs) { Text("View run logs") }
+            }
+            RootRunResult.Interrupted -> {
+                Text("The operation did not return a result.", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onLogs) { Text("View run logs") }
+            }
+            RootRunResult.Idle -> Unit
+        }
         Text("Device-wide root status requires a verified gateway. A supported profile or ready Shizuku connection alone does not mean root is active.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         PhantomDetail("Shizuku", shizukuLine(state))
@@ -158,7 +214,7 @@ private fun RootStatus(state: GhostlockUiState, onRun: () -> Unit) {
             onClick = onRun,
             enabled = state.kernelSupported && !state.running,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Start root session") }
+        ) { Text(if (state.rootRunResult == RootRunResult.Running) "Starting…" else "Start root session") }
         Text("Do not start another session if a chain is already active.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -219,4 +275,67 @@ internal fun PhantomSuTheme(content: @Composable () -> Unit) {
         onErrorContainer = Color(0xFF410002),
     )
     MaterialTheme(colorScheme = colors, content = content)
+}
+
+
+@Composable
+private fun profileTitle(screen: GhostlockScreen): String = when (screen) {
+    GhostlockScreen.Main, GhostlockScreen.Advanced -> stringResource(R.string.advanced_settings)
+    GhostlockScreen.Parameters -> stringResource(R.string.parameters)
+    GhostlockScreen.LoadConfig -> stringResource(R.string.load_config_title)
+    GhostlockScreen.Builtin -> stringResource(R.string.load_builtin_profile)
+    is GhostlockScreen.UserProfileDetail -> stringResource(R.string.user_profile_detail)
+    GhostlockScreen.ProfileOverride -> stringResource(R.string.override_title)
+    GhostlockScreen.AdvancedOverride -> stringResource(R.string.debug_profile_override)
+    GhostlockScreen.About -> "About PhantomSU"
+}
+
+@Composable
+private fun ProfileDetail(screen: GhostlockScreen, state: GhostlockUiState, actions: GhostlockActions) {
+    when (screen) {
+        GhostlockScreen.Main, GhostlockScreen.Advanced -> AdvancedScreen(state, actions)
+        GhostlockScreen.Parameters -> ParameterScreen(state, actions)
+        GhostlockScreen.LoadConfig -> LoadConfigScreen(state, actions)
+        GhostlockScreen.Builtin -> BuiltinProfileScreen(state, actions)
+        is GhostlockScreen.UserProfileDetail -> UserProfileDetailScreen(state, actions, screen.name)
+        GhostlockScreen.ProfileOverride -> ProfileOverrideScreen(state, actions)
+        GhostlockScreen.AdvancedOverride -> AdvancedOverrideScreen(state, actions)
+        GhostlockScreen.About -> Text("PhantomSU")
+    }
+}
+
+@Composable
+private fun RunLogsPage(state: GhostlockUiState, actions: GhostlockActions, modifier: Modifier) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.logLines.size) {
+        if (state.logLines.isNotEmpty()) listState.scrollToItem(state.logLines.lastIndex)
+    }
+    Column(modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PhantomGroup("Operation output") {
+            Text(if (state.running) "Operation in progress" else if (state.logLines.isEmpty()) "No run logs yet" else "Operation output for this app session",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.running) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)))
+            TextButton(onClick = actions::onCopyLogs, enabled = state.logLines.isNotEmpty()) { Text("Copy logs") }
+        }
+        Card(Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            if (state.logLines.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Logs will appear here after an operation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else SelectionContainer {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(state.logLines) { line ->
+                        Text(line.text.trimEnd('\r', '\n'), fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall, color = when (line.color) {
+                                0xFFFF6B6B.toInt() -> MaterialTheme.colorScheme.error
+                                0xFF5FD68A.toInt(), 0xFF60A5FA.toInt() -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurface
+                            })
+                    }
+                }
+            }
+        }
+    }
 }
