@@ -58,27 +58,20 @@ import androidx.compose.ui.unit.sp
 import com.srm.manager.ManagerController
 import com.srm.manager.UiState
 import com.ghostlock.app.BuildConfig
+import com.ghostlock.app.ui.LocalPhantomPage
+import com.ghostlock.app.ui.PhantomPage
+import com.ghostlock.app.ui.PhantomGroup
+import com.ghostlock.app.ui.PhantomSuTheme
 import com.srm.manager.data.ManagerSnapshot
 import com.srm.manager.data.PolicyRule
 import com.srm.manager.data.ServiceState
 import com.srm.manager.data.ServiceText
 import com.srm.manager.data.SessionInfo
 
-/** Palette mirrored from ghostlock-app/res/values/colors.xml so both apps agree. */
-private val ManagerColors = lightColorScheme(
-    primary = Color(0xFF2563EB),
-    onPrimary = Color.White,
-    background = Color(0xFFF7F8FA),
-    onBackground = Color(0xFF111827),
-    surface = Color.White,
-    onSurface = Color(0xFF111827),
-    onSurfaceVariant = Color(0xFF6B7280),
-    error = Color(0xFFB91C1C),
-)
-
+// When hosted, inherit the one PhantomSU Material 3 theme.
 @Composable
 fun ManagerTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = ManagerColors, content = content)
+    if (LocalPhantomPage.current != null) content() else PhantomSuTheme(content)
 }
 
 private enum class Page(val title: String, val glyph: String) {
@@ -92,6 +85,20 @@ private enum class Page(val title: String, val glyph: String) {
 @Composable
 fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
     val state by controller.state.collectAsState()
+    val hostPage = LocalPhantomPage.current
+    if (hostPage != null) {
+        LaunchedEffect(hostPage) { controller.refresh() }
+        ManagerFeedback(state, controller)
+        when (hostPage) {
+            PhantomPage.Home -> ManagerOverview(state, controller)
+            PhantomPage.Apps -> SuperuserScreen(state, controller)
+            PhantomPage.Modules -> ModulesScreen(state, controller)
+            PhantomPage.Diagnostics -> DiagnosticsScreen(state, controller)
+            PhantomPage.About -> AboutScreen(state)
+            else -> Unit
+        }
+        return
+    }
     var page by rememberSaveable { mutableStateOf(Page.Superuser) }
     val pageScroll = rememberScrollState()
 
@@ -160,18 +167,7 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
                 .verticalScroll(pageScroll)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            state.message?.let { message ->
-                MessageCard(message) { controller.consumeMessage() }
-                Spacer(Modifier.height(12.dp))
-            }
-            if (state.busy) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.width(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Working…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(12.dp))
-            }
+            ManagerFeedback(state, controller)
             when (page) {
                 Page.Superuser -> SuperuserScreen(state, controller)
                 Page.Modules -> ModulesScreen(state, controller)
@@ -184,8 +180,48 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
 }
 
 @Composable
+private fun ManagerFeedback(state: UiState, controller: ManagerController) {
+    state.message?.let { message ->
+        MessageCard(message) { controller.consumeMessage() }
+        Spacer(Modifier.height(12.dp))
+    }
+    if (state.busy) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(modifier = Modifier.width(18.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+            Text("Working…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun ManagerOverview(state: UiState, controller: ManagerController) {
+    val snapshot = state.snapshot
+    SectionCard("Root service") {
+        Text(
+            when {
+                snapshot.serviceDown -> ServiceText.headline(snapshot.service)
+                snapshot.sessionLive -> "Root client session reported live"
+                else -> "Service reachable; no live root session reported"
+            },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        if (snapshot.serviceDown) {
+            Text(ServiceText.detail(snapshot.service, snapshot.serviceDetail),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            InfoRow("Pending requests", snapshot.pending.size.toString())
+            InfoRow("Authorized apps", snapshot.authorized.size.toString())
+        }
+        TextButton(onClick = { controller.refresh() }, enabled = !state.busy) { Text("Refresh status") }
+    }
+}
+
+@Composable
 private fun MessageCard(message: String, onDismiss: () -> Unit) {
-    Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFEEF2FF))) {
+    Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -198,19 +234,7 @@ private fun MessageCard(message: String, onDismiss: () -> Unit) {
 
 @Composable
 private fun SectionCard(title: String?, content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            if (title != null) {
-                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Spacer(Modifier.height(10.dp))
-            }
-            content()
-        }
-    }
+    PhantomGroup(title, content)
 }
 
 @Composable
@@ -227,19 +251,19 @@ private fun ServiceBanner(snapshot: ManagerSnapshot, onRetry: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(
                 ServiceText.headline(snapshot.service),
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFB91C1C),
+                color = MaterialTheme.colorScheme.error,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 ServiceText.detail(snapshot.service, snapshot.serviceDetail),
                 fontSize = 13.sp,
-                color = Color(0xFF7F1D1D),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(10.dp))
             Button(onClick = onRetry) { Text("Retry") }
@@ -291,7 +315,9 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     Spacer(Modifier.height(12.dp))
 
     SectionCard("Authorized apps") {
-        if (snapshot.authorized.isEmpty()) {
+        if (snapshot.serviceDown) {
+            Text("Authorized app list unavailable.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (snapshot.authorized.isEmpty()) {
             Text("No authorized apps.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             snapshot.authorized.forEach { rule: PolicyRule ->
@@ -355,7 +381,7 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
         }
     }
 
-    SectionCard("SRM session packages") {
+    SectionCard("Session packages") {
         val status = when {
             snapshot.serviceDown -> "The package registry requires a connection to SRM."
             snapshot.moduleError != null -> snapshot.moduleError
@@ -458,15 +484,15 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
 
     SectionCard("Live device facts") {
         if (snapshot.serviceDown) {
-            Text("Root service not running — diagnostics unavailable.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Root service status unavailable — diagnostics cannot be read.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            InfoRow("SELinux", snapshot.selinux, if (snapshot.selinux == "Enforcing") Color(0xFF15803D) else MaterialTheme.colorScheme.onSurface)
+            InfoRow("SELinux", snapshot.selinux, if (snapshot.selinux == "Enforcing") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             InfoRow("srmd uid", snapshot.diag?.euid?.toString() ?: "unknown")
             InfoRow("srm client uid", snapshot.actorUid.toString())
             InfoRow(
                 "GhostLock session",
                 if (snapshot.sessionLive) "live · client uid 0 · service pid ${snapshot.sessionPid}" else "not armed on this boot",
-                if (snapshot.sessionLive) Color(0xFF15803D) else MaterialTheme.colorScheme.onSurfaceVariant,
+                if (snapshot.sessionLive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 "srmd never becomes uid 0: DEFEX kills foreign ELF execs at uid 0, so the daemon stays at uid 2000 " +
@@ -482,7 +508,7 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                 probe == null -> "no result"
                 probe.refused -> "refused: ${probe.why}"
                 else -> "mounted=${probe.mounted} skipped=${probe.skipped}"
-            }, if (probe?.refused == true) Color(0xFFB91C1C) else MaterialTheme.colorScheme.onSurface)
+            }, if (probe?.refused == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             InfoRow("db", snapshot.diag?.db ?: "-")
             InfoRow("session ttl", snapshot.diag?.ttl?.toString() ?: "-")
         }
@@ -491,7 +517,7 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
 
     SectionCard("Audit log") {
         Row {
-            OutlinedButton(onClick = {
+            OutlinedButton(enabled = !snapshot.serviceDown, onClick = {
                 val text = snapshot.audit.joinToString("\n") {
                     "${it.timestamp} uid=${it.uid} op=${it.op} ${it.decision} ${it.detail}"
                 }
@@ -500,7 +526,9 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
             }) { Text("Copy audit log") }
         }
         Spacer(Modifier.height(8.dp))
-        if (snapshot.audit.isEmpty()) {
+        if (snapshot.serviceDown) {
+            Text("Audit log unavailable while the service is disconnected.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (snapshot.audit.isEmpty()) {
             Text("No audit records visible.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             LazyColumn(modifier = Modifier.fillMaxWidth().height(260.dp)) {
@@ -526,8 +554,8 @@ private fun AboutScreen(state: UiState) {
     }
     Spacer(Modifier.height(12.dp))
 
-    SectionCard("About SRM") {
-        InfoRow("Manager version", BuildConfig.VERSION_NAME)
+    SectionCard("About PhantomSU") {
+        InfoRow("App version", BuildConfig.VERSION_NAME)
         InfoRow("Backend", "SRM userspace service")
         Spacer(Modifier.height(8.dp))
         Text(
