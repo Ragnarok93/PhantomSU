@@ -6,6 +6,9 @@ data class CommandResult(val exit: Int, val stdout: String, val stderr: String)
 /** Why a page cannot show live data. */
 enum class ServiceState { READY, DOWN, GATEWAY_UNAVAILABLE, DENIED }
 
+/** Status of the latest session report; not independent proof of privilege. */
+enum class SessionReportState { UNAVAILABLE, INVALID, INACTIVE, REPORTED_LIVE }
+
 /**
  * Decides whether a command that failed means "the root service is not running"
  * or "the service answered and refused". A refusal is a *working* service: it
@@ -54,6 +57,7 @@ data class ManagerSnapshot(
     /** GhostLock uid-0 client session, reported by the gateway (srm itself stays uid 2000). */
     val sessionLive: Boolean = false,
     val sessionPid: String = "",
+    val sessionReportState: SessionReportState = SessionReportState.UNAVAILABLE,
     val refreshedAt: String = "",
 ) {
     val pending: List<AccessRequest> get() = SrmFormat.pendingRequests(audit, policy)

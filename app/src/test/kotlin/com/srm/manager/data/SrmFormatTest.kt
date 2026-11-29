@@ -144,6 +144,25 @@ class SrmFormatTest {
     }
 
     @Test
+    fun sessionReportDistinguishesFailedInvalidInactiveAndLive() {
+        val live = "live=1 pid=123 client_uid=0 srm_uid=2000"
+        val cases = listOf(
+            CommandResult(1, live, "failed") to SessionReportState.UNAVAILABLE,
+            CommandResult(0, live, "") to SessionReportState.REPORTED_LIVE,
+            CommandResult(0, "live=0 srm_uid=2000", "") to SessionReportState.INACTIVE,
+            CommandResult(0, "", "") to SessionReportState.INVALID,
+            CommandResult(0, "live=1", "") to SessionReportState.INVALID,
+            CommandResult(0, "$live live=0", "") to SessionReportState.INVALID,
+            CommandResult(0, "live=2", "") to SessionReportState.INVALID,
+            CommandResult(0, "live=1 pid=123 client_uid=2000", "") to SessionReportState.INVALID,
+            CommandResult(127, "", "not found") to SessionReportState.UNAVAILABLE,
+        )
+        cases.forEach { (input, expected) ->
+            assertEquals(input.toString(), expected, SrmFormat.sessionReportState(input))
+        }
+    }
+
+    @Test
     fun sessionProbeLiveAndAbsent() {
         val live = SrmFormat.parseSessionProbe("live=1 pid=21631 client_uid=0 srm_uid=2000 reason=defex\n")
         assertTrue(live.live)

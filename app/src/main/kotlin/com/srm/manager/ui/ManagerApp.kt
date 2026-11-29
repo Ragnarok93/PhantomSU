@@ -66,6 +66,7 @@ import com.srm.manager.data.ManagerSnapshot
 import com.srm.manager.data.PolicyRule
 import com.srm.manager.data.ServiceState
 import com.srm.manager.data.ServiceText
+import com.srm.manager.data.SessionReportState
 import com.srm.manager.data.SessionInfo
 
 // When hosted, inherit the one PhantomSU Material 3 theme.
@@ -203,7 +204,9 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
             when {
                 snapshot.serviceDown -> ServiceText.headline(snapshot.service)
                 snapshot.sessionLive -> "Root client session reported live"
-                else -> "Service reachable; no live root session reported"
+                snapshot.sessionReportState == SessionReportState.INACTIVE -> "Service reachable; session reported inactive"
+                snapshot.sessionReportState == SessionReportState.INVALID -> "Service reachable; invalid session report"
+                else -> "Service reachable; session status unavailable"
             },
             style = MaterialTheme.typography.titleMedium,
         )
@@ -491,14 +494,16 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
             InfoRow("srm client uid", snapshot.actorUid.toString())
             InfoRow(
                 "GhostLock session",
-                if (snapshot.sessionLive) "live · client uid 0 · service pid ${snapshot.sessionPid}" else "not armed on this boot",
+                when (snapshot.sessionReportState) {
+                    SessionReportState.REPORTED_LIVE -> "reported live · client uid 0 · pid ${snapshot.sessionPid}"
+                    SessionReportState.INACTIVE -> "reported inactive"
+                    SessionReportState.INVALID -> "invalid report"
+                    SessionReportState.UNAVAILABLE -> "unavailable"
+                },
                 if (snapshot.sessionLive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "srmd never becomes uid 0: DEFEX kills foreign ELF execs at uid 0, so the daemon stays at uid 2000 " +
-                    "and delegates privileged work to the GhostLock root client. A live session therefore shows up as " +
-                    "the uid-0 *client*, not as a uid-0 daemon; while it is live srmd writes policy for another app's " +
-                    "uid itself, after confirming through that same delegation that it can reach uid 0.",
+                "Session status is a backend report, not independent verification of process identity or privileges.",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

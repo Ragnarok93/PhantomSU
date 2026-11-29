@@ -21,3 +21,11 @@ Baseline: `4300d2b404e0c0d855e1821bb298d0755a0fe0fa`. Reference: [A12 GhostLock 
 - [ ] Document actual capability limits, userspace package support versus native kernel module support, and remaining device acceptance evidence.
 
 No exploit, privileged transport, or kernel payload changes are included in this pass.
+
+## Diagnostic pass 2 — 2026-11-29
+- Classify the session report as unavailable, invalid, inactive or reported live. A failed command cannot be treated as live, even if stdout contains a previously valid report.
+- Clear the displayed PID when no valid live report exists; present explicit unknown/invalid status in Overview and Diagnostics, rather than asserting no session exists.
+- Remove unverified backend architectural claims from diagnostic text.
+- Isolated Kotlin harness with the prior parser and a reproduction of the previous status mapping: failed on nonzero exit with live-looking stdout; updated classifier passed 9/9 cases. Added matching JUnit cases and a mock repository regression; full Gradle tests, Compose compilation and device validation remain unrun.
+- Missing native SRM sources and gateway remain a blocker. No changes to the privileged backend or exploit were made.
+- Stale report detection and independent process identity validation remain open. No claim of device-wide root readiness is made.

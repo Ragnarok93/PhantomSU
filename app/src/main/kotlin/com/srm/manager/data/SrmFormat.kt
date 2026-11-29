@@ -164,6 +164,18 @@ object SrmFormat {
         )
     }
 
+    /** A failed command cannot supply a live session report. */
+    fun sessionReportState(result: CommandResult): SessionReportState {
+        if (result.exit != 0) return SessionReportState.UNAVAILABLE
+        val flag = Regex("(?:^|\\s)live=(\\S+)").findAll(result.stdout)
+            .singleOrNull()?.groupValues?.get(1)
+        return when {
+            flag == "0" -> SessionReportState.INACTIVE
+            flag == "1" && parseSessionProbe(result.stdout).live -> SessionReportState.REPORTED_LIVE
+            else -> SessionReportState.INVALID
+        }
+    }
+
     /** /sys/fs/selinux/enforce is "1"/"0"; `getenforce` prints Enforcing/Permissive/Disabled. */
     fun selinuxMode(text: String): String {
         val t = text.trim()

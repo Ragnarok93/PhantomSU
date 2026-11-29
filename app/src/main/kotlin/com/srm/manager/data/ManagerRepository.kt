@@ -38,7 +38,10 @@ class ManagerRepository(
             )
         }
 
-        val sessionProbe = SrmFormat.parseSessionProbe(gateway.shell("sh $gatewayScript session").stdout)
+        val sessionReply = gateway.shell("sh $gatewayScript session")
+        val sessionStatus = SrmFormat.sessionReportState(sessionReply)
+        val sessionProbe = SrmFormat.parseSessionProbe(sessionReply.stdout)
+        val reportedLive = sessionStatus == SessionReportState.REPORTED_LIVE
         val sessionsReply = gateway.srm(null, "sessions")
         val sessions = if (sessionsReply.exit == 0) SrmFormat.parseSessions(sessionsReply.stdout) else emptyList()
         val ownSessions = sessions.filter { it.uid == clientUid && it.pkg == sessionPkg }
@@ -77,8 +80,9 @@ class ManagerRepository(
             selinux = selinux,
             kernel = kernel,
             actorUid = if (clientUid >= 0) clientUid else (diag?.euid ?: -1),
-            sessionLive = sessionProbe.live,
-            sessionPid = sessionProbe.pid,
+            sessionLive = reportedLive,
+            sessionPid = sessionProbe.pid.takeIf { reportedLive }.orEmpty(),
+            sessionReportState = sessionStatus,
             refreshedAt = System.currentTimeMillis().toString(),
         )
     }

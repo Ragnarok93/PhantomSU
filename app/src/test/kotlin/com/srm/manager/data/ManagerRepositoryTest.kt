@@ -56,9 +56,21 @@ class ManagerRepositoryTest {
         assertEquals(emptyList<ModuleInfo>(), snapshot.modules)
     }
 
+    @Test
+    fun failedSessionReportDoesNotDisplayLivePid() = runBlocking {
+        val gateway = FakeGateway().apply {
+            sessionReply = CommandResult(1, "live=1 pid=123 client_uid=0", "failed")
+        }
+        val snapshot = ManagerRepository(gateway).refresh()
+        assertEquals(SessionReportState.UNAVAILABLE, snapshot.sessionReportState)
+        assertEquals(false, snapshot.sessionLive)
+        assertEquals("", snapshot.sessionPid)
+    }
+
     private class FakeGateway : SrmGateway {
         override val available = true
         var ping = CommandResult(0, "pong uid=2000", "")
+        var sessionReply = CommandResult(0, "live=0", "")
         var sessions = CommandResult(0, "count=0", "")
         var inventory = CommandResult(0, "", "")
         var modules = CommandResult(0, "count=0", "")
@@ -77,6 +89,7 @@ class ManagerRepositoryTest {
         override suspend fun shell(script: String, stdin: String?): CommandResult = when (script) {
             "uname -r" -> CommandResult(0, "4.19.113-test\n", "")
             "cat /proc/modules" -> inventory
+            "sh /data/local/tmp/srm/gateway.sh session" -> sessionReply
             else -> CommandResult(0, "", "")
         }
     }
