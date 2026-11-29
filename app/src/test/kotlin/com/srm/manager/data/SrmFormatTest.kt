@@ -130,6 +130,20 @@ class SrmFormatTest {
     }
 
     @Test
+    fun sessionProbeRejectsIncompleteOrNonRootClaims() {
+        val invalid = listOf(
+            "live=1",
+            "live=1 pid=21631 client_uid=2000 srm_uid=2000",
+            "live=1 pid=0 client_uid=0 srm_uid=2000",
+            "live=1 pid=-2 client_uid=0 srm_uid=2000",
+            "live=1 pid=abc client_uid=0 srm_uid=2000",
+            "live=1 pid=9999999999999999 client_uid=0 srm_uid=2000",
+            "",
+        )
+        invalid.forEach { assertFalse(it, SrmFormat.parseSessionProbe(it).live) }
+    }
+
+    @Test
     fun sessionProbeLiveAndAbsent() {
         val live = SrmFormat.parseSessionProbe("live=1 pid=21631 client_uid=0 srm_uid=2000 reason=defex\n")
         assertTrue(live.live)

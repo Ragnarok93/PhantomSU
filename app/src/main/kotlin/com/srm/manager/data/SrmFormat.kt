@@ -151,10 +151,14 @@ object SrmFormat {
         val t = text.trim()
         fun field(key: String): String? =
             Regex("(?:^|\\s)" + Regex.escape(key) + "=(\\S+)").find(t)?.groupValues?.get(1)
+        val pid = field("pid") ?: ""
+        val clientUid = field("client_uid")?.toIntOrNull() ?: -1
+        val live = field("live") == "1" && clientUid == 0 &&
+            (pid.toIntOrNull()?.let { it > 0 } == true)
         return SessionProbe(
-            live = field("live") == "1",
-            pid = field("pid") ?: "",
-            clientUid = field("client_uid")?.toIntOrNull() ?: -1,
+            live = live,
+            pid = pid,
+            clientUid = clientUid,
             srmUid = field("srm_uid")?.toIntOrNull() ?: -1,
             reason = field("reason") ?: "",
         )
