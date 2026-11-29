@@ -1,6 +1,7 @@
 package com.srm.manager.data
 
 import android.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -15,7 +16,19 @@ class ManagerRepository(
     private val gatewayScript: String = "/data/local/tmp/srm/gateway.sh",
 ) {
 
-    suspend fun refresh(moduleSessionId: Long? = null, sessionPkg: String = "com.phantomsu.app"): ManagerSnapshot {
+    suspend fun refresh(moduleSessionId: Long? = null, sessionPkg: String = "com.phantomsu.app"): ManagerSnapshot = try {
+        refreshInternal(moduleSessionId, sessionPkg)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        ManagerSnapshot(
+            service = ServiceState.REFRESH_FAILED,
+            serviceDetail = "Status refresh failed. Retry to obtain current device information.",
+            refreshedAt = System.currentTimeMillis().toString(),
+        )
+    }
+
+    private suspend fun refreshInternal(moduleSessionId: Long?, sessionPkg: String): ManagerSnapshot {
         if (!gateway.available) {
             return ManagerSnapshot(
                 service = ServiceState.GATEWAY_UNAVAILABLE,

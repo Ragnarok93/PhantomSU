@@ -29,3 +29,9 @@ No exploit, privileged transport, or kernel payload changes are included in this
 - Isolated Kotlin harness with the prior parser and a reproduction of the previous status mapping: failed on nonzero exit with live-looking stdout; updated classifier passed 9/9 cases. Added matching JUnit cases and a mock repository regression; full Gradle tests, Compose compilation and device validation remain unrun.
 - Missing native SRM sources and gateway remain a blocker. No changes to the privileged backend or exploit were made.
 - Stale report detection and independent process identity validation remain open. No claim of device-wide root readiness is made.
+
+## Diagnostic pass 3 — 2026-11-29
+- A refresh exception previously escaped to the UI controller, which retained the last snapshot even when it showed a live session. The repository now replaces the failed refresh with an explicitly unavailable snapshot, clearing previously displayed session and module IDs. Coroutine cancellation is rethrown.
+- Added repository regressions for successful refresh, failure after a live report, recovery, and cancellation. No changes to the gateway or native backend.
+- Isolated host Kotlin harness (refresh wrapper with stub read boundary): baseline failed with “failed refresh did not return a replacement snapshot”; revised wrapper passed 3/3 scenarios. This is not a full repository test or APK build; the new Gradle tests remain unexecuted.
+- Remote tree still lacks native SRM backend sources and the gateway script. Local checkout unavailable in this environment; source reconciliation and real-device tests remain blocked.

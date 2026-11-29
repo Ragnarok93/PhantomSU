@@ -4,7 +4,7 @@ package com.srm.manager.data
 data class CommandResult(val exit: Int, val stdout: String, val stderr: String)
 
 /** Why a page cannot show live data. */
-enum class ServiceState { READY, DOWN, GATEWAY_UNAVAILABLE, DENIED }
+enum class ServiceState { READY, DOWN, GATEWAY_UNAVAILABLE, DENIED, REFRESH_FAILED }
 
 /** Status of the latest session report; not independent proof of privilege. */
 enum class SessionReportState { UNAVAILABLE, INVALID, INACTIVE, REPORTED_LIVE }
@@ -130,6 +130,7 @@ object ServiceText {
         ServiceState.DOWN -> "Root service not running"
         ServiceState.GATEWAY_UNAVAILABLE -> "Direct root gateway unavailable"
         ServiceState.DENIED -> "Authentication refused"
+        ServiceState.REFRESH_FAILED -> "Current status unavailable"
     }
 
     fun detail(state: ServiceState, raw: String): String = when (state) {
@@ -139,5 +140,6 @@ object ServiceText {
         ServiceState.GATEWAY_UNAVAILABLE ->
             "The GhostLock uid 0 gateway is not available. Do not start a second chain; return after the gateway is installed."
         ServiceState.DENIED -> "srmd refused the shared token: restart srmd and retry."
+        ServiceState.REFRESH_FAILED -> raw.ifBlank { "Status refresh failed. Retry to obtain current device information." }
     }
 }

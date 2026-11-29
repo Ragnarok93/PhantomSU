@@ -1,5 +1,6 @@
 package com.srm.manager.data
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -67,9 +68,35 @@ class ManagerRepositoryTest {
         assertEquals("", snapshot.sessionPid)
     }
 
+    @Test
+    fun failedRefreshReplacesPreviouslyLiveSnapshot() = runBlocking {
+        val gateway = FakeGateway().apply {
+            sessionReply = CommandResult(0, "live=1 pid=123 client_uid=0", "")
+        }
+        val repository = ManagerRepository(gateway)
+        assertEquals(true, repository.refresh().sessionLive)
+        gateway.readFailure = IllegalStateException("read failed")
+        val failed = repository.refresh()
+        assertEquals(ServiceState.REFRESH_FAILED, failed.service)
+        assertEquals(SessionReportState.UNAVAILABLE, failed.sessionReportState)
+        assertEquals(false, failed.sessionLive)
+        assertEquals("", failed.sessionPid)
+        assertNull(failed.moduleSessionId)
+        gateway.readFailure = null
+        assertEquals(true, repository.refresh().sessionLive)
+    }
+
+    @Test
+    fun refreshCancellationPropagates() = runBlocking {
+        val cancellation = CancellationException("cancelled")
+        val gateway = FakeGateway().apply { readFailure = cancellation }
+        assertEquals(cancellation, runCatching { ManagerRepository(gateway).refresh() }.exceptionOrNull())
+    }
+
     private class FakeGateway : SrmGateway {
         override val available = true
         var ping = CommandResult(0, "pong uid=2000", "")
+        var readFailure: Exception? = null
         var sessionReply = CommandResult(0, "live=0", "")
         var sessions = CommandResult(0, "count=0", "")
         var inventory = CommandResult(0, "", "")
@@ -77,7 +104,7 @@ class ManagerRepositoryTest {
         val moduleReads = mutableListOf<Long>()
 
         override suspend fun srm(session: Long?, vararg args: String): CommandResult = when (args.first()) {
-            "ping" -> ping
+            "ping" -> { readFailure?.let { throw it }; ping }
             "sessions" -> sessions
             "modules" -> {
                 moduleReads.add(checkNotNull(session))
