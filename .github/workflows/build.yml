@@ -10,6 +10,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      require_release:
+        description: Require a pinned release signer on main
+        type: boolean
+        default: true
 
 concurrency:
   group: "${{ github.workflow }}-${{ github.ref }}"
@@ -23,6 +28,12 @@ jobs:
     name: Build PhantomSU APK
     runs-on: ubuntu-latest
     steps:
+      - name: Reject release requests outside main
+        if: inputs.require_release && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Release signing requires main"
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -85,34 +96,42 @@ jobs:
         run: rustup toolchain link ondk "${{ runner.temp }}/ondk/toolchains/rust"
 
       - name: Configure Android signing
+        shell: bash
         id: signing
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           KEYSTORE_PASS: ${{ secrets.KEY_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          EXPECTED: ${{ vars.RELEASE_CERT_SHA256 }}
+          REQUIRED: ${{ inputs.require_release }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_REF" != refs/heads/main ]]; then
-            echo 'release_signed=false' >> "$GITHUB_OUTPUT"
-          elif [[ -z "$SIGNING_KEY" && -z "$KEYSTORE_PASS" && -z "$KEY_ALIAS" && -z "$KEY_PASSWORD" ]]; then
-            echo 'release_signed=false' >> "$GITHUB_OUTPUT"
-            echo '::notice::No release signing secrets; producing CI-only debug-signed APK.'
-          elif [[ -n "$SIGNING_KEY" && -n "$KEYSTORE_PASS" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
-            umask 077
-            printf '%s' "$SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/phantomsu-release.jks"
-            test -s "$RUNNER_TEMP/phantomsu-release.jks"
-            echo 'release_signed=true' >> "$GITHUB_OUTPUT"
-          else
-            echo '::error::Release signing secrets are incomplete; configure all four or none.'
+          if [[ -z "$SIGNING_KEY$KEYSTORE_PASS$KEY_ALIAS$KEY_PASSWORD$EXPECTED" && "$REQUIRED" != true ]]; then
+            echo '::warning::No release credentials. Only a temporary test build is available.'
+            exit 0
+          fi
+          if [[ -z "$SIGNING_KEY" || -z "$KEYSTORE_PASS" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo '::error::Missing release signing credentials.'
             exit 1
           fi
+          umask 077
+          printf '%s' "$SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/phantomsu-release.jks"
+          digest=$(keytool -exportcert -keystore "$RUNNER_TEMP/phantomsu-release.jks" -storepass:env KEYSTORE_PASS -alias "$KEY_ALIAS" | sha256sum | cut -d' ' -f1)
+          expected="${EXPECTED//:/}"
+          if [[ "$digest" != "${expected,,}" ]]; then
+            echo "::error::Release certificate does not match RELEASE_CERT_SHA256. Candidate SHA-256 is $digest"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo 'release_signed=true' >> "$GITHUB_OUTPUT"
 
       - name: Build Release APK
         env:
           RELEASE_SIGNED: ${{ steps.signing.outputs.release_signed }}
-          KEYSTORE_PASS: ${{ secrets.KEY_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASS: ${{ steps.signing.outputs.release_signed == 'true' && secrets.KEY_STORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ steps.signing.outputs.release_signed == 'true' && secrets.ALIAS || '' }}
+          KEY_PASSWORD: ${{ steps.signing.outputs.release_signed == 'true' && secrets.KEY_PASSWORD || '' }}
         run: |
           export ONDK_HOME="${{ runner.temp }}/ondk"
           export ANDROID_NDK_HOME="$ONDK_HOME"
@@ -140,7 +159,14 @@ jobs:
           test -x "$apksigner"
           apk="${apks[0]}"
           unzip -tq "$apk"
-          "$apksigner" verify --verbose --print-certs "$apk"
+          "$apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-certs.txt"
+          actual=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certs.txt")
+          [[ "$actual" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "::error::Expected one APK signer"; exit 1; }
+          if [[ "$RELEASE_SIGNED" == true && "${actual,,}" != "${{ steps.signing.outputs.digest }}" ]]; then
+            echo "::error::APK signer differs from the pinned release certificate"
+            exit 1
+          fi
+          echo "Signing certificate SHA-256: \`$actual\`" >> "$GITHUB_STEP_SUMMARY"
           "$apksigner" verify --min-sdk-version 33 --max-sdk-version 33 "$apk"
           aapt="$ANDROID_HOME/build-tools/36.0.0/aapt2"
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
@@ -153,7 +179,8 @@ jobs:
           if [[ "$RELEASE_SIGNED" == true ]]; then
             name=PhantomSU-release
           else
-            name=PhantomSU-ci
+            name="PhantomSU-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            echo "Temporary test signer. This APK is not an in-place update." >> "$GITHUB_STEP_SUMMARY"
           fi
           cp "${apks[0]}" "$name.apk"
           echo "name=$name" >> "$GITHUB_OUTPUT"

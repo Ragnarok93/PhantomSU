@@ -97,11 +97,18 @@ printf 'sdk.dir=%s\nndk.dir=%s\n' "$ANDROID_HOME" "$ANDROID_HOME/ndk/27.2.124790
 
 `.github/workflows/build.yml` builds `:app:assembleRelease` on every push to
 `main` that touches a non-markdown file, with JDK 21 and ONDK `r30.1`, verifies
-the APK with `apksigner`, and uploads it as `PhantomSU-ci.apk`. The `ci` name
-means the build is debug-signed: add all four of `SIGNING_KEY`,
-`KEY_STORE_PASSWORD`, `ALIAS` and `KEY_PASSWORD` as repository secrets to get a
-release-signed `PhantomSU-release.apk`. The workflow has no test step; run the
-unit tests locally.
+the APK with `apksigner`, and records the signer SHA-256 in the run summary.
+Pull requests and unconfigured pushes produce a temporary
+`PhantomSU-test-<run>-<attempt>.apk`. These builds cannot reliably update
+one another. Keep the original signing key backed up privately.
+
+For production updates, configure the four Actions secrets `SIGNING_KEY`
+(base64 keystore), `KEY_STORE_PASSWORD`, `ALIAS`, and `KEY_PASSWORD`.
+Set the Actions variable `RELEASE_CERT_SHA256` to the SHA-256 fingerprint of
+the original trusted signing certificate. Both the keystore and the final APK
+must match this fingerprint before publication as `PhantomSU-release.apk`.
+Manual runs require release credentials by default and must use main for
+release signing. A new key cannot restore compatibility with an old signer.
 
 ## Install and use
 
