@@ -7,6 +7,14 @@ import androidx.compose.runtime.produceState
 import android.content.pm.ApplicationInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Switch
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.core.graphics.drawable.toBitmap
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -425,16 +433,20 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
-    SectionCard("Authorized apps") {
+    if (snapshot.serviceDown || snapshot.authorized.isEmpty()) SectionCard("Authorized apps") {
         if (snapshot.serviceDown) {
             Text("Authorized app list unavailable.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (snapshot.authorized.isEmpty()) {
             Text("No authorized apps.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            snapshot.authorized.forEach { rule: PolicyRule ->
+        }
+    } else {
+        snapshot.authorized.forEach { rule ->
+            SectionCard(null) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PackageIcon(rule.pkg)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(labelFor(context, rule.pkg), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                        Text(labelFor(context, rule.pkg), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
                             "${rule.pkg} · uid ${rule.uid} · ${rule.durationText()}",
                             fontSize = 12.sp,
@@ -526,36 +538,41 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
     var query by rememberSaveable { mutableStateOf("") }
     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
         label = { Text("Search modules") })
-    SectionCard("Installed modules") {
-        val status = when {
-            snapshot.serviceDown -> "The package registry requires a connection to SRM."
-            snapshot.moduleError != null -> snapshot.moduleError
-            sessionId == null -> "Open a manager session to view and manage packages."
-            snapshot.modules.isEmpty() -> "No packages installed."
-            else -> null
-        }
-        status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        if (status == null) {
-            val matches = snapshot.modules.filter { it.id.contains(query.trim(), ignoreCase = true) }
-            if (matches.isEmpty()) Text("No matching modules")
-            matches.forEach { module ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                    Text(module.id, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                    Text("${module.state} · version ${module.version}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(6.dp))
-                    Row {
-                        if (module.enabled) {
-                            OutlinedButton(onClick = { controller.setModuleEnabled(module.id, false) }, enabled = canEdit) { Text("Disable") }
-                        } else {
-                            Button(onClick = { controller.setModuleEnabled(module.id, true) }, enabled = canEdit) { Text("Enable") }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = { pendingRemoval = module.id }, enabled = canEdit) { Text("Remove") }
+    val status = when {
+        snapshot.serviceDown -> "Connect to the service to view modules."
+        snapshot.moduleError != null -> snapshot.moduleError
+        sessionId == null -> "Open a manager session to view and manage packages."
+        snapshot.modules.isEmpty() -> "No packages installed."
+        else -> null
+    }
+    if (status != null) {
+        SectionCard(null) { Text(status) }
+    } else {
+        val matches = snapshot.modules.filter { it.id.contains(query.trim(), ignoreCase = true) }
+        if (matches.isEmpty()) Text("No matching modules")
+        matches.forEach { module ->
+            SectionCard(null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(module.id, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Version ${module.version}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Switch(
+                        checked = module.enabled,
+                        enabled = canEdit && !module.removePending,
+                        onCheckedChange = { controller.setModuleEnabled(module.id, it) },
+                        modifier = Modifier.semantics { contentDescription = "Enable ${module.id}" },
+                    )
                 }
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(module.state, Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
+                    OutlinedButton(onClick = { pendingRemoval = module.id },
+                        enabled = canEdit && !module.removePending) { Text("Remove") }
+                }
             }
         }
+    }
+    SectionCard("Manage modules") {
         Spacer(Modifier.height(8.dp))
         Button(
             onClick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
@@ -813,11 +830,15 @@ private fun AppPicker(state: UiState, controller: ManagerController, close: () -
                         Surface(onClick = { chosen = item },
                             enabled = !existing && !state.busy && !snapshot.serviceDown && snapshot.sessionLive,
                             shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-                            Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                                Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(item.pkg, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("UID ${item.uid}" + if (existing) " · Manage on Superuser page" else "",
-                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                                PackageIcon(item.pkg)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(item.pkg, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("UID ${item.uid}" + if (existing) " · Manage on Superuser page" else "",
+                                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                }
                             }
                         }
                     }
@@ -825,4 +846,25 @@ private fun AppPicker(state: UiState, controller: ManagerController, close: () -
             }
         }
     }
+}
+
+@Composable
+private fun PackageIcon(pkg: String) {
+    val pm = LocalContext.current.packageManager
+    val pixels = with(LocalDensity.current) { 42.dp.roundToPx() }
+    val icon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, pkg, pixels) {
+        value = null
+        value = withContext(Dispatchers.IO) {
+            try {
+                pm.getApplicationIcon(pkg).toBitmap(pixels, pixels).asImageBitmap()
+            } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            }
+        }
+    }
+    val bitmap = icon
+    if (bitmap == null) Spacer(Modifier.size(42.dp))
+    else Image(bitmap, contentDescription = null, modifier = Modifier.size(42.dp))
 }
