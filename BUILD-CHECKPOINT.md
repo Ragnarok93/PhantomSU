@@ -21,6 +21,10 @@ now triggers `managerController.refresh()`). Transcript:
 `psu-reboot-home.png`, `psu-reboot-modules.png`, `psu-retry-down.png`,
 `psu-retry-up.png`.
 
+CI for this change: head `60db02595f306a8fe275b3ddeba47dcdb1d5aa60`, workflow run
+**48939280406**, conclusion `success`. Host check for the same tree:
+`:app:assembleDebug :app:testDebugUnitTest` BUILD SUCCESSFUL.
+
 ## Earlier device artifact: code 12 (2026-12-12, root-service start fix)
 
 Installed now: `build/app/outputs/apk/debug/PhantomSU-v0.1(12)-arm64-v8a-debug.apk`,
