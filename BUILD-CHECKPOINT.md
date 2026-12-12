@@ -1,5 +1,22 @@
 # PhantomSU build checkpoint — installed and verified on SM-G986U1
 
+## Current device artifact: code 12 (2026-12-12, root-service start fix)
+
+Installed now: `build/app/outputs/apk/debug/PhantomSU-v0.1(12)-arm64-v8a-debug.apk`,
+sha256 `902e990bd63d973205032a1837a4d2acc878998995a2ec8aa452c3ca9818062b`,
+versionCode 12. This build starts `srmd` from the app when it is not running.
+Before it, a stopped daemon left the Manager page on "Root service not running"
+and Retry only re-sent a ping that could not connect; nothing in the app issued a
+start line. Device proof: killed `srmd`, launched the app, the page reported
+`started pid=23641`, `pgrep -x srmd` matched, `srm su`/`ksud module list` answered,
+BOOT_HOOK rc=0, and the Modules page listed three packages. Transcript:
+`rootmgr/evidence/phantom/phantomsu-srmd-autostart.txt`, screenshots
+`psu-srmd-autostart.png` and `psu-srmd-autostart-modules.png`.
+
+Not proven on this build: a start after a real reboot, and the module
+install/enable/disable/remove buttons (the earlier proof for those ran on the
+code 3 build).
+
 Installed APK: `build/app/outputs/apk/debug/PhantomSU-v0.1(3)-arm64-v8a-debug.apk`
 sha256 `6b178524c4b93bd2bd59fcb267cf900ef2fe8dbd0f6efb4fff53fc23f2881186`
 (23,891,227 bytes, `com.phantomsu.app` v0.1 code 3, minSdk 31 / target 37, arm64-v8a)

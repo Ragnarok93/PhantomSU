@@ -24,16 +24,32 @@ class ManagerRepository(
             )
         }
         val kernel = KernelInventory.from(gateway.shell("uname -r"), gateway.shell("cat /proc/modules"))
-        val ping = gateway.srm(null, "ping")
+        var ping = gateway.srm(null, "ping")
+        var state = ServiceClassifier.classify(ping)
+        var startNote: String? = null
+        // A stopped daemon is the normal state after a reboot: nothing starts
+        // srmd for the user, so the page showed "Root service not running" and
+        // Retry only re-sent the ping. Start it here and re-read the state.
+        if (state == ServiceState.DOWN) {
+            val start = startService()
+            startNote = start.stdout.trim().lineSequence().firstOrNull { it.isNotBlank() }
+                ?: start.stderr.trim().lineSequence().firstOrNull { it.isNotBlank() }
+            if (start.exit != 0 && startNote != null) startNote = "Start failed: $startNote"
+            ping = gateway.srm(null, "ping")
+            state = ServiceClassifier.classify(ping)
+        }
         // `srm ping` answers with the *client's* uid (the peer srmd sees); that is
         // the identity the policy rule and the grant form must follow.
         val clientUid = SrmFormat.pingUid(ping.stdout)
-        val state = ServiceClassifier.classify(ping)
         if (state != ServiceState.READY) {
             return ManagerSnapshot(
                 service = state,
-                serviceDetail = ping.stderr.ifBlank { ping.stdout },
+                serviceDetail = listOfNotNull(
+                    ping.stderr.ifBlank { ping.stdout },
+                    startNote,
+                ).joinToString(" · "),
                 kernel = kernel,
+                startNote = startNote,
                 refreshedAt = System.currentTimeMillis().toString(),
             )
         }
@@ -87,9 +103,49 @@ class ManagerRepository(
             actorUid = if (clientUid >= 0) clientUid else (diag?.euid ?: -1),
             sessionLive = sessionProbe.live,
             sessionPid = sessionProbe.pid,
+            startNote = startNote,
             refreshedAt = System.currentTimeMillis().toString(),
         )
     }
+
+    /**
+     * Starts the root service when it is not running, and answers the same way
+     * a shell would.
+     *
+     * Nothing else in the app started srmd: after the chain was armed on a new
+     * boot, `srm ping` answered `cannot connect to srmd: Connection refused`,
+     * and Retry re-sent that ping, so the page stayed on "Root service not
+     * running" and the button looked dead. srmd runs as the shell uid, so the
+     * Shizuku shell the app already uses can start it; no extra privilege is
+     * involved and the daemon still enforces its own policy.
+     *
+     * The command is the cold-start line proven on this device: `env -i`,
+     * `setsid`, the pinned uid-0 client, the boot hook and its page-fault trace.
+     * The wait loop stops as soon as `srm ping` answers.
+     */
+    suspend fun startService(): CommandResult {
+        val script = buildString {
+            append("log=").append(db).append("/srmd.out; ")
+            append("if pgrep -x srmd >/dev/null 2>&1; then ");
+            append("echo \"already running pid=\$(pgrep -x srmd)\"; exit 0; fi; ")
+            append("cd /data/local/tmp/srm || { echo 'missing /data/local/tmp/srm' >&2; exit 2; }; ")
+            append("[ -x ./srmd ] || { echo 'srmd binary is missing' >&2; exit 2; }; ")
+            append("setsid /system/bin/env -i /system/bin/sh -c ")
+            append("'./srmd --root-exec /data/local/tmp/gl/a55_root_client")
+            append(" --boot-hook /data/local/tmp/rm/boot_hook.sh --boot-pfd /data/local/tmp/rm/pfd'")
+            append(" >> \"\$log\" 2>&1 & ")
+            append("i=0; while [ \$i -lt 20 ]; do ./srm ping >/dev/null 2>&1 && break; ")
+            append("i=\$((i+1)); sleep 0.5; done; ")
+            append("pid=\$(pgrep -x srmd | tr '\\n' ' '); ")
+            append("if [ -n \"\$pid\" ]; then echo \"started pid=\$pid\"; ")
+            append("else echo 'srmd did not start' >&2; tail -n 5 \"\$log\" >&2; exit 3; fi")
+        }
+        return gateway.shell(script)
+    }
+
+    /** True when the daemon process exists; used before a restart request. */
+    suspend fun isServiceRunning(): Boolean =
+        gateway.shell("pgrep -x srmd >/dev/null 2>&1 && echo yes || echo no").stdout.trim() == "yes"
 
     /**
      * srmd only lets uid 0 authorize *another* uid; a shell-uid client may only

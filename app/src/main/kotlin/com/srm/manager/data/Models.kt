@@ -56,6 +56,8 @@ data class ManagerSnapshot(
     /** GhostLock uid-0 client session, reported by the gateway (srm itself stays uid 2000). */
     val sessionLive: Boolean = false,
     val sessionPid: String = "",
+    /** Outcome of a start attempt made while the service was down. */
+    val startNote: String? = null,
     val refreshedAt: String = "",
 ) {
     /** Denied `auth` attempts from the audit log that have no rule yet. */
@@ -136,7 +138,7 @@ object ServiceText {
     fun detail(state: ServiceState, raw: String): String = when (state) {
         ServiceState.READY -> raw
         ServiceState.DOWN ->
-            "srmd is not listening. Start the GhostLock session and run srmd, then retry."
+            "srmd is not listening. Retry starts it through the GhostLock shell; arm the session if the start fails."
         ServiceState.GATEWAY_UNAVAILABLE ->
             "The GhostLock uid 0 gateway is not available. Do not start a second chain; return after the gateway is installed."
         ServiceState.DENIED -> "srmd refused the shared token: restart srmd and retry."

@@ -36,7 +36,14 @@ class ManagerController(
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
-    fun refresh() = runOperation { refreshSnapshot() }
+    /**
+     * Re-reads the pages. A stopped root service is started first, so the Retry
+     * control does something instead of repeating a ping that cannot connect.
+     */
+    fun refresh() = runOperation {
+        refreshSnapshot()
+        _state.value.snapshot.startNote?.let { showMessage(it) }
+    }
 
     fun dispose() = scope.cancel()
 
