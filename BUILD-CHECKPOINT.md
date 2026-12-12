@@ -143,3 +143,24 @@ Manager test note: `ManagerScannerScanTest` hard-coded the old application id
 `com.ghostlock.app` as the self package, so Robolectric's own app
 (`com.phantomsu.app`) appeared in the scan and three tests failed. The tests now pass
 `app.packageName`, which is what `ManagerScanner.scan` is given at runtime.
+
+## Repository build after the origin/main merge (2026-12-12)
+
+`origin/main` had six commits this tree did not have: the unified PhantomSU UI
+(`PhantomPage` host, `PhantomSuTheme`, `PhantomProfileDialogs`), the advanced
+settings page, and a CI workflow that builds and uploads only the PhantomSU APK.
+The module-management work merged with no textual conflict, but one semantic
+conflict appeared: the new hosted `ManagerOverview` read `snapshot.pending`,
+which this branch renamed to `snapshot.requests` when `srm pending` replaced the
+key set. `:app:compileDebugKotlin` failed with `Unresolved reference 'pending'`;
+the line now reads `snapshot.requests.size`.
+
+Merged tree check (WSL, NDK 27.2.12479018, `:app:assembleDebug :app:testDebugUnitTest`):
+BUILD SUCCESSFUL, rc=0, `testDebugUnitTest` green.
+
+Repository artifact from that build: `build/app/outputs/apk/debug/PhantomSU-v0.1(11)-arm64-v8a-debug.apk`,
+sha256 `3d06d5cdfe1f9f534d7f350738058cf8065e66adc5fa3fc12f22d4cfbbe074db`
+(23,840,954 bytes, versionCode 11 = commit count). This APK has the merged UI
+and is **not** the artifact installed on the phone: the phone still runs the
+code 3 build `6b178524…881186` that carries the device proof above. A device
+re-proof of the picker and module buttons on the merged UI is still open.

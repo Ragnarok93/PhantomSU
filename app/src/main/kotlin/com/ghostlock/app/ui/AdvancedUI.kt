@@ -1,5 +1,17 @@
 package com.ghostlock.app.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.*
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -13,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,34 +47,6 @@ import com.ghostlock.app.R
 import com.ghostlock.app.domain.model.ProfileConfig
 import com.ghostlock.app.domain.model.ProfileFieldNode
 import com.ghostlock.app.domain.model.UserProfileFile
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TextFieldDefaults
-import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.icon.basic.Check
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference
-import top.yukonga.miuix.kmp.preference.RadioButtonLocation
-import top.yukonga.miuix.kmp.preference.RadioButtonPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,7 +54,7 @@ import java.util.Locale
 /* Field reference and validation rules live in the repository docs; pick the
  * page matching the system language. */
 private const val ProfileDocsBase =
-    "https://github.com/YuKongA/ghostlock-app/blob/main/docs/kernel_profiles/"
+    "https://github.com/Ragnarok93/PhantomSU/blob/main/docs/kernel_profiles/"
 
 private fun profileDocsUrl(): String =
     ProfileDocsBase + if (Locale.getDefault().language == "zh") {
@@ -89,8 +71,8 @@ private fun Modifier.profileTreeItem(depth: Int): Modifier =
 
 @Composable
 private fun ProfileDocsCard(onOpen: () -> Unit) {
-    Card {
-        ArrowPreference(
+    ProfileCard {
+        ProfileLink(
             title = stringResource(R.string.profile_docs),
             summary = stringResource(R.string.profile_docs_summary),
             onClick = onOpen,
@@ -105,16 +87,16 @@ private fun ProfileHintBanner(
     warning: Boolean = false,
     title: String? = null,
 ) {
-    Card(
+    ProfileCard(
         modifier = modifier.fillMaxWidth(),
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         colors = if (warning) {
-            CardDefaults.defaultColors(
-                color = MiuixTheme.colorScheme.errorContainer,
-                contentColor = MiuixTheme.colorScheme.onErrorContainer,
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
             )
         } else {
-            CardDefaults.defaultColors()
+            CardDefaults.cardColors()
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -123,16 +105,16 @@ private fun ProfileHintBanner(
                     text = title,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (warning) MiuixTheme.colorScheme.onErrorContainer
-                    else MiuixTheme.colorScheme.onSurface,
+                    color = if (warning) MaterialTheme.colorScheme.onErrorContainer
+                    else MaterialTheme.colorScheme.onSurface,
                 )
             }
             if (text.isNotBlank()) {
                 Text(
                     text = text,
                     fontSize = 13.sp,
-                    color = if (warning) MiuixTheme.colorScheme.onErrorContainer
-                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    color = if (warning) MaterialTheme.colorScheme.onErrorContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -148,36 +130,56 @@ internal fun AdvancedScreen(
     state: GhostlockUiState,
     actions: GhostlockActions,
 ) {
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = stringResource(R.string.advanced_settings),
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    IconButton(onClick = actions::onCloseAdvanced) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { paddingValues ->
+    val embedded = LocalPhantomPage.current == PhantomPage.Profile
+    ProfilePageContent(title = stringResource(R.string.advanced_settings), onBack = actions::onCloseAdvanced) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .imePadding(),
             contentPadding = pageContentPadding(paddingValues),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (embedded) {
+                item(key = "rootConfiguration") {
+                    ProfileCard {
+                        ProfileSwitch(
+                            title = stringResource(R.string.shizuku_label),
+                            summary = stringResource(R.string.shizuku_summary),
+                            checked = state.shizukuEnabled,
+                            onCheckedChange = actions::onShizukuChanged,
+                            enabled = !state.running,
+                        )
+                        HorizontalDivider()
+                        ProfileChoice(
+                            title = stringResource(R.string.cpu_pair_label),
+                            items = state.cpuPairLabels,
+                            selectedIndex = if (state.customCpuPair == null) state.cpuPairIndex else -1,
+                            summary = state.customCpuPair?.let { "${it.primary}, ${it.consumer}" },
+                            onSelectedIndexChange = actions::onCpuPairSelected,
+                            enabled = !state.running,
+                        )
+                        HorizontalDivider()
+                        ProfileSwitch(
+                            title = stringResource(R.string.safe_mode_label),
+                            summary = stringResource(R.string.safe_mode_summary),
+                            checked = state.safeModeEnabled,
+                            onCheckedChange = actions::onSafeModeChanged,
+                            enabled = !state.running,
+                        )
+                        HorizontalDivider()
+                        ProfileLink(
+                            title = stringResource(R.string.manager_label),
+                            summary = state.managerCandidates.firstOrNull { it.packageName == state.selectedManagerPackage }?.label
+                                ?: state.selectedManagerPackage ?: stringResource(R.string.manager_summary_auto),
+                            onClick = actions::onOpenManagerPicker,
+                            enabled = !state.running,
+                        )
+                    }
+                }
+            }
             item(key = "forceAttack") {
-                Card {
-                    SwitchPreference(
+                ProfileCard {
+                    ProfileSwitch(
                         checked = state.forceAttackTestEnabled,
                         onCheckedChange = actions::onForceAttackTestChanged,
                         title = stringResource(R.string.force_attack_test_label),
@@ -186,8 +188,8 @@ internal fun AdvancedScreen(
                 }
             }
             item(key = "override") {
-                Card {
-                    ArrowPreference(
+                ProfileCard {
+                    ProfileLink(
                         title = stringResource(R.string.parameters),
                         summary = stringResource(R.string.parameters_summary),
                         onClick = actions::onOpenParameters,
@@ -195,9 +197,9 @@ internal fun AdvancedScreen(
                 }
             }
             item(key = "export") {
-                Card {
+                ProfileCard {
                     Column {
-                        SwitchPreference(
+                        ProfileSwitch(
                             checked = state.debugExportEnabled,
                             onCheckedChange = actions::onDebugExportChanged,
                             title = stringResource(R.string.debug_export_log),
@@ -209,12 +211,12 @@ internal fun AdvancedScreen(
                             exit = shrinkVertically(),
                         ) {
                             Column {
-                                ArrowPreference(
+                                ProfileLink(
                                     title = stringResource(R.string.debug_export_location),
                                     summary = state.debugExportLocation,
                                     onClick = actions::onDebugExportLocationPick,
                                 )
-                                SwitchPreference(
+                                ProfileSwitch(
                                     checked = state.debugKernelLogEnabled,
                                     onCheckedChange = actions::onDebugKernelLogChanged,
                                     title = stringResource(R.string.debug_kernel_log),
@@ -226,20 +228,22 @@ internal fun AdvancedScreen(
                             Text(
                                 text = stringResource(R.string.debug_build_hint),
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                 }
             }
-            item(key = "about") {
-                Card {
-                    ArrowPreference(
-                        title = stringResource(R.string.about),
-                        summary = stringResource(R.string.about_summary),
-                        onClick = actions::onShowAbout,
-                    )
+            if (!embedded) {
+                item(key = "about") {
+                    ProfileCard {
+                        ProfileLink(
+                            title = stringResource(R.string.about),
+                            summary = stringResource(R.string.about_summary),
+                            onClick = actions::onShowAbout,
+                        )
+                    }
                 }
             }
         }
@@ -252,31 +256,12 @@ internal fun ParameterScreen(
     state: GhostlockUiState,
     actions: GhostlockActions,
 ) {
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val uriHandler = LocalUriHandler.current
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = stringResource(R.string.parameters),
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    IconButton(onClick = actions::onCloseParameters) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { paddingValues ->
+    ProfilePageContent(title = stringResource(R.string.parameters), onBack = actions::onCloseParameters) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .imePadding(),
             contentPadding = pageContentPadding(paddingValues),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -295,8 +280,8 @@ internal fun ParameterScreen(
                 )
             }
             item(key = "load") {
-                Card {
-                    ArrowPreference(
+                ProfileCard {
+                    ProfileLink(
                         title = stringResource(R.string.load_config_title),
                         summary = stringResource(R.string.load_config_summary),
                         onClick = actions::onOpenLoadConfig,
@@ -305,8 +290,8 @@ internal fun ParameterScreen(
             }
             if (state.executionHasProfile) {
                 item(key = "override") {
-                    Card {
-                        ArrowPreference(
+                    ProfileCard {
+                        ProfileLink(
                             title = stringResource(R.string.edit_loaded_profile),
                             summary = stringResource(R.string.override_summary),
                             onClick = actions::onOpenProfileOverrides,
@@ -319,7 +304,7 @@ internal fun ParameterScreen(
             }
             if (state.executionHasProfile) {
                 item(key = "actions") {
-                    TextButton(
+                    ProfileAction(
                         text = stringResource(R.string.override_export),
                         onClick = actions::onExportProfile,
                         modifier = Modifier.fillMaxWidth(),
@@ -339,73 +324,54 @@ internal fun LoadConfigScreen(
     state: GhostlockUiState,
     actions: GhostlockActions,
 ) {
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = stringResource(R.string.load_config_title),
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    IconButton(onClick = actions::onCloseLoadConfig) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { paddingValues ->
+    ProfilePageContent(title = stringResource(R.string.load_config_title), onBack = actions::onCloseLoadConfig) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .imePadding(),
             contentPadding = pageContentPadding(
                 paddingValues, top = 0.dp, bottom = 0.dp, horizontalMin = 0.dp,
             ),
         ) {
             item(key = "top-space") { Spacer(Modifier.height(12.dp)) }
             item(key = "import-conf") {
-                Card(modifier = Modifier.preferencePageItem()) {
-                    ArrowPreference(
+                ProfileCard(modifier = Modifier.preferencePageItem()) {
+                    ProfileLink(
                         title = stringResource(R.string.action_import_offsets_conf),
                         onClick = actions::onImportOffsetsHocon,
                     )
                 }
             }
             item(key = "import-json") {
-                Card(modifier = Modifier.preferencePageItem()) {
-                    ArrowPreference(
+                ProfileCard(modifier = Modifier.preferencePageItem()) {
+                    ProfileLink(
                         title = stringResource(R.string.action_import_offsets_json),
                         onClick = actions::onImportOffsetsJson,
                     )
                 }
             }
             item(key = "parse-ota") {
-                Card(modifier = Modifier.preferencePageItem()) {
-                    ArrowPreference(
+                ProfileCard(modifier = Modifier.preferencePageItem()) {
+                    ProfileLink(
                         title = stringResource(R.string.action_parse_ota),
                         onClick = actions::onParseOta,
                     )
                 }
             }
             item(key = "parse-image") {
-                Card(modifier = Modifier.preferencePageItem()) {
-                    ArrowPreference(
+                ProfileCard(modifier = Modifier.preferencePageItem()) {
+                    ProfileLink(
                         title = stringResource(R.string.action_parse),
                         onClick = actions::onParseImage,
                     )
                 }
             }
             item(key = "user-title") {
-                SmallTitle(text = stringResource(R.string.user_profiles_title))
+                ProfileSectionTitle(text = stringResource(R.string.user_profiles_title))
             }
             item(key = "builtin") {
-                Card(modifier = Modifier.preferencePageItem()) {
-                    ArrowPreference(
+                ProfileCard(modifier = Modifier.preferencePageItem()) {
+                    ProfileLink(
                         title = stringResource(R.string.load_builtin_profile),
                         summary = stringResource(R.string.load_builtin_summary),
                         onClick = actions::onOpenBuiltinProfiles,
@@ -439,7 +405,7 @@ internal fun LoadConfigScreen(
                 )
             }
             item(key = "bottom-space") {
-                Spacer(Modifier.height(24.dp).navigationBarsPadding())
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -453,7 +419,7 @@ private fun UserProfileCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    ProfileCard(modifier = modifier.fillMaxWidth()) {
         val status = if (profile.parseError) {
             stringResource(R.string.user_profile_parse_error)
         } else {
@@ -464,7 +430,7 @@ private fun UserProfileCard(
             formatFileSize(profile.sizeBytes),
             formatProfileTime(profile.importedAt),
         )
-        ArrowPreference(
+        ProfileLink(
             title = profile.name,
             summary = "$status\n$metadata",
             onClick = onClick,
@@ -474,11 +440,11 @@ private fun UserProfileCard(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (profile.version == 1) FieldErrorHighlight
-                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (loaded) {
                     Icon(
-                        imageVector = MiuixIcons.Basic.Check,
+                        imageVector = Icons.Outlined.Check,
                         contentDescription = stringResource(R.string.user_profile_loaded_badge),
                         tint = OverrideHighlight,
                         modifier = Modifier
@@ -501,32 +467,13 @@ internal fun UserProfileDetailScreen(
     actions: GhostlockActions,
     name: String,
 ) {
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val profile = state.userProfiles.firstOrNull { it.name == name }
     val loaded = state.executionHasProfile && name == state.activeUserProfile
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = stringResource(R.string.user_profile_detail),
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    IconButton(onClick = actions::onCloseUserProfileDetail) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { paddingValues ->
+    ProfilePageContent(title = stringResource(R.string.user_profile_detail), onBack = actions::onCloseUserProfileDetail) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .imePadding(),
             contentPadding = pageContentPadding(paddingValues),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -554,7 +501,7 @@ internal fun UserProfileDetailScreen(
             }
             if (profile != null) {
                 item(key = "load") {
-                    TextButton(
+                    ProfileAction(
                         text = stringResource(
                             if (loaded) R.string.user_profile_unload
                             else R.string.user_profile_load,
@@ -563,11 +510,7 @@ internal fun UserProfileDetailScreen(
                             if (loaded) actions.onUnloadUserProfile()
                             else actions.onLoadUserProfile(profile.name)
                         },
-                        colors = if (loaded) {
-                            ButtonDefaults.textButtonColors()
-                        } else {
-                            ButtonDefaults.textButtonColorsPrimary()
-                        },
+                        primary = !loaded,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -576,17 +519,17 @@ internal fun UserProfileDetailScreen(
                         ProfileHintBanner(text = stringResource(R.string.user_profile_legacy_notice))
                     }
                     item(key = "convert") {
-                        TextButton(
+                        ProfileAction(
                             text = stringResource(R.string.user_profile_convert),
                             onClick = { actions.onConvertUserProfile(profile.name) },
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            primary = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 } else {
                     item(key = "edit") {
-                        Card {
-                            ArrowPreference(
+                        ProfileCard {
+                            ProfileLink(
                                 title = stringResource(R.string.user_profile_edit),
                                 onClick = { actions.onEditUserProfile(profile.name) },
                             )
@@ -594,21 +537,21 @@ internal fun UserProfileDetailScreen(
                     }
                 }
                 item(key = "export") {
-                    TextButton(
+                    ProfileAction(
                         text = stringResource(R.string.user_profile_export),
                         onClick = { actions.onUserProfileExport(profile.name) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 item(key = "rename") {
-                    TextButton(
+                    ProfileAction(
                         text = stringResource(R.string.user_profile_rename),
                         onClick = { actions.onUserProfileRename(profile.name) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 item(key = "delete") {
-                    TextButton(
+                    ProfileAction(
                         text = stringResource(R.string.user_profile_delete),
                         onClick = { actions.onUserProfileDelete(profile.name) },
                         modifier = Modifier.fillMaxWidth(),
@@ -618,23 +561,23 @@ internal fun UserProfileDetailScreen(
         }
     }
     val deleteTarget = state.userProfileDeleteTarget
-    OverlayDialog(
+    ProfileConfirmDialog(
         show = deleteTarget != null,
         title = stringResource(R.string.user_profile_delete_title),
         summary = deleteTarget?.let { stringResource(R.string.user_profile_delete_message, it) },
         onDismissRequest = actions::onUserProfileDeleteDismiss,
         content = {
             Row(modifier = Modifier.fillMaxWidth()) {
-                TextButton(
+                ProfileAction(
                     modifier = Modifier.weight(1f),
                     text = stringResource(R.string.cancel),
                     onClick = actions::onUserProfileDeleteDismiss,
                 )
                 Spacer(modifier = Modifier.width(12.dp))
-                TextButton(
+                ProfileAction(
                     modifier = Modifier.weight(1f),
                     text = stringResource(R.string.user_profile_delete),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    primary = true,
                     onClick = actions::onUserProfileDeleteConfirm,
                 )
             }
@@ -663,30 +606,11 @@ internal fun ProfileOverrideScreen(
     state: GhostlockUiState,
     actions: GhostlockActions,
 ) {
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = stringResource(R.string.override_title),
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    IconButton(onClick = actions::onCloseProfileOverrides) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { paddingValues ->
+    ProfilePageContent(title = stringResource(R.string.override_title), onBack = actions::onCloseProfileOverrides) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .imePadding(),
             contentPadding = pageContentPadding(
                 paddingValues, top = 0.dp, bottom = 0.dp, horizontalMin = 0.dp,
             ),
@@ -718,7 +642,7 @@ internal fun ProfileOverrideScreen(
             }
             if (state.executionHasProfile) {
                 item(key = "fields") {
-                    ExecutionEditor(
+                    MaterialExecutionEditor(
                         state = state,
                         actions = actions,
                         modifier = Modifier.preferencePageItem(),
@@ -726,8 +650,8 @@ internal fun ProfileOverrideScreen(
                 }
             }
             item(key = "advanced") {
-                Card(modifier = Modifier.preferencePageItem()) {
-                    ArrowPreference(
+                ProfileCard(modifier = Modifier.preferencePageItem()) {
+                    ProfileLink(
                         title = stringResource(R.string.debug_profile_override),
                         summary = stringResource(R.string.debug_profile_override_summary),
                         onClick = actions::onOpenAdvancedOverrides,
@@ -745,29 +669,29 @@ internal fun ProfileOverrideScreen(
                             warning = true,
                         )
                     }
-                    TextButton(
+                    ProfileAction(
                         text = stringResource(R.string.profile_save),
                         enabled = state.editTargetName != null,
                         onClick = actions::onSaveProfileEdits,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        primary = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        TextButton(
+                        ProfileAction(
                             text = stringResource(R.string.profile_save_as),
                             onClick = actions::onSaveProfileAs,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(
+                        ProfileAction(
                             text = stringResource(R.string.override_export),
                             onClick = actions::onExportProfileEdits,
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    TextButton(
+                    ProfileAction(
                         text = stringResource(R.string.profile_revert),
                         onClick = actions::onRevertProfileEdits,
                         modifier = Modifier.fillMaxWidth(),
@@ -775,7 +699,7 @@ internal fun ProfileOverrideScreen(
                 }
             }
             item(key = "bottom-space") {
-                Spacer(Modifier.height(24.dp).navigationBarsPadding())
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -790,29 +714,10 @@ internal fun BuiltinProfileScreen(
     state: GhostlockUiState,
     actions: GhostlockActions,
 ) {
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = stringResource(R.string.load_builtin_profile),
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    IconButton(onClick = actions::onCloseBuiltinProfiles) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { paddingValues ->
+    ProfilePageContent(title = stringResource(R.string.load_builtin_profile), onBack = actions::onCloseBuiltinProfiles) { paddingValues ->
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .fillMaxSize(),
             contentPadding = pageContentPadding(
                 paddingValues, top = 0.dp, bottom = 0.dp, horizontalMin = 0.dp,
             ),
@@ -852,7 +757,7 @@ internal fun BuiltinProfileScreen(
             }
             if (state.builtinTemplates.isNotEmpty()) {
                 item(key = "templates-title") {
-                    SmallTitle(text = stringResource(R.string.templates_section))
+                    ProfileSectionTitle(text = stringResource(R.string.templates_section))
                 }
                 items(state.builtinTemplates, key = { "template:$it" }) { release ->
                     BuiltinProfileRow(
@@ -866,7 +771,7 @@ internal fun BuiltinProfileScreen(
             }
             if (state.builtinProfiles.isNotEmpty()) {
                 item(key = "kernels-title") {
-                    SmallTitle(text = stringResource(R.string.kernels_section))
+                    ProfileSectionTitle(text = stringResource(R.string.kernels_section))
                 }
                 items(state.builtinProfiles, key = { "kernel:$it" }) { release ->
                     BuiltinProfileRow(
@@ -879,7 +784,7 @@ internal fun BuiltinProfileScreen(
                 }
             }
             item(key = "bottom-space") {
-                Spacer(Modifier.height(24.dp).navigationBarsPadding())
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -892,12 +797,11 @@ private fun BuiltinProfileRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
-        RadioButtonPreference(
+    ProfileCard(modifier = modifier.fillMaxWidth()) {
+        ProfileRadio(
             title = title,
             selected = selected,
             onClick = onClick,
-            radioButtonLocation = RadioButtonLocation.End,
         )
     }
 }
@@ -908,31 +812,12 @@ internal fun AdvancedOverrideScreen(
     state: GhostlockUiState,
     actions: GhostlockActions,
 ) {
-    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = stringResource(R.string.debug_profile_override),
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    IconButton(onClick = actions::onCloseAdvancedOverrides) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { paddingValues ->
+    ProfilePageContent(title = stringResource(R.string.debug_profile_override), onBack = actions::onCloseAdvancedOverrides) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .imePadding(),
             contentPadding = pageContentPadding(
                 paddingValues, top = 0.dp, bottom = 0.dp, horizontalMin = 0.dp,
             ),
@@ -946,22 +831,18 @@ internal fun AdvancedOverrideScreen(
                 )
             }
             item(key = "route") {
-                Card(modifier = Modifier.preferencePageItem()) {
+                ProfileCard(modifier = Modifier.preferencePageItem()) {
                     Column {
-                        OverlaySpinnerPreference(
+                        ProfileChoice(
                             title = stringResource(R.string.route_label),
-                            items = (listOf(stringResource(R.string.route_auto)) + ProfileConfig.Routes)
-                                .map { DropdownItem(icon = null, title = it) },
+                            items = (listOf(stringResource(R.string.route_auto)) + ProfileConfig.Routes),
                             selectedIndex = ProfileConfig.Routes.indexOf(state.profileRoute) + 1,
-                            showValue = true,
                             onSelectedIndexChange = actions::onRouteChanged,
                         )
-                        OverlaySpinnerPreference(
+                        ProfileChoice(
                             title = stringResource(R.string.fallback_label),
-                            items = (listOf(stringResource(R.string.fallback_none)) + ProfileConfig.Routes)
-                                .map { DropdownItem(icon = null, title = it) },
+                            items = (listOf(stringResource(R.string.fallback_none)) + ProfileConfig.Routes),
                             selectedIndex = ProfileConfig.Routes.indexOf(state.profileFallback) + 1,
-                            showValue = true,
                             onSelectedIndexChange = actions::onFallbackChanged,
                         )
                     }
@@ -1002,14 +883,14 @@ internal fun AdvancedOverrideScreen(
                 }
             }
             item(key = "actions") {
-                TextButton(
+                ProfileAction(
                     text = stringResource(R.string.profile_revert),
                     onClick = actions::onRevertProfileEdits,
                     modifier = Modifier.preferencePageItem(),
                 )
             }
             item(key = "bottom-space") {
-                Spacer(Modifier.height(24.dp).navigationBarsPadding())
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -1034,9 +915,8 @@ private fun ProfileTree(
                 label = "group-arrow",
             )
             Column {
-                Card(
+                ProfileCard(
                     modifier = Modifier.profileTreeItem(depth),
-                    showIndication = true,
                     onClick = { onToggle(node.path, !isExpanded) },
                 ) {
                     Row(
@@ -1052,12 +932,12 @@ private fun ProfileTree(
                             fontWeight = if (node.overridden) FontWeight.Bold
                             else FontWeight.SemiBold,
                             color = if (node.overridden) OverrideHighlight
-                            else MiuixTheme.colorScheme.onSurface,
+                            else MaterialTheme.colorScheme.onSurface,
                         )
                         Icon(
-                            imageVector = MiuixIcons.Basic.ArrowRight,
+                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .size(18.dp)
                                 .rotate(arrowRotation),
@@ -1085,22 +965,210 @@ private fun ProfileTree(
         } else {
             val text = editing[node.path].orEmpty()
             val invalid = isFieldInputInvalid(text) || node.path in invalidPaths
-            TextField(
+            ProfileNumberField(
                 value = text,
                 onValueChange = { value -> onValueChange(node.path, value) },
                 label = fieldLabel(node.path, node.name),
-                colors = when {
-                    invalid ->
-                        TextFieldDefaults.textFieldColors(labelColor = FieldErrorHighlight)
-
-                    node.overridden ->
-                        TextFieldDefaults.textFieldColors(labelColor = OverrideHighlight)
-
-                    else -> TextFieldDefaults.textFieldColors()
-                },
+                invalid = invalid,
+                overridden = node.overridden,
                 modifier = Modifier.profileTreeItem(depth),
                 singleLine = true,
             )
         }
     }
+}
+
+
+/** The PhantomSU host owns the app bar and insets; only standalone callers need a shell. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProfilePageContent(
+    title: String,
+    onBack: () -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    if (LocalPhantomPage.current == PhantomPage.Profile) {
+        content(PaddingValues(0.dp))
+    } else {
+        Scaffold(
+            topBar = {
+                TopAppBar(title = { Text(title) }, navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.action_back))
+                    }
+                })
+            },
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun ProfileCard(
+    modifier: Modifier = Modifier,
+    insideMargin: PaddingValues = PaddingValues(0.dp),
+    colors: CardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        shape = RoundedCornerShape(24.dp),
+        colors = colors,
+    ) { Column(Modifier.padding(insideMargin)) { content() } }
+}
+
+@Composable
+internal fun ProfileLink(
+    title: String,
+    onClick: () -> Unit,
+    summary: String? = null,
+    enabled: Boolean = true,
+    endActions: @Composable () -> Unit = {},
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!summary.isNullOrBlank()) Text(summary, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        endActions()
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun ProfileSwitch(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    summary: String? = null,
+    enabled: Boolean = true,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (!summary.isNullOrBlank()) Text(summary, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}
+
+@Composable
+internal fun ProfileChoice(
+    title: String,
+    items: List<String>,
+    selectedIndex: Int,
+    onSelectedIndexChange: (Int) -> Unit,
+    summary: String? = null,
+    enabled: Boolean = true,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        ProfileLink(title, { expanded = true }, summary ?: items.getOrNull(selectedIndex),
+            enabled = enabled && items.isNotEmpty())
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            items.forEachIndexed { index, item ->
+                DropdownMenuItem(text = { Text(item) }, onClick = {
+                    expanded = false
+                    onSelectedIndexChange(index)
+                }, trailingIcon = {
+                    if (index == selectedIndex) Icon(Icons.Outlined.Check, null)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileRadio(title: String, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        RadioButton(selected = selected, onClick = null)
+    }
+}
+
+@Composable
+private fun ProfileSectionTitle(text: String) {
+    Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun ProfileAction(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    primary: Boolean = false,
+) {
+    if (primary) Button(onClick = onClick, modifier = modifier, enabled = enabled) { Text(text) }
+    else OutlinedButton(onClick = onClick, modifier = modifier, enabled = enabled) { Text(text) }
+}
+
+@Composable
+private fun ProfileNumberField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    invalid: Boolean,
+    overridden: Boolean,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+) {
+    OutlinedTextField(
+        value = value, onValueChange = onValueChange, modifier = modifier,
+        label = { Text(label) }, singleLine = singleLine, isError = invalid,
+        colors = if (overridden && !invalid) OutlinedTextFieldDefaults.colors(
+            focusedLabelColor = OverrideHighlight, unfocusedLabelColor = OverrideHighlight,
+        ) else OutlinedTextFieldDefaults.colors(),
+    )
+}
+
+@Composable
+private fun MaterialExecutionEditor(state: GhostlockUiState, actions: GhostlockActions, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        state.executionFields.forEach { field ->
+            val text = state.executionEditing[field.path] ?: field.value.toString()
+            ProfileNumberField(
+                value = text,
+                onValueChange = { actions.onExecutionFieldChanged(field.path, it) },
+                label = fieldLabel(field.path, field.path.substringAfterLast('.')),
+                invalid = isFieldInputInvalid(text) || field.path in state.profileInvalidPaths,
+                overridden = field.overridden,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileConfirmDialog(
+    show: Boolean,
+    title: String,
+    summary: String?,
+    onDismissRequest: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (show) AlertDialog(
+        onDismissRequest = onDismissRequest, title = { Text(title) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (summary != null) Text(summary)
+            content()
+        } },
+        confirmButton = {},
+    )
 }
