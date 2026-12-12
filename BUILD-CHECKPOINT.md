@@ -198,6 +198,18 @@ Artifact: `PhantomSU-ci.apk`, 2,602,534 bytes, sha256
 created 05:14:10Z, expires 2027-03-12. Name prefix `ci` means debug-signed: the
 four release signing secrets are not set, and the workflow says so with a notice.
 
+### Run for the root-service start fix: green
+
+Head `38613ea3ea9273e5a27a6b6746c5599391041b9b` ("fix(manager): start srmd from
+the app when the service is not running"), workflow run **48936811441**, run
+number 7, event `push`: status `completed`, conclusion `success`, 05:33:11Z to
+05:37:03Z. Artifact `PhantomSU-ci.apk`, 2,603,386 bytes, sha256
+`760c2a30c092e93b1a5ce4d6bf4e0e0cb602dd58773a37112d9b7de2699d7ff5`.
+
+Markdown-only commits after a green run (such as this one) get no run of their
+own: the workflow ignores `**.md` paths. For those, the last green run is the
+code head it names.
+
 What this run does and does not prove:
 
 - It proves `:app:assembleRelease` builds from the pushed tree with JDK 21, ONDK
