@@ -2,10 +2,12 @@
 
 [![Build PhantomSU APK](https://github.com/Ragnarok93/PhantomSU/actions/workflows/build.yml/badge.svg)](https://github.com/Ragnarok93/PhantomSU/actions/workflows/build.yml)
 
-A root manager for the Samsung Galaxy S20+ (SM-G986U1) that runs on the stock
-4.19 kernel, in the shape of KernelSU-Next: a Superuser page with per-app grants,
-a module page that installs Magisk-format zips, `ksud`-compatible module listing,
-a boot hook and an audit log.
+A root manager in the shape of KernelSU-Next, for Samsung devices whose stock
+kernel matches a GhostLock profile: a Superuser page with per-app grants, a
+module page that installs Magisk-format zips, `ksud`-compatible module listing, a
+boot hook and an audit log. It is developed and proven on the Galaxy S20+
+(`SM-G986U1`, kernel `4.19.113-27095354`); the repository also ships profiles for
+5.10 and 5.15 kernels.
 
 Root itself comes from the GhostLock exploit chain (CVE-2026-43499), not from a
 kernel patch. This repository is the app: it arms the chain, then starts and
@@ -58,8 +60,9 @@ PhantomSU app (uid 101xx)
 
 ## Requirements
 
-- A Galaxy S20+ (`SM-G986U1`) whose `uname -r` matches a profile in the app. The
-  match is exact; an unknown release is refused before anything runs.
+- A device whose `uname -r` matches a profile in the app. The match is exact; an
+  unknown release is refused before anything runs. The proven device is the
+  Galaxy S20+ (`SM-G986U1`) on `4.19.113-27095354`.
 - Android 12 or later (minSdk 31), arm64-v8a.
 - [Shizuku](https://github.com/RikkaApps/Shizuku) running as shell, with the app's
   permission granted. The transport cannot start itself on this firmware.
