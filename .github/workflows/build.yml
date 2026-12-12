@@ -138,7 +138,18 @@ jobs:
           [[ ${#apks[@]} -eq 1 ]]
           apksigner=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
           test -x "$apksigner"
-          "$apksigner" verify --verbose "${apks[0]}"
+          apk="${apks[0]}"
+          unzip -tq "$apk"
+          "$apksigner" verify --verbose --print-certs "$apk"
+          "$apksigner" verify --min-sdk-version 33 --max-sdk-version 33 "$apk"
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -E '^(package:|sdkVersion:|targetSdkVersion:|native-code:|launchable-activity:)' "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fq "package: name='com.phantomsu.app'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fq "native-code: 'arm64-v8a'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -q '^launchable-activity:' "$RUNNER_TEMP/apk-badging.txt"
+          sha256sum "$apk"
+          stat --format='APK size %s bytes' "$apk"
           if [[ "$RELEASE_SIGNED" == true ]]; then
             name=PhantomSU-release
           else
