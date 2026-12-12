@@ -242,7 +242,9 @@ What this run does and does not prove:
 - It does **not** run `:app:testDebugUnitTest`; the workflow has no test step, so
   the 121 unit tests are covered only by local runs. That gap was not changed
   here, so no check was weakened.
-- The APK is 2.6 MB against 23.8 MB locally because `app/src/main/jniLibs/` is
-  ignored by `.gitignore`; the pinned `libghostlock_s20.so` payload is not in the
-  repository, so the CI APK has the UI but cannot arm the chain on a device.
+- The APK is 2.6 MB against 23.8 MB locally because CI builds `release` (R8
+  shrink plus `packaging.resources.excludes`), not `debug`. Corrected here: the
+  earlier note said the payload was missing, which is wrong. The downloaded
+  artifact contains `lib/arm64-v8a/libghostlock_s20.so` (304,464 bytes),
+  `libextract.so`, `libghostlock.so`, `classes.dex` and the kernel profiles.
 - Nothing here is device proof, and the merged UI is still unproved on the phone.
