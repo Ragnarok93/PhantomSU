@@ -160,7 +160,7 @@ jobs:
           apk="${apks[0]}"
           unzip -tq "$apk"
           "$apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-certs.txt"
-          actual=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certs.txt")
+          actual=$(sed -En 's/^(V[0-9.]+ )?Signer( #[0-9]+)?:? certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certs.txt" | sort -u)
           [[ "$actual" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "::error::Expected one APK signer"; exit 1; }
           if [[ "$RELEASE_SIGNED" == true && "${actual,,}" != "${{ steps.signing.outputs.digest }}" ]]; then
             echo "::error::APK signer differs from the pinned release certificate"
