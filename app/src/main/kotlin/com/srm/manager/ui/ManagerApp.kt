@@ -1,5 +1,12 @@
 package com.srm.manager.ui
 
+import com.ghostlock.app.ui.LocalNavigate
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.produceState
+import android.content.pm.ApplicationInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -97,6 +104,7 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
             PhantomPage.Home -> ManagerOverview(state, controller)
             PhantomPage.Apps -> SuperuserScreen(state, controller)
             PhantomPage.Modules -> ModulesScreen(state, controller)
+            PhantomPage.Audit -> AuditLog(state.snapshot)
             PhantomPage.Diagnostics -> DiagnosticsScreen(state, controller)
             PhantomPage.About -> AboutScreen(state)
             else -> Unit
@@ -202,23 +210,46 @@ private fun ManagerFeedback(state: UiState, controller: ManagerController) {
 @Composable
 private fun ManagerOverview(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
-    SectionCard("Root service") {
-        Text(
-            when {
+    val go = LocalNavigate.current
+    val colors = MaterialTheme.colorScheme
+    val live = snapshot.sessionLive && !snapshot.serviceDown
+    Surface(color = if (live) colors.primary else colors.secondaryContainer,
+        shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(when {
                 snapshot.serviceDown -> ServiceText.headline(snapshot.service)
-                snapshot.sessionLive -> "Root client session reported live"
-                else -> "Service reachable; no live root session reported"
-            },
-            style = MaterialTheme.typography.titleMedium,
-        )
-        if (snapshot.serviceDown) {
-            Text(ServiceText.detail(snapshot.service, snapshot.serviceDetail),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            InfoRow("Pending requests", snapshot.requests.size.toString())
-            InfoRow("Authorized apps", snapshot.authorized.size.toString())
+                live -> "Working"
+                else -> "No active root session"
+            }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(if (snapshot.serviceDown) ServiceText.detail(snapshot.service, snapshot.serviceDetail)
+                else "PhantomSU · ${snapshot.requests.size} pending requests")
         }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val grants = snapshot.authorized.filter { rule ->
+            snapshot.vetoes.none { it.uid == rule.uid && it.pkg == rule.pkg } &&
+                (rule.expiresAt == 0L || rule.expiresAt > System.currentTimeMillis() / 1000)
+        }.distinctBy { it.uid to it.pkg }
+        listOf(PhantomPage.Apps to grants.size,
+            PhantomPage.Modules to snapshot.modules.size.takeIf {
+                state.sessionId != null && snapshot.moduleError == null
+            }).forEach { (page, count) ->
+            Surface(onClick = { go(page) }, modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(14.dp), color = colors.secondaryContainer) {
+                Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (page == PhantomPage.Apps) "Superusers" else page.title)
+                    Text(if (snapshot.serviceDown || count == null) "—" else count.toString(),
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+    SectionCard(null) {
+        InfoRow("Manager version", "${BuildConfig.VERSION_NAME} · UID ${android.os.Process.myUid()}")
+        InfoRow("Zygisk injection", "Unsupported by this runtime")
+        InfoRow("Android version", "${android.os.Build.VERSION.RELEASE} (${android.os.Build.VERSION.SDK_INT})")
+        InfoRow("ABI list", android.os.Build.SUPPORTED_ABIS.joinToString())
+        InfoRow("SELinux", if (snapshot.serviceDown) "Unavailable" else snapshot.selinux)
         TextButton(onClick = { controller.refresh() }, enabled = !state.busy) { Text("Refresh status") }
     }
 }
@@ -301,6 +332,14 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
     val context = LocalContext.current
     ServiceBanner(snapshot) { controller.refresh() }
+
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val navigate = LocalNavigate.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { picking = true }) { Text("Choose app") }
+        TextButton(onClick = { navigate(PhantomPage.Audit) }) { Text("SU log") }
+    }
+    if (picking) AppPicker(state, controller) { picking = false }
 
     SectionCard("Pending requests") {
         if (snapshot.serviceDown) {
@@ -484,7 +523,10 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
         }
     }
 
-    SectionCard("Session packages") {
+    var query by rememberSaveable { mutableStateOf("") }
+    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+        label = { Text("Search modules") })
+    SectionCard("Installed modules") {
         val status = when {
             snapshot.serviceDown -> "The package registry requires a connection to SRM."
             snapshot.moduleError != null -> snapshot.moduleError
@@ -494,7 +536,9 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
         }
         status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         if (status == null) {
-            snapshot.modules.forEach { module ->
+            val matches = snapshot.modules.filter { it.id.contains(query.trim(), ignoreCase = true) }
+            if (matches.isEmpty()) Text("No matching modules")
+            matches.forEach { module ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Text(module.id, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                     Text("${module.state} · version ${module.version}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -582,7 +626,6 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
 @Composable
 private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
-    val context = LocalContext.current
     ServiceBanner(snapshot) { controller.refresh() }
 
     SectionCard("Live device facts") {
@@ -618,6 +661,12 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
+    AuditLog(snapshot)
+}
+
+@Composable
+private fun AuditLog(snapshot: ManagerSnapshot) {
+    val context = LocalContext.current
     SectionCard("Audit log") {
         Row {
             OutlinedButton(enabled = !snapshot.serviceDown, onClick = {
@@ -634,10 +683,19 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
         } else if (snapshot.audit.isEmpty()) {
             Text("No audit records visible.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            LazyColumn(modifier = Modifier.fillMaxWidth().height(260.dp)) {
-                items(snapshot.audit.takeLast(80).reversed()) { entry ->
+            var filter by rememberSaveable { mutableStateOf("") }
+            OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Search by UID, action or result") })
+            val events = snapshot.audit.asReversed().filter {
+                "${it.timestamp} ${it.uid} ${it.op} ${it.decision} ${it.detail}".contains(filter.trim(), true)
+            }
+            if (events.isEmpty()) Text("No matching events")
+            LazyColumn(modifier = Modifier.fillMaxWidth().height(320.dp)) {
+                items(events) { entry ->
+                    HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                    Text("${entry.op} · UID ${entry.uid}", fontWeight = FontWeight.Bold)
                     Text(
-                        "${entry.timestamp} ${entry.op} ${entry.decision} ${entry.detail}",
+                        "${entry.timestamp} · ${entry.decision} · ${entry.detail}",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -667,5 +725,104 @@ private fun AboutScreen(state: UiState) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+private data class AppChoice(val name: String, val pkg: String, val uid: Int, val system: Boolean)
+
+@Suppress("DEPRECATION")
+private fun installedChoices(context: Context): List<AppChoice> {
+    val pm = context.packageManager
+    if (android.os.Process.myUid() !in 10000..19999) return emptyList()
+    return pm.getInstalledApplications(0).filter {
+        it.uid in 10000..19999 && it.uid != android.os.Process.myUid() &&
+            pm.getPackagesForUid(it.uid)?.singleOrNull() == it.packageName
+    }.map {
+        AppChoice(it.loadLabel(pm).toString(), it.packageName, it.uid,
+            it.flags and ApplicationInfo.FLAG_SYSTEM != 0)
+    }.sortedBy { it.name.lowercase() }
+}
+
+@Composable
+private fun AppPicker(state: UiState, controller: ManagerController, close: () -> Unit) {
+    val context = LocalContext.current
+    var revision by remember { mutableStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var system by rememberSaveable { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf<AppChoice?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val apps by produceState<List<AppChoice>?>(null, context, revision) {
+        value = null
+        try {
+            value = withContext(Dispatchers.IO) { installedChoices(context) }
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            error = "Could not read installed apps. Try refreshing."
+            value = emptyList()
+        }
+    }
+    val app = chosen
+    val snapshot = state.snapshot
+    if (app != null) {
+        AlertDialog(onDismissRequest = { chosen = null },
+            title = { Text("Allow permanent access?") },
+            text = { Text("${app.name}\n${app.pkg}\nUID ${app.uid}\n\nThis allows root requests through PhantomSU until revoked. Apps that call standard su still require separate support.") },
+            dismissButton = { TextButton(onClick = { chosen = null }) { Text("Cancel") } },
+            confirmButton = {
+                Button(enabled = !state.busy && !snapshot.serviceDown && snapshot.sessionLive &&
+                    snapshot.policy.none { it.uid == app.uid }, onClick = {
+                    val current = runCatching {
+                        context.packageManager.getPackagesForUid(app.uid)?.singleOrNull()
+                    }.getOrNull()
+                    if (current == app.pkg) {
+                        controller.grant(app.uid, app.pkg)
+                        close()
+                    } else {
+                        chosen = null
+                        error = "App identity changed. Select the app again."
+                        revision++
+                    }
+                }) { Text("Allow") }
+            })
+        return
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = close,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Superuser", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = { error = null; revision++; controller.refresh() }) { Text("Refresh") }
+                    TextButton(onClick = close) { Text("Close") }
+                }
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("Search apps, packages or UIDs") })
+                FilterChip(selected = system, onClick = { system = !system }, label = { Text("Show system apps") })
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (snapshot.serviceDown || !snapshot.sessionLive) Text("A live root session is required to change access.")
+                val matches = remember(apps, query, system) {
+                    apps?.filter { (system || !it.system) &&
+                        "${it.name} ${it.pkg} ${it.uid}".contains(query.trim(), true) }
+                }
+                if (matches == null) CircularProgressIndicator()
+                else if (matches.isEmpty()) Text("No eligible apps found")
+                else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(matches, key = { it.pkg }) { item ->
+                        val existing = snapshot.policy.any { it.uid == item.uid }
+                        Surface(onClick = { chosen = item },
+                            enabled = !existing && !state.busy && !snapshot.serviceDown && snapshot.sessionLive,
+                            shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                            Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                                Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(item.pkg, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("UID ${item.uid}" + if (existing) " · Manage on Superuser page" else "",
+                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -1,6 +1,10 @@
 package com.ghostlock.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,9 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AdminPanelSettings
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,15 +40,16 @@ import com.ghostlock.app.domain.model.ShizukuStatus
 // Feature routes, not embedded applications. The host owns navigation and insets.
 internal enum class PhantomPage(val title: String) {
     Home("PhantomSU"), Apps("Superuser"), Modules("Modules"), Settings("Settings"),
-    Diagnostics("Diagnostics"), About("About"), Profile("Advanced profile"), RunLogs("Run logs")
+    Audit("SU log"), Diagnostics("Diagnostics"), About("About"), Profile("Advanced profile"), RunLogs("Run logs")
 }
 
+internal val LocalNavigate = compositionLocalOf<(PhantomPage) -> Unit> { {} }
 internal val LocalPhantomPage = compositionLocalOf<PhantomPage?> { null }
 
 private val primaryPages = listOf(
-    Triple(PhantomPage.Home, "Home", Icons.Outlined.Shield),
+    Triple(PhantomPage.Home, "Home", Icons.Outlined.Home),
     Triple(PhantomPage.Apps, "Superuser", Icons.Outlined.AdminPanelSettings),
-    Triple(PhantomPage.Modules, "Modules", Icons.Outlined.Memory),
+    Triple(PhantomPage.Modules, "Modules", Icons.Outlined.Layers),
     Triple(PhantomPage.Settings, "Settings", Icons.Outlined.Settings),
 )
 
@@ -59,7 +62,7 @@ fun PhantomSuApp(
 ) {
     PhantomSuTheme {
         var page by rememberSaveable { mutableStateOf(PhantomPage.Home) }
-        val detail = page == PhantomPage.Diagnostics || page == PhantomPage.About ||
+        val detail = page == PhantomPage.Audit || page == PhantomPage.Diagnostics || page == PhantomPage.About ||
             page == PhantomPage.Profile || page == PhantomPage.RunLogs
         val selected = if (detail) PhantomPage.Settings else page
         val profileScreen = navigationPath(state).last()
@@ -69,7 +72,11 @@ fun PhantomSuApp(
                 closeScreen(profileScreen, actions)
             } else {
                 if (page == PhantomPage.Profile) actions.onCloseAdvanced()
-                page = if (detail) PhantomPage.Settings else PhantomPage.Home
+                page = when {
+                    page == PhantomPage.Audit -> PhantomPage.Apps
+                    detail -> PhantomPage.Settings
+                    else -> PhantomPage.Home
+                }
             }
         }
         BackHandler(enabled = page != PhantomPage.Home && !state.dialogVisible &&
@@ -81,6 +88,9 @@ fun PhantomSuApp(
             topBar = {
                 TopAppBar(
                     title = { Text(if (page == PhantomPage.Profile) profileTitle(profileScreen) else page.title, fontWeight = FontWeight.SemiBold) },
+                    actions = {
+                        if (page == PhantomPage.Home) SoftReboot(state.running)
+                    },
                     navigationIcon = {
                         if (detail) IconButton(onClick = navigateBack) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
@@ -92,22 +102,30 @@ fun PhantomSuApp(
                 )
             },
             bottomBar = {
-                if (!detail) NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 0.dp,
+                if (!detail) Box(
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    primaryPages.forEach { (route, label, icon) ->
-                        NavigationBarItem(
-                            selected = selected == route,
-                            onClick = { page = route },
-                            icon = { Icon(icon, contentDescription = null) },
-                            label = { Text(label) },
-                        )
+                    Surface(shape = RoundedCornerShape(26.dp), shadowElevation = 8.dp,
+                        color = MaterialTheme.colorScheme.surfaceContainer) {
+                        Row(Modifier.padding(7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            primaryPages.forEach { (route, label, icon) ->
+                                val active = route == selected
+                                Surface(selected = active, onClick = { page = route },
+                                    modifier = Modifier.size(56.dp), shape = RoundedCornerShape(17.dp),
+                                    color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(icon, label, tint = if (active) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             },
         ) { padding ->
-            CompositionLocalProvider(LocalPhantomPage provides page) {
+            CompositionLocalProvider(LocalPhantomPage provides page, LocalNavigate provides { target: PhantomPage -> page = target }) {
                 // Detail lists own their scroll state; the host owns bars and insets.
                 if (page == PhantomPage.Profile) {
                     Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
@@ -123,15 +141,15 @@ fun PhantomSuApp(
                     ) {
                         when (page) {
                             PhantomPage.Home -> {
-                                RootStatus(state, actions::onRun) { page = PhantomPage.RunLogs }
                                 manager()
+                                RootStatus(state, actions::onRun) { page = PhantomPage.RunLogs }
                                 PhantomGroup("Device information") {
                                     PhantomDetail("Device", state.deviceName.ifBlank { "Unknown device" })
                                     HorizontalDivider()
                                     PhantomDetail("Kernel", state.kernelRelease.ifBlank { "Unavailable" })
                                 }
                             }
-                            PhantomPage.Apps, PhantomPage.Modules, PhantomPage.Diagnostics, PhantomPage.About -> manager()
+                            PhantomPage.Apps, PhantomPage.Modules, PhantomPage.Audit, PhantomPage.Diagnostics, PhantomPage.About -> manager()
                             PhantomPage.Settings -> {
                                 PhantomGroup("Root configuration") {
                                     ProfileLink("Shizuku", actions::onStatusClick, shizukuLine(state), enabled = !state.running)
@@ -254,13 +272,13 @@ private fun shizukuLine(state: GhostlockUiState): String = when {
 @Composable
 internal fun PhantomSuTheme(content: @Composable () -> Unit) {
     val colors = if (isSystemInDarkTheme()) darkColorScheme(
-        primary = Color(0xFF83B5FF), onPrimary = Color(0xFF00305F),
+        primary = Color(0xFF94B7FF), onPrimary = Color(0xFF00305F),
         primaryContainer = Color(0xFF243D5D), onPrimaryContainer = Color(0xFFD5E5FF),
-        secondaryContainer = Color(0xFF273B53), onSecondaryContainer = Color(0xFFD7E6FB),
-        background = Color(0xFF101012), onBackground = Color(0xFFF1F1F4),
-        surface = Color(0xFF1C1C20), onSurface = Color(0xFFF1F1F4),
+        secondaryContainer = Color(0xFF404861), onSecondaryContainer = Color(0xFFD7E6FB),
+        background = Color(0xFF1E1E21), onBackground = Color(0xFFF1F1F4),
+        surface = Color(0xFF404044), onSurface = Color(0xFFF1F1F4),
         surfaceVariant = Color(0xFF292A30), onSurfaceVariant = Color(0xFFBFC0C8),
-        surfaceContainer = Color(0xFF202025), outline = Color(0xFF82848D),
+        surfaceContainer = Color(0xFF272A32), outline = Color(0xFF82848D),
         error = Color(0xFFFFB4AB), errorContainer = Color(0xFF532422),
         onErrorContainer = Color(0xFFFFDAD6),
     ) else lightColorScheme(
@@ -338,4 +356,38 @@ private fun RunLogsPage(state: GhostlockUiState, actions: GhostlockActions, modi
             }
         }
     }
+}
+
+@Suppress("DEPRECATION")
+@Composable
+private fun SoftReboot(running: Boolean) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    IconButton(enabled = !running, onClick = { open = true }) {
+        Icon(Icons.Outlined.PowerSettingsNew, "Soft reboot")
+    }
+    if (!open) return
+    val power = context.getSystemService(android.os.PowerManager::class.java)
+    val reason = when {
+        running -> "Wait for the current operation to finish."
+        power?.isRebootingUserspaceSupported != true -> "Android does not support a userspace reboot on this device."
+        context.checkSelfPermission(android.Manifest.permission.REBOOT) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED -> "Android requires a privileged system installation for this action."
+        else -> failure
+    }
+    val close = { open = false; failure = null }
+    AlertDialog(onDismissRequest = close, title = { Text("Soft reboot") },
+        text = { Text(reason ?: "Restart Android userspace? Apps will close and unsaved work may be lost.") },
+        dismissButton = { TextButton(onClick = close) { Text(if (reason == null) "Cancel" else "Close") } },
+        confirmButton = {
+            if (reason == null && power != null) Button(onClick = {
+                try {
+                    power.reboot("userspace")
+                    failure = "Android returned without restarting."
+                } catch (error: RuntimeException) {
+                    failure = error.message ?: "Android rejected the restart."
+                }
+            }) { Text("Restart Android") }
+        })
 }
