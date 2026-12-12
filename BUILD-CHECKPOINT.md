@@ -164,3 +164,31 @@ sha256 `3d06d5cdfe1f9f534d7f350738058cf8065e66adc5fa3fc12f22d4cfbbe074db`
 and is **not** the artifact installed on the phone: the phone still runs the
 code 3 build `6b178524…881186` that carries the device proof above. A device
 re-proof of the picker and module buttons on the merged UI is still open.
+
+## CI result for the pushed head (2026-12-12, observed)
+
+Remote head read back with `git ls-remote origin refs/heads/main`:
+`2a316cc071d414a166cb63763cdee99c10d1965d`, same as the local commit.
+
+Workflow "Build PhantomSU APK" (id 434098416), run **48934621115**, run number 5,
+event `push`, head `2a316cc071d414a166cb63763cdee99c10d1965d`:
+status `completed`, conclusion `success`, job started 05:09:04Z and finished
+05:14:36Z. All 24 steps succeeded, including `Build Release APK`,
+`Verify and stage APK` (`apksigner verify` passed) and `Upload APK`.
+
+Artifact: `PhantomSU-ci.apk`, 2,602,534 bytes, sha256
+`936c5e44da48732669b39963ace9769d1bafd8b00b532e44e0b3ea2ebb18a119`,
+created 05:14:10Z, expires 2027-03-12. Name prefix `ci` means debug-signed: the
+four release signing secrets are not set, and the workflow says so with a notice.
+
+What this run does and does not prove:
+
+- It proves `:app:assembleRelease` builds from the pushed tree with JDK 21, ONDK
+  r30.1 and the repository's own SDK, and that the APK verifies.
+- It does **not** run `:app:testDebugUnitTest`; the workflow has no test step, so
+  the 121 unit tests are covered only by local runs. That gap was not changed
+  here, so no check was weakened.
+- The APK is 2.6 MB against 23.8 MB locally because `app/src/main/jniLibs/` is
+  ignored by `.gitignore`; the pinned `libghostlock_s20.so` payload is not in the
+  repository, so the CI APK has the UI but cannot arm the chain on a device.
+- Nothing here is device proof, and the merged UI is still unproved on the phone.
