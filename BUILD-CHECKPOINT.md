@@ -1,6 +1,27 @@
 # PhantomSU build checkpoint — installed and verified on SM-G986U1
 
-## Current device artifact: code 12 (2026-12-12, root-service start fix)
+## Current device artifact: code 14 (2026-12-12, real-reboot proof)
+
+Installed now: `build/app/outputs/apk/debug/PhantomSU-v0.1(14)-arm64-v8a-debug.apk`,
+sha256 `352a3c3d40cf9eefffdee76173f0c822cfe03b54bf2990ca02ea4b76d38ef350`,
+versionCode 14. A real reboot (`adb reboot`, new boot id) left no `srmd` process.
+After unlocking, starting the Shizuku transport once (its own starter over adb; it
+has no boot autostart here), launching the app and tapping its *Start root
+session* control, the app started the daemon itself: page `started pid=21459`,
+`srm ping` -> `pong uid=2000`, `BOOT_HOOK rc=0`, Modules page `Session 3 opened`
+with `count=3`. No `srmd` start line was typed anywhere; `srmd` stays uid 2000.
+Retry from a real down state also started it (pid 22335, ping `sessions=1`).
+
+Two defects fixed for this: `ShizukuGateway.execute` blocked the main thread and
+caused an ANR on the first post-reboot launch (now `Dispatchers.IO`), and nothing
+re-read the Manager after a successful arm, so the daemon (which refuses to start
+without a proven uid-0 client) was never started (`GhostlockEffect.RootSessionReady`
+now triggers `managerController.refresh()`). Transcript:
+`rootmgr/evidence/phantom/phantomsu-reboot-proof.txt`; screenshots
+`psu-reboot-home.png`, `psu-reboot-modules.png`, `psu-retry-down.png`,
+`psu-retry-up.png`.
+
+## Earlier device artifact: code 12 (2026-12-12, root-service start fix)
 
 Installed now: `build/app/outputs/apk/debug/PhantomSU-v0.1(12)-arm64-v8a-debug.apk`,
 sha256 `902e990bd63d973205032a1837a4d2acc878998995a2ec8aa452c3ca9818062b`,

@@ -138,7 +138,9 @@ class ManagerRepository(
             append("i=\$((i+1)); sleep 0.5; done; ")
             append("pid=\$(pgrep -x srmd | tr '\\n' ' '); ")
             append("if [ -n \"\$pid\" ]; then echo \"started pid=\$pid\"; ")
-            append("else echo 'srmd did not start' >&2; tail -n 5 \"\$log\" >&2; exit 3; fi")
+            // At boot the daemon exits on purpose when the uid-0 client cannot
+            // prove root yet: name that reason instead of "did not start".
+            append("else echo \"srmd did not start: \$(grep -a 'srmd:' \"\$log\" | tail -n 1)\" >&2; exit 3; fi")
         }
         return gateway.shell(script)
     }

@@ -135,6 +135,11 @@ class MainActivity : ComponentActivity() {
                 profileDocumentCreator.launch(effect.suggestedName)
 
             is GhostlockEffect.Share -> shareOffsets(effect.uri.toUri())
+
+            /* The chain just proved uid 0, which is what srmd checks before it
+             * runs. Start the root service here so the Manager page is live
+             * without a second tap. */
+            GhostlockEffect.RootSessionReady -> managerController.refresh()
             is GhostlockEffect.Toast -> Toast.makeText(this, effect.resourceId, Toast.LENGTH_SHORT).show()
             is GhostlockEffect.Clipboard -> {
                 getSystemService(ClipboardManager::class.java)

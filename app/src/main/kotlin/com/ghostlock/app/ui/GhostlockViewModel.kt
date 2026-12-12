@@ -45,6 +45,13 @@ sealed interface GhostlockEffect {
     data class Clipboard(val text: String) : GhostlockEffect
     data class KeepScreenAwake(val enabled: Boolean) : GhostlockEffect
     data object OpenShizuku : GhostlockEffect
+
+    /**
+     * The chain proved uid 0 on this boot. `srmd` refuses to start until that
+     * proof exists (`--root-exec … did not prove uid 0; refusing to start`), so
+     * the Manager must start it now, not on the next page visit.
+     */
+    data object RootSessionReady : GhostlockEffect
 }
 
 private const val OverwriteSummaryLimit = 12
@@ -986,6 +993,10 @@ class GhostlockViewModel(
                 result = RootRunResult.Completed(code)
                 appendLog(if (code == 0) "result: exploit completed" else "result: exploit failed (exit code=$code)")
                 appendLog("exit code=$code")
+                /* srmd checks the uid-0 client at startup and exits when the
+                 * proof is absent, so the service is started right after a
+                 * successful arm instead of waiting for a page refresh. */
+                if (code == 0) send(GhostlockEffect.RootSessionReady)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

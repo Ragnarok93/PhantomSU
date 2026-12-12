@@ -1,6 +1,8 @@
 package com.srm.manager.data
 
 import android.content.pm.PackageManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 import java.io.ByteArrayOutputStream
 
@@ -57,7 +59,17 @@ class ShizukuGateway(
         return method.invoke(null, command, null, null) as Process
     }
 
-    private fun execute(script: String, stdin: String? = null): CommandResult {
+    /**
+     * Spawns the shell and drains both pipes. This blocks until the child exits,
+     * so it runs on [Dispatchers.IO]: the controller calls it from
+     * `Dispatchers.Main.immediate`, and after a reboot the first spawn is slow
+     * enough that the main thread hit the 5 s input timeout and Android showed
+     * "PhantomSU isn't responding".
+     */
+    private suspend fun execute(script: String, stdin: String? = null): CommandResult =
+        withContext(Dispatchers.IO) { executeBlocking(script, stdin) }
+
+    private fun executeBlocking(script: String, stdin: String?): CommandResult {
         if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
             return CommandResult(127, "", "Shizuku not running")
         }
