@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Switch
@@ -216,6 +217,23 @@ private fun ManagerFeedback(state: UiState, controller: ManagerController) {
 }
 
 @Composable
+private fun currentGrants(snapshot: ManagerSnapshot): List<PolicyRule> {
+    val now by produceState(System.currentTimeMillis() / 1000L, snapshot.policy) {
+        while (true) {
+            value = System.currentTimeMillis() / 1000L
+            val next = snapshot.policy.map { it.expiresAt }.filter { it > value }.minOrNull() ?: break
+            kotlinx.coroutines.delay((next - value).coerceIn(1L, 60L) * 1000L)
+        }
+    }
+    return remember(snapshot.policy, now) {
+        val vetoes = snapshot.vetoes.map { it.uid to it.pkg }.toSet()
+        snapshot.authorized.filter {
+            (it.uid to it.pkg) !in vetoes && (it.expiresAt == 0L || it.expiresAt > now)
+        }.distinctBy { it.uid to it.pkg }
+    }
+}
+
+@Composable
 private fun ManagerOverview(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
     val go = LocalNavigate.current
@@ -234,10 +252,7 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val grants = snapshot.authorized.filter { rule ->
-            snapshot.vetoes.none { it.uid == rule.uid && it.pkg == rule.pkg } &&
-                (rule.expiresAt == 0L || rule.expiresAt > System.currentTimeMillis() / 1000)
-        }.distinctBy { it.uid to it.pkg }
+        val grants = currentGrants(snapshot)
         listOf(PhantomPage.Apps to grants.size,
             PhantomPage.Modules to snapshot.modules.size.takeIf {
                 state.sessionId != null && snapshot.moduleError == null
@@ -433,14 +448,15 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
-    if (snapshot.serviceDown || snapshot.authorized.isEmpty()) SectionCard("Authorized apps") {
+    val active = currentGrants(snapshot)
+    if (snapshot.serviceDown || active.isEmpty()) SectionCard("Authorized apps") {
         if (snapshot.serviceDown) {
             Text("Authorized app list unavailable.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else if (snapshot.authorized.isEmpty()) {
+        } else {
             Text("No authorized apps.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
-        snapshot.authorized.forEach { rule ->
+        active.forEach { rule ->
             SectionCard(null) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     PackageIcon(rule.pkg)
@@ -460,6 +476,17 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
+    val inactive = snapshot.authorized.filter { rule ->
+        active.none { it.uid == rule.uid && it.pkg == rule.pkg }
+    }
+    if (!snapshot.serviceDown && inactive.isNotEmpty()) SectionCard("Expired or blocked grants") {
+        inactive.forEach { rule ->
+            Text("${rule.pkg} · UID ${rule.uid} · ${rule.durationText()}")
+            TextButton(onClick = { controller.revoke(rule.uid) }, enabled = !state.busy) {
+                Text("Revoke rules for UID ${rule.uid}")
+            }
+        }
+    }
     SectionCard("Refused apps (from the audit log)") {
         if (snapshot.serviceDown) {
             Text("No live service — nothing to show.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -702,15 +729,25 @@ private fun AuditLog(snapshot: ManagerSnapshot) {
         } else {
             var filter by rememberSaveable { mutableStateOf("") }
             OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Search by UID, action or result") })
+                label = { Text("Search UID, PID, action or result") })
+            val operations = remember(snapshot.audit) { snapshot.audit.map { it.op }.distinct().sorted() }
+            var selected by rememberSaveable { mutableStateOf<String?>(null) }
+            val operation = selected?.takeIf { it in operations }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = operation == null, onClick = { selected = null }, label = { Text("All") })
+                operations.forEach { op ->
+                    FilterChip(selected = operation == op, onClick = { selected = op }, label = { Text(op) })
+                }
+            }
             val events = snapshot.audit.asReversed().filter {
-                "${it.timestamp} ${it.uid} ${it.op} ${it.decision} ${it.detail}".contains(filter.trim(), true)
+                (operation == null || operation == it.op) &&
+                    "${it.timestamp} ${it.uid} ${it.pid} ${it.op} ${it.decision} ${it.detail}".contains(filter.trim(), true)
             }
             if (events.isEmpty()) Text("No matching events")
             LazyColumn(modifier = Modifier.fillMaxWidth().height(320.dp)) {
                 items(events) { entry ->
                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
-                    Text("${entry.op} · UID ${entry.uid}", fontWeight = FontWeight.Bold)
+                    Text("${entry.op} · UID ${entry.uid} · PID ${entry.pid}", fontWeight = FontWeight.Bold)
                     Text(
                         "${entry.timestamp} · ${entry.decision} · ${entry.detail}",
                         fontSize = 11.sp,
