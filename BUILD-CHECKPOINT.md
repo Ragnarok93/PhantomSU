@@ -1,18 +1,64 @@
 # PhantomSU build checkpoint — installed and verified on SM-G986U1
 
-Installed APK: `build/app/outputs/apk/debug/PhantomSU-v0.1(1)-arm64-v8a-debug.apk`
-sha256 `59106fec34f6606929fea38f2a92659b32546ad70a397c9cd557e84c35dd4152`
-(23,767,002 bytes, `com.phantomsu.app` v0.1 code 1, minSdk 31 / target 37, arm64-v8a)
+Installed APK: `build/app/outputs/apk/debug/PhantomSU-v0.1(3)-arm64-v8a-debug.apk`
+sha256 `6b178524c4b93bd2bd59fcb267cf900ef2fe8dbd0f6efb4fff53fc23f2881186`
+(23,891,227 bytes, `com.phantomsu.app` v0.1 code 3, minSdk 31 / target 37, arm64-v8a)
 
-Installed with `adb install -r -t` on R5CN102RCQZ, cold-launched and driven through
-every screen; see `rootmgr/evidence/phantom/` in the workspace repo for the
-screenshots and the per-screen log.
+Installed with `adb install -r -t` on R5CN102RCQZ; the device's
+`/data/app/.../base.apk` digests to the same sha256. Transcripts:
+`rootmgr/evidence/phantom/phantomsu-latest-install.txt` (Superuser page) and
+`rootmgr/evidence/phantom/phantomsu-modules.txt` (module install/enable/disable/remove
+through the picker); screenshots `rootmgr/evidence/phantom/psu-manager-*.png` and
+`rootmgr/evidence/phantom/mod-*.png`.
+
+## Module management through the app (2026-12-12, device-proven)
+
+Manager → Modules → *Install session package (.zip)* opens SAF, and the picked zip is
+staged, unpacked and installed with `srm install`, which delegates the copy to the uid-0
+child. The staging directory must be 0755: `mktemp -d` makes it 0700 and the uid-0 child in
+the shell SELinux domain is then refused at `cd` (`STEP copy rc=2`), which installed an
+empty module (`phprobe:enabled:?`). `ManagerRepository.installModuleZip` now creates
+`/data/local/tmp/srm/import.$$` with `mkdir -m 755` and runs `chmod -R a+rX` before the
+install. On the device, with that change: pick `phprobe.zip` → app message `Install
+package ok: installed from=…`, list `phprobe · enabled · version v1.0.0`, `ksud module list`
+`count=4 … phprobe:enabled:v1.0.0`, audit `module-install allow`.
+
+Removal needed a daemon change in `rootmgr/src/srmd.c`, not an app change: the installed
+tree is root-owned, so the uid-2000 daemon cannot delete a root-owned `system/`
+(`module-remove decision=deny remove failed`). An immediate removal now runs through the
+same root child (`priv_module_remove`, `<db>/remove.log`).
+
+The installed APK now carries the SRM manager UI (Superuser / Modules / Diagnostics /
+About inside the Manager destination), driven live through Shizuku →
+`gateway.sh` → `srm`. On device, with a real pending request and a real deny rule:
+
+| Tap in the Manager page | Device effect |
+| --- | --- |
+| `10 min` on request 1 | `policy.conf` gained `uid 2000 pkg com.example.psuprobe allow until 1797047806`; audit `op=approve … request=1 600s` |
+| `Lift veto` on `com.example.vetops` | the deny line left `policy.conf`; audit `op=undeny … removed=1 now=deny` |
+| Authorized apps row | `com.phantomsu.app · uid 2000 · always` (grant duration shown) |
+
+Host checks for the same tree: `:app:testDebugUnitTest` 121 tests, 0 failures
+(`SrmFormatTest` covers once/expiresAt/permanent, pending parse, and the duration
+labels) and `:app:assembleDebug` with `:verifyS20Payload` passing.
+
+A separate `com.srm.manager` app is **not** the manager: that standalone APK was
+installed earlier in the thread, it is now uninstalled (`pm list packages` shows no
+`com.srm.manager`), and the tree for it in `rootmgr/manager/` stays as the reference
+implementation only.
+
+Earlier installed artifacts, kept for history: `PhantomSU-v0.1(1)…` sha256
+`59106fec34f6606929fea38f2a92659b32546ad70a397c9cd557e84c35dd4152` and
+`PhantomSU-v0.1(3)…` sha256
+`5d274c94c2e1038b5bedecba92c9a4ae56e8117219388f9bc16e3e2d1c77f874` (the 16:58
+build, identical to the one that was installed before this change and without the
+manager request/duration/veto UI).
 
 Debug builds embed `BuildInfo`'s build timestamp, so a later rebuild is behaviourally
 identical but has a different APK digest; the digest above identifies the artifact
 that was installed and verified.
 
-Reproducibility proof on this tree: `clean :app:assembleDebug` succeeded in 9m08s
+Reproducibility proof on an earlier tree: `clean :app:assembleDebug` succeeded in 9m08s
 with `:verifyS20Payload` executed, produced `PhantomSU-v0.1(2)-arm64-v8a-debug.apk`
 sha256 `fa362b9de1ae1b6c79fe21f6558772f71f2e20b254d089d45d27659b1d8cea7b`, and the
 `lib/arm64-v8a/libghostlock_s20.so` inside it digests to
@@ -87,8 +133,13 @@ still needs a decision before CI builds this project.
 | Shizuku `Ready` | `shizuku_server` running as shell, app permission granted |
 | App session `Idle` / `Not armed` | no run started by this app on this boot |
 | Device chain `Needs the root gateway` | app uid cannot read `service.env`; no false "rooted"/"not rooted" claim |
-| Manager: gateway unavailable | `PendingGhostlockGateway` is the merged transport; fail-closed by design |
+| Manager: live rows | Manager pages are fed by `ShizukuGateway` → `gateway.sh`; the in-app *direct* GhostLock gateway is still `PendingGhostlockGateway`, fail-closed by design |
 | Diagnostics: root service not running | `srmd` absent on this boot |
 
 Not exercised: the Run / arm path (a second chain against a live one was out of
-scope), and the manager pages' live data (no gateway transport yet).
+scope) and the module install picker from this app.
+
+Manager test note: `ManagerScannerScanTest` hard-coded the old application id
+`com.ghostlock.app` as the self package, so Robolectric's own app
+(`com.phantomsu.app`) appeared in the scan and three tests failed. The tests now pass
+`app.packageName`, which is what `ManagerScanner.scan` is given at runtime.

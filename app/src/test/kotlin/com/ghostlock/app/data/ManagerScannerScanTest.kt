@@ -53,7 +53,8 @@ class ManagerScannerScanTest {
         install("com.example.no-ksud", system = false, ksud = false)
         install("com.android.settings", system = true, ksud = false)
 
-        val result = ManagerScanner.scan(pm, "com.ghostlock.app")
+        // The self package is whatever this app is installed as, not the old id.
+        val result = ManagerScanner.scan(pm, app.packageName)
         // User apps without libksud stay visible for the show-all section.
         assertEquals(
             listOf("me.weishu.kernelsu", "com.example.no-ksud"),
@@ -66,14 +67,14 @@ class ManagerScannerScanTest {
 
     @Test
     fun `scan drops the self package even if it ships libksud`() {
-        install("com.ghostlock.app", system = false, ksud = true)
-        assertTrue(ManagerScanner.scan(pm, "com.ghostlock.app").isEmpty())
+        install(app.packageName, system = false, ksud = true)
+        assertTrue(ManagerScanner.scan(pm, app.packageName).isEmpty())
     }
 
     @Test
     fun `scan reports hasKsud false when the lib dir is empty`() {
         install("com.example.bare", system = false, ksud = false)
-        val result = ManagerScanner.scan(pm, "com.ghostlock.app")
+        val result = ManagerScanner.scan(pm, app.packageName)
         assertEquals(1, result.size)
         assertFalse(result[0].hasKsud)
         assertFalse(result[0].builtin)

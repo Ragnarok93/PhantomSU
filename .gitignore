@@ -34,3 +34,7 @@ initrd.img
 bootimg.cfg
 s20_profile.conf
 *:Zone.Identifier
+
+# Local build helpers (LF copy of the CRLF gradle wrapper, run wrapper).
+gradlew.lf
+gradlew.run

@@ -112,6 +112,56 @@ class SrmFormatTest {
     }
 
     @Test
+    fun policyParsesGrantDurations() {
+        val text = """
+            # srm policy: generated, one rule per line
+            uid 2000 pkg com.a allow
+            uid 2000 pkg com.b allow once
+            uid 2000 pkg com.c allow until 1797047498
+            uid 2000 pkg com.d deny
+        """.trimIndent()
+        val rules = SrmFormat.parsePolicy(text)
+        assertEquals(4, rules.size)
+        assertTrue(rules[0].permanent)
+        assertTrue(rules[1].once)
+        assertFalse(rules[1].permanent)
+        assertEquals(1797047498L, rules[2].expiresAt)
+        assertFalse(rules[2].permanent)
+        assertFalse(rules[3].allow)
+    }
+
+    @Test
+    fun pendingParsesIdUidPackageLeftAndWant() {
+        val rows = SrmFormat.parsePending("OK count=2 1:2000:com.example.app:7s:once 4:10123:com.other.app:9s:600s ")
+        assertEquals(2, rows.size)
+        assertEquals(PendingRequest(1, 2000, "com.example.app", "7s", "once"), rows[0])
+        assertEquals(PendingRequest(4, 10123, "com.other.app", "9s", "600s"), rows[1])
+        assertTrue(SrmFormat.parsePending("OK count=0 ").isEmpty())
+        assertTrue(SrmFormat.parsePending("ERR no request").isEmpty())
+    }
+
+    @Test
+    fun wantLabelsAreReadable() {
+        assertEquals("one use", SrmFormat.wantLabel("once"))
+        assertEquals("always", SrmFormat.wantLabel("permanent"))
+        assertEquals("always", SrmFormat.wantLabel(""))
+        assertEquals("10 min", SrmFormat.wantLabel("600s"))
+        assertEquals("2 h", SrmFormat.wantLabel("7200s"))
+        assertEquals("45 s", SrmFormat.wantLabel("45s"))
+        assertEquals("weird", SrmFormat.wantLabel("weird"))
+    }
+
+    @Test
+    fun snapshotSplitsGrantsFromVetoes() {
+        val snapshot = ManagerSnapshot(
+            policy = listOf(PolicyRule(2000, "com.a", true), PolicyRule(2000, "com.a", false)),
+        )
+        assertEquals(1, snapshot.authorized.size)
+        assertEquals(1, snapshot.vetoes.size)
+        assertEquals("com.a", snapshot.vetoes.single().pkg)
+        assertTrue(snapshot.requests.isEmpty())
+    }
+
     fun selinuxAndProcModules() {
         assertEquals("Enforcing", SrmFormat.selinuxMode("1"))
         assertEquals("Enforcing", SrmFormat.selinuxMode("Enforcing\n"))

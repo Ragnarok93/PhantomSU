@@ -53,6 +53,14 @@ class ManagerController(
 
     fun revoke(uid: Int) = act("revoke") { repository.revoke(uid, actorUid) }
 
+    /** Answers a waiting request: "once", seconds as text, or "" for a permanent grant. */
+    fun approve(id: Int, spec: String) = act("approve") { repository.approve(id, spec) }
+
+    fun reject(id: Int) = act("reject") { repository.reject(id) }
+
+    /** Lifts a deny veto, which brings back any unexpired grant below it. */
+    fun undeny(pkg: String) = act("undeny") { repository.undeny(pkg) }
+
     fun openSession() = runOperation {
         val pkg = _state.value.sessionPkg
         val (id, result) = repository.openSession(pkg)

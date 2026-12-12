@@ -4,6 +4,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Shizuku's API permission has to be requested by the app itself: without
+         this line `pm grant` records the permission but Shizuku.checkSelfPermission()
+         still answers DENIED, and the Run path stops at "permission required". -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
         <package android:name="me.weishu.kernelsu.pr" />

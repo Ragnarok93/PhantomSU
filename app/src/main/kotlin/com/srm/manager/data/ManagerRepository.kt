@@ -52,6 +52,13 @@ class ManagerRepository(
         val audit = SrmFormat.parseAudit(
             gateway.shell("tail -n 200 $db/audit.log 2>/dev/null").stdout,
         )
+        // `srm pending` is the request table itself: a client is waiting now.
+        val pendingReply = gateway.srm(null, "pending")
+        val requests = if (pendingReply.exit == 0) {
+            SrmFormat.parsePending(pendingReply.stdout)
+        } else {
+            emptyList()
+        }
         val diag = SrmFormat.parseDiag(gateway.srm(null, "diag").stdout)
         val probe = SrmFormat.parseProbe(gateway.srm(null, "probe").stdout)
         val selinux = SrmFormat.selinuxMode(
@@ -72,6 +79,7 @@ class ManagerRepository(
             moduleError = moduleError,
             policy = policy,
             audit = audit,
+            requests = requests,
             diag = diag,
             probe = probe,
             selinux = selinux,
@@ -102,6 +110,22 @@ class ManagerRepository(
             gateway.srm(null, "deny", uid.toString(), pkg)
         }
 
+    /**
+     * Answers a waiting request. [spec] is the duration srmd expects: "once" for one
+     * use, a number of seconds for a timed grant, or "" for a permanent one.
+     */
+    suspend fun approve(id: Int, spec: String): CommandResult =
+        if (spec.isEmpty()) {
+            gateway.srm(null, "approve", id.toString())
+        } else {
+            gateway.srm(null, "approve", id.toString(), spec)
+        }
+
+    suspend fun reject(id: Int): CommandResult = gateway.srm(null, "reject", id.toString())
+
+    /** Removes the deny veto on one package of the caller's uid. */
+    suspend fun undeny(pkg: String): CommandResult = gateway.srm(null, "undeny", pkg)
+
     suspend fun revoke(uid: Int, actorUid: Int = -1): CommandResult =
         if (uid == actorUid) {
             gateway.srm(null, "revoke", "-")
@@ -127,14 +151,26 @@ class ManagerRepository(
             gateway.srm(session, "remove", id)
         }
 
-    /** Copies a picked Magisk zip to the device and installs it through srmd. */
+    /**
+     * Copies a picked Magisk zip to the device and installs it through srmd.
+     *
+     * The staging directory is created with mode 0755, not with `mktemp -d`, which
+     * makes a 0700 tree. The install runs as uid 0 in the *shell* SELinux domain
+     * (`u:r:shell:s0`); that domain may not hold `dac_override` on
+     * `shell_data_file`, so a 0700 parent is refused with
+     * `cd: …/mod: Permission denied` and the copy step fails (measured on the
+     * device: 0700 parent fails, 0755 parent installs). The extracted tree is also
+     * made world-readable for the same reason.
+     */
     suspend fun installModuleZip(session: Long, bytes: ByteArray): CommandResult {
         val encoded = withContext(Dispatchers.Default) { Base64.encodeToString(bytes, Base64.NO_WRAP) }
         val script = buildString {
-            append("work=$(mktemp -d /data/local/tmp/srm/import.XXXXXX) || exit 2; ")
+            append("work=/data/local/tmp/srm/import.\$\$ || exit 2; ")
+            append("umask 022; rm -rf -- \"\$work\"; mkdir -m 755 \"\$work\" || exit 2; ")
             append("trap 'rm -rf -- \"\$work\"' EXIT; ")
-            append("mkdir \"\$work/mod\" && base64 -d > \"\$work/package.zip\" && ")
+            append("mkdir -m 755 \"\$work/mod\" && base64 -d > \"\$work/package.zip\" || exit 2; ")
             append("unzip -q \"\$work/package.zip\" -d \"\$work/mod\" || exit 2; ")
+            append("chmod -R a+rX \"\$work\" || exit 2; ")
             append("set -- \"\$work/mod/module.prop\" \"\$work/mod\"/*/module.prop; ")
             append("D=; for meta do ")
             append("[ -f \"\$meta\" ] || continue; ")

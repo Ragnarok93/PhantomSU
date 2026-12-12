@@ -23,8 +23,30 @@ data class DiagInfo(
     val tokenPresent: Boolean,
 )
 
-/** One line of policy.conf: "uid 2000 pkg com.example.app allow". */
-data class PolicyRule(val uid: Int, val pkg: String, val allow: Boolean)
+/**
+ * One line of policy.conf: `uid 2000 pkg com.example.app allow [once|until <epoch>]`.
+ * A deny line is a veto and never carries a duration.
+ */
+data class PolicyRule(
+    val uid: Int,
+    val pkg: String,
+    val allow: Boolean,
+    val once: Boolean = false,
+    val expiresAt: Long = 0L,
+) {
+    val permanent: Boolean get() = allow && !once && expiresAt == 0L
+}
+
+/** One row of `srm pending`: "1:2000:com.example.app:7s:600s". */
+data class PendingRequest(
+    val id: Int,
+    val uid: Int,
+    val pkg: String,
+    /** Seconds the client still has to wait, as srmd reports it ("7s"). */
+    val left: String,
+    /** What the client asked for: "once", "permanent" or "<n>s". */
+    val want: String,
+)
 
 /** One line of audit.log. */
 data class AuditEntry(
@@ -99,8 +121,43 @@ object SrmFormat {
         val parts = raw.trim().split(Regex("""\s+"""))
         if (parts.size < 5 || parts[0] != "uid" || parts[2] != "pkg") return@mapNotNull null
         val uid = parts[1].toIntOrNull() ?: return@mapNotNull null
-        PolicyRule(uid, parts[3], parts[4] == "allow")
+        val allow = parts[4] == "allow"
+        val once = allow && parts.size > 5 && parts[5] == "once"
+        val until = if (allow && parts.size > 6 && parts[5] == "until") {
+            parts[6].toLongOrNull() ?: 0L
+        } else {
+            0L
+        }
+        PolicyRule(uid, parts[3], allow, once = once, expiresAt = until)
     }.toList()
+
+    /** `srm pending` -> "count=2 1:2000:com.x:7s:once 4:2000:com.y:3s:600s". */
+    fun parsePending(text: String): List<PendingRequest> = payloadAfterCount(text).mapNotNull { token ->
+        val parts = token.split(':')
+        if (parts.size < 5) return@mapNotNull null
+        val id = parts[0].toIntOrNull() ?: return@mapNotNull null
+        val uid = parts[1].toIntOrNull() ?: return@mapNotNull null
+        PendingRequest(id, uid, parts[2], parts[3], parts.drop(4).joinToString(":"))
+    }
+
+    /** The duration a request or a grant carries, in words the user can read. */
+    fun wantLabel(want: String): String {
+        val w = want.trim()
+        if (w.isEmpty()) return "always"
+        if (w == "once") return "one use"
+        if (w == "permanent") return "always"
+        val seconds = Regex("""^(\d+)s$""").find(w)?.groupValues?.get(1)?.toLongOrNull()
+            ?: return w
+        return secondsLabel(seconds)
+    }
+
+    private fun secondsLabel(seconds: Long): String = when {
+        seconds <= 0L -> "expired"
+        seconds < 90L -> "$seconds s"
+        seconds < 5400L -> "${(seconds + 30) / 60} min"
+        seconds < 172800L -> "${(seconds + 1800) / 3600} h"
+        else -> "${(seconds + 43200) / 86400} d"
+    }
 
     fun parseAudit(text: String): List<AuditEntry> {
         val re = Regex("""^(\S+)\s+uid=(\d+)\s+pid=(-?\d+)\s+op=(\S+)\s+decision=(\S+)\s*(.*)$""")

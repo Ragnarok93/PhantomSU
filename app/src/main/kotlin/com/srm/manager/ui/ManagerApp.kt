@@ -63,6 +63,10 @@ import com.srm.manager.data.PolicyRule
 import com.srm.manager.data.ServiceState
 import com.srm.manager.data.ServiceText
 import com.srm.manager.data.SessionInfo
+import com.srm.manager.data.SrmFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Palette mirrored from ghostlock-app/res/values/colors.xml so both apps agree. */
 private val ManagerColors = lightColorScheme(
@@ -248,6 +252,17 @@ private fun ServiceBanner(snapshot: ManagerSnapshot, onRetry: () -> Unit) {
     Spacer(Modifier.height(12.dp))
 }
 
+private fun untilText(epochSeconds: Long): String =
+    SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(epochSeconds * 1000L))
+
+/** `allow until <epoch>` / `allow once` / `allow` in words, so a duration is visible. */
+private fun PolicyRule.durationText(): String = when {
+    !allow -> "deny rule"
+    once -> "one use"
+    expiresAt > 0 -> "until ${untilText(expiresAt)}"
+    else -> "always"
+}
+
 private fun labelFor(context: Context, pkg: String): String = try {
     val pm = context.packageManager
     pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString()
@@ -266,21 +281,78 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     SectionCard("Pending requests") {
         if (snapshot.serviceDown) {
             Text("No live service — nothing to show.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else if (snapshot.pending.isEmpty()) {
-            Text("No pending requests. Denied apps appear here after they ask srmd.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (snapshot.requests.isEmpty()) {
+            Text(
+                "No request is waiting. An app that asks for root waits here, and the answers are one use, 10 minutes, always or deny.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         } else {
-            snapshot.pending.forEach { request ->
+            snapshot.requests.forEach { request ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Text(labelFor(context, request.pkg), fontWeight = FontWeight.Medium, fontSize = 14.sp)
                     Text("${request.pkg} · uid ${request.uid}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "asks for ${SrmFormat.wantLabel(request.want)} · ${request.left} left · request ${request.id}",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Spacer(Modifier.height(6.dp))
                     Row {
-                        Button(onClick = { controller.grant(request.uid, request.pkg) }, enabled = !state.busy) {
-                            Text("Grant")
+                        Button(onClick = { controller.approve(request.id, "once") }, enabled = !state.busy) {
+                            Text("One use")
                         }
                         Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = { controller.deny(request.uid, request.pkg) }, enabled = !state.busy) {
+                        Button(onClick = { controller.approve(request.id, "600") }, enabled = !state.busy) {
+                            Text("10 min")
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        OutlinedButton(onClick = { controller.approve(request.id, "") }, enabled = !state.busy) {
+                            Text("Always")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(onClick = { controller.reject(request.id) }, enabled = !state.busy) {
                             Text("Deny")
+                        }
+                    }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+
+    SectionCard("Denied apps (veto)") {
+        if (snapshot.serviceDown) {
+            Text("No live service — nothing to show.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (snapshot.vetoes.isEmpty()) {
+            Text(
+                "No deny rules. A deny rule overrides every grant for that app, timed or one use.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            snapshot.vetoes.forEach { rule: PolicyRule ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Text(labelFor(context, rule.pkg), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text("${rule.pkg} · uid ${rule.uid}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "deny rule — overrides any grant for this app",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        if (rule.uid == snapshot.actorUid) {
+                            Button(onClick = { controller.undeny(rule.pkg) }, enabled = !state.busy) {
+                                Text("Lift veto")
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        OutlinedButton(onClick = { controller.revoke(rule.uid) }, enabled = !state.busy) {
+                            Text("Revoke")
                         }
                     }
                 }
@@ -298,10 +370,41 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(labelFor(context, rule.pkg), fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                        Text("${rule.pkg} · uid ${rule.uid}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "${rule.pkg} · uid ${rule.uid} · ${rule.durationText()}",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     OutlinedButton(onClick = { controller.revoke(rule.uid) }, enabled = !state.busy) { Text("Revoke") }
                 }
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+
+    SectionCard("Refused apps (from the audit log)") {
+        if (snapshot.serviceDown) {
+            Text("No live service — nothing to show.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (snapshot.refused.isEmpty()) {
+            Text("No refused app without a rule.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            snapshot.refused.forEach { request ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Text(labelFor(context, request.pkg), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text("${request.pkg} · uid ${request.uid}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        Button(onClick = { controller.grant(request.uid, request.pkg) }, enabled = !state.busy) {
+                            Text("Grant")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(onClick = { controller.deny(request.uid, request.pkg) }, enabled = !state.busy) {
+                            Text("Deny")
+                        }
+                    }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
             }
         }
     }

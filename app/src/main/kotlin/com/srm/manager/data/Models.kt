@@ -46,6 +46,8 @@ data class ManagerSnapshot(
     val moduleError: String? = null,
     val policy: List<PolicyRule> = emptyList(),
     val audit: List<AuditEntry> = emptyList(),
+    /** Rows from `srm pending`: a client is waiting for an answer right now. */
+    val requests: List<PendingRequest> = emptyList(),
     val diag: DiagInfo? = null,
     val probe: ProbeResult? = null,
     val selinux: String = "unavailable",
@@ -56,8 +58,11 @@ data class ManagerSnapshot(
     val sessionPid: String = "",
     val refreshedAt: String = "",
 ) {
-    val pending: List<AccessRequest> get() = SrmFormat.pendingRequests(audit, policy)
+    /** Denied `auth` attempts from the audit log that have no rule yet. */
+    val refused: List<AccessRequest> get() = SrmFormat.pendingRequests(audit, policy)
     val authorized: List<PolicyRule> get() = policy.filter { it.allow }
+    /** Deny rules: each one vetoes any grant for the same package. */
+    val vetoes: List<PolicyRule> get() = policy.filter { !it.allow }
     val serviceDown: Boolean get() = service != ServiceState.READY
 }
 

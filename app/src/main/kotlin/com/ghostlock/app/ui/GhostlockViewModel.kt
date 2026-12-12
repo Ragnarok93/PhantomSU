@@ -917,8 +917,29 @@ class GhostlockViewModel(
              * still see "no profile": the launch then toasted a blocker and
              * started nothing. Measured on the S20+ as a silent no-op. */
             refreshSnapshot()
+            /* The profile itself loads in a separate coroutine, so on a cold
+             * boot executionHasProfile was still false here: the run was then
+             * blocked as no_profile, toasted and stopped. Await it before the
+             * readiness check reads it. */
+            loadExecutionProfileNow()
+            /* No Shizuku fallback here: measurements showed the app's own
+             * payload cannot run in an app domain on this firmware, because
+             * the zygote seccomp filter denies perf_event_open
+             * (errno=13, no avc line) and the exec of a staged payload under
+             * /data/local/tmp is denied too. A headless launch therefore waits
+             * for Shizuku instead of starting a run that cannot finish. */
             runExploit()
         }
+    }
+
+    /** Loads and applies the execution profile in this coroutine, so a caller
+     * can rely on [executionHasProfile] right after it returns. */
+    private suspend fun loadExecutionProfileNow() {
+        val snapshot = kernelSnapshot ?: return
+        val pair = snapshot.cpuPairs.getOrNull(snapshot.selectedCpuPair) ?: return
+        runCatching {
+            withContext(Dispatchers.IO) { profileController.load(snapshot.kernelRelease, pair) }
+        }.onSuccess { applyExecutionConfig(it, preserveEditing = false) }
     }
 
     fun onStatusClick() {
@@ -941,6 +962,12 @@ class GhostlockViewModel(
         val blocker = runBlocker(snapshot)
         if (blocker != RunBlocker.NONE) {
             appendLog("run blocked: ${blocker.name.lowercase()}")
+            /* The UI log is memory-only, so a headless launch left no trace of
+             * why it stopped. Name the blocker in logcat too. */
+            android.util.Log.i("GhostLock", "run blocked: ${blocker.name.lowercase()} " +
+                "kernel=${snapshot.kernelRelease} shizuku=${snapshot.shizukuEnabled}/" +
+                "${snapshot.shizukuStatus} hasProfile=${state.value.executionHasProfile} " +
+                "invalidPaths=${state.value.profileInvalidPaths.size}")
             send(GhostlockEffect.Toast(blockerMessage(blocker)))
             /* The Shizuku causes are fixable in one tap; the rest are not. */
             if (RunReadiness.isShizukuBlocker(blocker)) onStatusClick()

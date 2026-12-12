@@ -65,6 +65,11 @@ android {
     }
     defaultConfig {
         applicationId = "com.phantomsu.app"
+        /* Reverted to the original targets. A target of 28 did let the app
+         * execute the staged payload (untrusted_app_27), but the next stage is
+         * perf_event_open, which SELinux denies to every app domain on this
+         * firmware (errno=13), so the headless payload cannot run as an app at
+         * all. The low target bought nothing. */
         minSdk = 31
         targetSdk = 37
         versionCode = gitVersionCode

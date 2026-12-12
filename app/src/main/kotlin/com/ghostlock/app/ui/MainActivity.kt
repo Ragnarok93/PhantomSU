@@ -24,7 +24,7 @@ import com.ghostlock.app.GhostlockApplication
 import com.ghostlock.app.R
 import com.srm.manager.ManagerController
 import com.srm.manager.data.ManagerRepository
-import com.srm.manager.data.PendingGhostlockGateway
+import com.srm.manager.data.ShizukuGateway
 import com.srm.manager.ui.ManagerApp
 import com.srm.manager.ui.ManagerTheme
 
@@ -36,8 +36,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private var pendingDocumentRequest: DocumentRequest? = null
+    /** `available` is checked per call, so a Shizuku server that starts after
+     * this controller was built is picked up without restarting the app. */
     private val managerController: ManagerController by lazy {
-        ManagerController(ManagerRepository(PendingGhostlockGateway()))
+        ManagerController(ManagerRepository(ShizukuGateway()))
     }
     private val documentPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         val request = pendingDocumentRequest
