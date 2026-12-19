@@ -11,6 +11,10 @@ interface SrmGateway {
     val available: Boolean
     suspend fun srm(session: Long? = null, vararg args: String): CommandResult
     suspend fun shell(script: String, stdin: String? = null): CommandResult
+
+    /** Same call with `SRM_PKG` set, used by `srm su` for module WebUI commands. */
+    suspend fun srmAs(pkg: String, session: Long? = null, vararg args: String): CommandResult =
+        srm(session, *args)
 }
 
 /**
@@ -30,6 +34,16 @@ class ShizukuGateway(
 
     override suspend fun srm(session: Long?, vararg args: String): CommandResult {
         val command = buildString {
+            if (session != null) append("SRM_SESSION=").append(session).append(' ')
+            append("sh ").append(quote(gatewayScript))
+            for (arg in args) append(' ').append(quote(arg))
+        }
+        return execute(command)
+    }
+
+    override suspend fun srmAs(pkg: String, session: Long?, vararg args: String): CommandResult {
+        val command = buildString {
+            append("SRM_PKG=").append(quote(pkg)).append(' ')
             if (session != null) append("SRM_SESSION=").append(session).append(' ')
             append("sh ").append(quote(gatewayScript))
             for (arg in args) append(' ').append(quote(arg))

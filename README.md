@@ -30,7 +30,10 @@ Device-proven on `SM-G986U1`, kernel `4.19.113-27095354`, build
 | Superuser: requests, one use / 10 min / always / deny, deny veto, revoke | Works |
 | Modules: install from the file picker, enable, disable, remove, list | Works, matches `ksud module list` |
 | Boot hook, audit log, session packages | Works (`BOOT_HOOK rc=0`) |
-| Overlay mounts, Zygisk injection, `su` for other apps | Not available, see [Known limits](#known-limits) |
+| Jailbreak mode: effective-permissive policy, module overlay | Works (`srm jailbreak activate`; overlay covers app processes forked after the mount) |
+| Module ZIP install, `customize.sh`, late-load stages, module ELF helpers | Works (`late-load` and `post-mount` blocking; `service` and `boot-completed` non-blocking; `post-fs-data` is skipped in late-load mode) |
+| `su` for approved apps | Works (test app with a permanent grant: `su -c id` → uid 0, `su -v` → PhantomSU) |
+| Zygisk | Providers with `late-load.sh` can launch daemons in the same way as KernelSU-Next late-load; old post-fs-data-only ReZygisk v1.0.0 does not start. No built-in injection; a real late-load provider was not tested. |
 
 The exact artifacts, digests, commands and screenshots are in
 [BUILD-CHECKPOINT.md](BUILD-CHECKPOINT.md).
@@ -87,9 +90,14 @@ printf 'sdk.dir=%s\nndk.dir=%s\n' "$ANDROID_HOME" "$ANDROID_HOME/ndk/27.2.124790
   commit count, so an uncommitted build keeps the previous code.
 - `:verifyS20Payload` runs before the APK is packaged and pins
   `app/src/main/jniLibs/arm64-v8a/libghostlock_s20.so` at sha256
-  `4f96d1519f6dd60151206964b3b03efddd36cb2a3c32f96b45b240bf3a105d78`.
+  `7bea6a61fd3bbbd0c75ee994661690952201ab7e89b0b703b115787578061a6e`
+  (g49 payload with the R5 AVC-node effective-permissive route).
   The file is committed; a different payload stops the build.
-- `:app:testDebugUnitTest` runs 124 JVM/Robolectric tests and needs no NDK.
+- The g49 chain also needs `liba59_server.so`, `liba55_root_client.so`,
+  `libperf_target.so` and `libhybrid_exp32.so` in the same directory. Those
+  four helper files are ignored by git and must be present before the build.
+  The g49 runner scripts are in `app/src/main/assets/gl/`.
+- `:app:testDebugUnitTest` runs 141 JVM/Robolectric tests and needs no NDK.
 - A release build (`:app:assembleRelease`) is R8-shrunk and drops resources, so it
   is much smaller than a debug build.
 
@@ -131,16 +139,26 @@ because the chain does not: `srmd` only runs with a live uid-0 client.
 
 ## Known limits
 
-- **No overlay mounts.** `unshare` returns `Operation not permitted` on this
-  firmware, so module `system/` trees are not mounted over `/system`. A module is
-  visible through the session view, not through the filesystem.
-- **No Zygisk.** There is no boot-time injection point, so Zygisk modules install
-  and list but never load.
-- **Module install scripts do not run.** `customize.sh`, `update-binary` and
-  `service.sh` are not executed. The boot hook runs `/data/adb/post-fs-data.d/*.sh`
-  and each enabled module's `post-fs-data.sh`, and logs each exit code.
-- **No `su` for other apps.** There is no kernel-side interception. Apps reach
-  root through this app's gateway, and `srm su` works for a shell.
+- **Jailbreak mode needs a tap after boot.** `srm jailbreak activate` loads
+  the saved effective-permissive policy and mounts the module overlay over
+  `/system` in the zygote mount namespaces. It affects apps forked after the
+  mount. SELinux stays `Enforcing` (`enforce=1`); permissive is per-domain in the
+  loaded policy, never an enforce write.
+- **Zygisk injection via late-load provider.** There is no built-in kernel
+  injector, but a Zygisk provider that ships `late-load.sh` (such as
+  NyaZygisk v2.7) starts during `srm jailbreak activate` and injects zygote
+  under the effective-permissive policy. Old providers with only
+  `post-fs-data.sh` (installed ReZygisk v1.0.0) do not start, as in
+  KernelSU-Next late-load.
+- **`post-fs-data` is skipped in late-load mode.** ZIP install runs
+  `customize.sh`; `system.prop`, `late-load.sh`/`late-load.d`,
+  `post-mount.sh`/`post-mount.d`, `service.sh`/`service.d` and
+  `boot-completed.sh`/`boot-completed.d` run at activation.
+- **`sepolicy.rule` is not loaded.** There is no kernel driver, so a module's
+  `sepolicy.rule` is not applied. Effective permissive covers denied accesses
+  for the permissive domains. `disable`, `remove`, `remove now` and deferred
+  removal (on next `srmd` start) run `uninstall.sh`; removing a module does not
+  remove data outside its module directory.
 - **One user.** Policy and sessions assume user 0; a work profile or a second
   user is not covered.
 - **Shizuku is a hard dependency.** No Shizuku, no transport, no Manager.
@@ -156,7 +174,7 @@ because the chain does not: `srmd` only runs with a live uid-0 client.
 | "Direct root gateway unavailable" | Shizuku is not running, or the app has no permission. Start Shizuku, grant access, retry. |
 | `srm: cannot connect to srmd` | Same as the first row: the daemon is not up. |
 | Modules empty, `ksud module list` works | The page needs a session. Tap **Open manager session**. |
-| `unshare: Operation not permitted` | Expected; overlay mounts are not available on this kernel. |
+| Jailbreak inactive after boot (`overlay=off`, `jailbreak=inactive`) | Tap **Activate jailbreak mode** after **Start root session**. |
 
 ## Repository layout
 

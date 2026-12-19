@@ -3,9 +3,12 @@ package com.srm.manager
 import com.srm.manager.data.CommandResult
 import com.srm.manager.data.ManagerRepository
 import com.srm.manager.data.ManagerSnapshot
+import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.ServiceClassifier
 import com.srm.manager.data.ServiceState
 import com.srm.manager.data.ServiceText
+import com.srm.manager.data.SrmFormat
+import com.srm.manager.data.WebrootAsset
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import kotlinx.coroutines.CancellationException
@@ -27,6 +30,15 @@ data class UiState(
     val message: String? = null,
     val sessionId: Long? = null,
     val sessionPkg: String = "com.phantomsu.app",
+    val webUiModule: String? = null,
+    val webUiHtml: String? = null,
+    val webUiError: String? = null,
+    val webUiFullScreen: Boolean = false,
+    val actionModule: String? = null,
+    val actionOutput: String? = null,
+    val actionExit: Int? = null,
+    val actionRunning: Boolean = false,
+    val actionError: String? = null,
 )
 
 class ManagerController(
@@ -42,7 +54,30 @@ class ManagerController(
      */
     fun refresh() = runOperation {
         refreshSnapshot()
+        ensureManagerSession()
         _state.value.snapshot.startNote?.let { showMessage(it) }
+    }
+
+    /**
+     * srmd only counts a session after `srm open`; the live GhostLock route
+     * alone leaves ping at sessions=0. Register the manager's own session once
+     * the route is live: self-grant the gateway's pseudo-package (uid 2000) and
+     * open a real srmd session for it, then reload the snapshot. A later refresh
+     * adopts an existing session through refreshSnapshot(), so no duplicate is
+     * opened and a new one is made only after the old one closed or expired.
+     */
+    private suspend fun ensureManagerSession() {
+        val state = _state.value
+        val snapshot = state.snapshot
+        if (snapshot.serviceDown || !snapshot.sessionLive || state.sessionId != null) return
+        val actor = snapshot.actorUid
+        if (actor < 0) return
+        repository.grant(actor, state.sessionPkg, actor)
+        val (id, _) = repository.openSession(state.sessionPkg)
+        if (id != null) {
+            _state.value = _state.value.copy(sessionId = id)
+            refreshSnapshot()
+        }
     }
 
     fun dispose() = scope.cancel()
@@ -78,14 +113,160 @@ class ManagerController(
 
     fun closeSession(id: Long) = act("Close session") { repository.closeSession(id) }
 
+    /**
+     * Sets the device SELinux mode through the root service ("permissive" or
+     * "enforcing"). The message reports the mode the device answers with after
+     * the attempt, so a refused write cannot look like a success.
+     */
+    fun setSelinux(mode: String) = act("SELinux $mode") {
+        repository.selinux(_state.value.sessionId, mode)
+    }
+
+    /** Starts the read-only BPF trace diagnostic; the helper runs until stopped. */
+    fun startBpfDiag() = act("BPF trace start") { repository.bpfDiag("start") }
+
+    /** Stops the BPF trace diagnostic and waits for its kernel objects to close. */
+    fun stopBpfDiag() = act("BPF trace stop") { repository.bpfDiag("stop") }
+
+    /** Runs a jailbreak capability action (`overlay` or `adb-root`, with `on` or `off`). */
+    fun jailbreak(action: String, option: String?, label: String) =
+        act(label) { repository.jailbreak(action, option) }
+
     fun setModuleEnabled(id: String, enable: Boolean) {
         val session = packageSession() ?: return
         act(if (enable) "enable $id" else "disable $id") { repository.setModuleEnabled(session, id, enable) }
     }
 
+    /** KernelSU-Next uninstall semantics: mark for removal, restorable until the next sweep. */
     fun removeModule(id: String) {
         val session = packageSession() ?: return
-        act("remove $id") { repository.removeModule(session, id, immediate = true) }
+        act("remove $id") { repository.removeModule(session, id, immediate = false) }
+    }
+
+    /** Undoes a pending removal marker before srmd sweeps it. */
+    fun restoreModule(id: String) {
+        val session = packageSession() ?: return
+        act("restore $id") { repository.restoreModule(session, id) }
+    }
+
+    /** Runs action.sh on demand and opens a full-screen output screen. */
+    fun runModuleAction(id: String) {
+        val session = packageSession() ?: return
+        runOperation {
+            _state.value = _state.value.copy(
+                actionModule = id,
+                actionOutput = null,
+                actionExit = null,
+                actionRunning = true,
+                actionError = null,
+            )
+            val result = repository.runModuleAction(session, id)
+            val ok = result.exit == 0
+            val rc = Regex("""(?:^|\s)rc=(-?\d+)""").find(result.stdout)?.groupValues?.get(1)?.toIntOrNull()
+                ?: result.exit
+            val logPath = Regex("""(?:^|\s)log=(\S+)""").find(result.stdout)?.groupValues?.get(1)
+            val log = if (ok && logPath != null) repository.readActionLog(logPath) else null
+            val output = buildString {
+                if (log?.exit == 0 && log.stdout.isNotEmpty()) append(log.stdout)
+                else if (result.stdout.isNotBlank()) append(result.stdout)
+                if (result.stderr.isNotBlank()) {
+                    if (isNotEmpty()) append('\n')
+                    append(result.stderr)
+                }
+                if (isEmpty()) append(if (ok) "Action finished with no output." else "Action failed.")
+            }
+            _state.value = _state.value.copy(
+                actionOutput = output,
+                actionExit = if (ok) rc else result.exit,
+                actionRunning = false,
+                actionError = if (ok) null else describe(result, "action $id"),
+            )
+            refreshSnapshot()
+        }
+    }
+
+    fun closeModuleAction() {
+        _state.value = _state.value.copy(
+            actionModule = null,
+            actionOutput = null,
+            actionExit = null,
+            actionRunning = false,
+            actionError = null,
+        )
+    }
+
+    /** Loads webroot/index.html on demand for the full-screen WebUI screen. */
+    fun openModuleWebUI(id: String) = runOperation {
+        val session = packageSession() ?: return@runOperation
+        val result = repository.moduleWebroot(session, id, "index.html")
+        if (result.exit == 0) {
+            _state.value = _state.value.copy(
+                webUiModule = id,
+                webUiHtml = result.stdout,
+                webUiError = null,
+                webUiFullScreen = false,
+            )
+        } else {
+            _state.value = _state.value.copy(
+                webUiModule = id,
+                webUiHtml = null,
+                webUiError = describe(result, "webroot"),
+                webUiFullScreen = false,
+            )
+        }
+    }
+
+    fun closeModuleWebUI() {
+        _state.value = _state.value.copy(
+            webUiModule = null,
+            webUiHtml = null,
+            webUiError = null,
+            webUiFullScreen = false,
+        )
+    }
+
+    fun setModuleWebUiFullScreen(enabled: Boolean) {
+        _state.value = _state.value.copy(webUiFullScreen = enabled)
+    }
+
+    /** Reads one module's metadata for the WebUI bridge's `moduleInfo()` call. */
+    suspend fun moduleDetail(id: String): ModuleDetail? {
+        val session = _state.value.sessionId ?: return null
+        val result = repository.moduleInfo(session, id)
+        return if (result.exit == 0) SrmFormat.parseModuleInfo(result.stdout) else null
+    }
+
+    /**
+     * Runs one module WebUI command. The manager session must be open and the
+     * named WebUI must still be the one on screen; enabled/remove checks mirror
+     * the Module card's icon state.
+     */
+    suspend fun execModuleWebUi(id: String, command: String, options: String?): CommandResult {
+        val state = _state.value
+        val session = state.sessionId
+        if (state.snapshot.serviceDown || state.snapshot.moduleError != null || session == null) {
+            return CommandResult(1, "", "no manager session")
+        }
+        if (state.webUiModule != id) return CommandResult(1, "", "WebUI is not open")
+        val module = state.snapshot.modules.find { it.id == id }
+        if (module != null && (!module.enabled || module.removePending)) {
+            return CommandResult(1, "", "module is not enabled")
+        }
+        return repository.moduleWebUiExec(state.sessionPkg, command, options)
+    }
+
+    /**
+     * Fetches one relative WebView asset (script, style, image, fetch/XHR) for
+     * the open WebUI dialog. Runs on the WebView interceptor thread and does
+     * not touch the busy flag or the visible message.
+     */
+    suspend fun fetchModuleWebrootAsset(id: String, path: String): WebrootAsset {
+        val state = _state.value
+        val session = state.sessionId
+        if (state.snapshot.serviceDown || state.snapshot.moduleError != null || session == null) {
+            return WebrootAsset.failure("no manager session")
+        }
+        return repository.moduleWebrootBytes(session, id, path)
     }
 
     fun installModule(openStream: () -> InputStream?) {
@@ -158,7 +339,14 @@ class ManagerController(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                showMessage(failure.message ?: "The requested operation failed.")
+                val message = failure.message ?: "The requested operation failed."
+                showMessage(message)
+                if (_state.value.actionModule != null) {
+                    _state.value = _state.value.copy(
+                        actionRunning = false,
+                        actionError = message,
+                    )
+                }
             } finally {
                 _state.value = _state.value.copy(busy = false)
             }

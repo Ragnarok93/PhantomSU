@@ -13,9 +13,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
@@ -27,6 +31,8 @@ import com.srm.manager.data.ManagerRepository
 import com.srm.manager.data.ShizukuGateway
 import com.srm.manager.ui.ManagerApp
 import com.srm.manager.ui.ManagerTheme
+import com.srm.manager.ui.ModuleActionScreen
+import com.srm.manager.ui.ModuleWebUiScreen
 
 class MainActivity : ComponentActivity() {
     private val viewModel by viewModels<GhostlockViewModel> {
@@ -209,6 +215,7 @@ private fun PhantomSuRoute(
     onEffect: (GhostlockEffect) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val managerState by managerController.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel.effects) {
         viewModel.effects.collect(onEffect)
     }
@@ -289,11 +296,25 @@ private fun PhantomSuRoute(
             override fun onProfileOverrideChanged(path: String, value: String) =
                 viewModel.onProfileOverrideChanged(path, value)
         }
-    PhantomSuApp(
-        state = state,
-        actions = actions,
-        manager = {
-            ManagerTheme { ManagerApp(managerController, embedded = true) }
-        },
-    )
+    Box(Modifier.fillMaxSize()) {
+        val overlayOpen = managerState.webUiModule != null || managerState.actionModule != null
+        Box(
+            Modifier.fillMaxSize().then(
+                if (overlayOpen) Modifier.clearAndSetSemantics {} else Modifier,
+            ),
+        ) {
+            PhantomSuApp(
+                state = state,
+                actions = actions,
+                manager = {
+                    ManagerTheme { ManagerApp(managerController, embedded = true) }
+                },
+            )
+        }
+        if (managerState.webUiModule != null) {
+            ManagerTheme { ModuleWebUiScreen(managerState, managerController) }
+        } else if (managerState.actionModule != null) {
+            ManagerTheme { ModuleActionScreen(managerState, managerController) }
+        }
+    }
 }

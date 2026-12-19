@@ -51,6 +51,8 @@ data class ManagerSnapshot(
     val diag: DiagInfo? = null,
     val probe: ProbeResult? = null,
     val selinux: String = "unavailable",
+    val jailbreak: JailbreakState = JailbreakState(),
+    val bpfDiag: BpfDiagState = BpfDiagState(),
     val kernel: KernelInventory = KernelInventory(),
     val actorUid: Int = -1,
     /** GhostLock uid-0 client session, reported by the gateway (srm itself stays uid 2000). */
@@ -94,6 +96,83 @@ data class SessionProbe(
     val srmUid: Int = -1,
     val reason: String = "",
 )
+
+/** `srm jailbreak status`: zygote reachability, module overlay, ADB root. */
+data class JailbreakState(
+    val available: Boolean = false,
+    val zygotePid: String = "",
+    val zygoteCtx: String = "",
+    val zygotePids: String = "",
+    val zygoteMaps: String = "na",
+    val zygoteNs: String = "na",
+    val overlay: Boolean = false,
+    val overlayModules: Int = 0,
+    val adbRoot: Boolean = false,
+    val adbdPid: String = "",
+    val adbdUid: String = "",
+    val adbdCtx: String = "",
+    val roDebuggable: String = "",
+    val roAdbSecure: String = "",
+    val serviceAdbRoot: String = "",
+    val dataAdb: Boolean = false,
+    val active: Boolean = false,
+    val policy: String = "",
+    val policySaved: Boolean = false,
+    val firmwareMatch: String = "na",
+    val buildHash: String = "",
+    val policySha: String = "",
+    val savedSha: String = "",
+    val zygiskProvider: String = "",
+    val monitorStatus: String = "",
+    val zygote64Status: String = "",
+    val daemon64Status: String = "",
+    val initAgent: String = "",
+    val modulesCount: String = "",
+    val rootImplementation: String = "",
+    val monitorSocket: String = "",
+    val zygiskMaps: String = "",
+    val zygiskProviders: String = "",
+    val zygiskLegacy: String = "",
+    val zygiskConflict: Boolean = false,
+) {
+    val zygoteAccessible: Boolean get() = available && zygoteMaps == "ok" && zygoteNs == "ok"
+    val firmwareMatches: Boolean get() = firmwareMatch == "yes"
+}
+
+/** `zygisk-ptrace64 status` + module.prop provider state. */
+data class ZygiskStatus(
+    val available: Boolean = false,
+    val monitorSocket: String = "",
+    val monitorStatus: String = "",
+    val zygote64Status: String = "",
+    val daemon64Status: String = "",
+    val initAgent: String = "",
+    val modulesCount: String = "",
+    val rootImplementation: String = "",
+    val modules: String = "",
+    val zygoteMaps: Int = 0,
+) {
+    val running: Boolean get() = daemon64Status == "running" || monitorStatus == "tracing"
+    val injected: Boolean get() = zygote64Status == "injected"
+}
+
+/** `srm bpf-diag status`: read-only tracepoint + perf ring diagnostic. */
+data class BpfDiagState(
+    val available: Boolean = false,
+    val state: String = "stopped",
+    val pid: Int = -1,
+    val samples: Long = 0,
+    val matches: Long = 0,
+    val lastSyscall: Long = 0,
+    val lastPid: Int = 0,
+    val lastTid: Int = 0,
+    val lastComm: String = "",
+    val error: String = "",
+    val helperPresent: Boolean = false,
+) {
+    val running: Boolean get() = state == "running"
+    val failed: Boolean get() = state == "error"
+}
 
 /** Settings persisted in SharedPreferences; the codec is host-testable. */
 data class ManagerSettings(

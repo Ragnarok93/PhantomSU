@@ -2,6 +2,7 @@ package com.srm.manager.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,6 +34,72 @@ class SrmFormatTest {
         assertTrue(modules[0].enabled)
         assertFalse(modules[1].enabled)
         assertEquals("2.1.3-beta", modules[1].version)
+    }
+
+    @Test
+    fun modulesParseMetamoduleActionWebrootFlags() {
+        val modules = SrmFormat.parseModules(
+            "OK count=2 metaprobe:enabled:v1.0:metamodule:action:webroot webprobe:disabled:2.0 "
+        )
+        assertEquals(2, modules.size)
+        assertEquals("metaprobe", modules[0].id)
+        assertEquals("v1.0", modules[0].version)
+        assertTrue(modules[0].metamodule)
+        assertTrue(modules[0].hasAction)
+        assertTrue(modules[0].hasWebroot)
+        assertFalse(modules[1].metamodule)
+        assertFalse(modules[1].hasAction)
+        assertFalse(modules[1].hasWebroot)
+        assertEquals("2.0", modules[1].version)
+    }
+
+    @Test
+    fun modulesParseVersionWithSpacesAndKeepTrailingFlags() {
+        val modules = SrmFormat.parseModules(
+            "OK count=2 rezygisk:disabled:v1.0.0%20(515-333d423-debug):webroot " +
+                "zygisksu:enabled:v2.7%20(439-1bb0d70-release):webroot "
+        )
+        assertEquals(2, modules.size)
+        assertEquals("v1.0.0 (515-333d423-debug)", modules[0].version)
+        assertTrue(modules[0].hasWebroot)
+        assertFalse(modules[0].enabled)
+        assertEquals("v2.7 (439-1bb0d70-release)", modules[1].version)
+        assertTrue(modules[1].hasWebroot)
+        assertTrue(modules[1].enabled)
+    }
+
+    @Test
+    fun moduleInfoDecodesMetadataAndFlags() {
+        val info = SrmFormat.parseModuleInfo(
+            "OK id=zygisksu state=enabled version=v2.7%20%28439%29 versionCode=439 " +
+                "name=NyaZygisk author=JingMatrix%2C%20NkBe " +
+                "description=Zygote%20%22injection%22%20%3D%20ptrace " +
+                "dir=%2Fdata%2Flocal%2Ftmp%2Fsrm%2Fdb%2Fmodules%2Fzygisksu " +
+                "metamodule=0 action=1 web=1"
+        )
+        assertNotNull(info)
+        val detail = info!!
+        assertEquals("zygisksu", detail.id)
+        assertEquals("enabled", detail.state)
+        assertEquals("v2.7 (439)", detail.version)
+        assertEquals(439, detail.versionCode)
+        assertEquals("NyaZygisk", detail.name)
+        assertEquals("JingMatrix, NkBe", detail.author)
+        assertEquals("Zygote \"injection\" = ptrace", detail.description)
+        assertEquals("/data/local/tmp/srm/db/modules/zygisksu", detail.dir)
+        assertTrue(detail.enabled)
+        assertFalse(detail.metamodule)
+        assertTrue(detail.hasAction)
+        assertTrue(detail.hasWebroot)
+        val raw = SrmFormat.parseModuleInfo(
+            "id=zygisksu state=enabled version=v2.7%20%28439%29 versionCode=439 " +
+                "name=NyaZygisk author=JingMatrix description=Zygote%20injection " +
+                "dir=%2Fdata%2Fadb%2Fmodules%2Fzygisksu metamodule=0 action=0 web=1",
+        )!!
+        assertEquals("NyaZygisk", raw.name)
+        assertEquals("v2.7 (439)", raw.version)
+        assertTrue(raw.hasWebroot)
+        assertNull(SrmFormat.parseModuleInfo("ERR module not installed"))
     }
 
     @Test
@@ -180,6 +247,68 @@ class SrmFormatTest {
     }
 
     @Test
+    fun jailbreakStatusParsesFields() {
+        val state = SrmFormat.parseJailbreak(
+            "zygote_pid=926 zygote_ctx=u:r:zygote:s0 zygote_pids=926,927 zygote_maps=ok " +
+                "zygote_ns=ok overlay=on overlay_modules=1 adb_root=off adbd_pid=15687 " +
+                "adbd_uid=2000 adbd_ctx=u:r:adbd:s0 ro_debuggable=0 ro_adb_secure=1 " +
+                "service_adb_root=0 data_adb=ok jailbreak=active policy=modified " +
+                "policy_saved=yes firmware_match=yes build_hash=da1456c9c414 " +
+                "policy_sha=18cfb3773efbc saved_sha=18cfb3773efbc",
+        )!!
+        assertTrue(state.available)
+        assertTrue(state.active)
+        assertEquals("modified", state.policy)
+        assertTrue(state.policySaved)
+        assertTrue(state.firmwareMatches)
+        assertEquals("da1456c9c414", state.buildHash)
+        assertEquals("18cfb3773efbc", state.savedSha)
+        assertTrue(state.zygoteAccessible)
+        assertEquals("926", state.zygotePid)
+        assertEquals("u:r:zygote:s0", state.zygoteCtx)
+        assertEquals("926,927", state.zygotePids)
+        assertTrue(state.overlay)
+        assertEquals(1, state.overlayModules)
+        assertFalse(state.adbRoot)
+        assertEquals("2000", state.adbdUid)
+        assertEquals("u:r:adbd:s0", state.adbdCtx)
+        assertEquals("1", state.roAdbSecure)
+        assertEquals("0", state.serviceAdbRoot)
+        assertTrue(state.dataAdb)
+    }
+
+    @Test
+    fun jailbreakStatusHandlesDeniedAndUnknownText() {
+        val denied = SrmFormat.parseJailbreak(
+            "zygote_pid=- zygote_ctx=- zygote_pids=- zygote_maps=denied zygote_ns=denied " +
+                "overlay=off overlay_modules=0 adb_root=off adbd_pid=- adbd_uid=- adbd_ctx=- " +
+                "ro_debuggable=0 ro_adb_secure=1 service_adb_root=0 data_adb=denied",
+        )!!
+        assertTrue(denied.available)
+        assertFalse(denied.zygoteAccessible)
+        assertEquals("", denied.zygotePid)
+        assertEquals("", denied.adbdUid)
+        assertFalse(denied.dataAdb)
+        assertFalse(denied.active)
+        assertFalse(denied.policySaved)
+        assertFalse(denied.firmwareMatches)
+        val inactive = SrmFormat.parseJailbreak(
+            "zygote_pid=926 zygote_ctx=u:r:zygote:s0 zygote_pids=926,927 zygote_maps=ok " +
+                "zygote_ns=ok overlay=off overlay_modules=1 adb_root=off adbd_pid=15687 " +
+                "adbd_uid=2000 adbd_ctx=u:r:adbd:s0 ro_debuggable=0 ro_adb_secure=1 " +
+                "service_adb_root=0 data_adb=ok jailbreak=inactive policy=stock " +
+                "policy_saved=yes firmware_match=yes build_hash=da1456c9c414 " +
+                "policy_sha=denied saved_sha=18cfb3773efbc",
+        )!!
+        assertFalse(inactive.active)
+        assertEquals("stock", inactive.policy)
+        assertTrue(inactive.policySaved)
+        assertTrue(inactive.firmwareMatches)
+        assertNull(SrmFormat.parseJailbreak("pong uid=2000 sessions=0"))
+        assertNull(SrmFormat.parseJailbreak(""))
+    }
+
+    @Test
     fun sessionProbeLiveAndAbsent() {
         val live = SrmFormat.parseSessionProbe("live=1 pid=21631 client_uid=0 srm_uid=2000 reason=defex\n")
         assertTrue(live.live)
@@ -193,5 +322,43 @@ class SrmFormatTest {
         assertEquals("", gone.pid)
         assertEquals(-1, gone.clientUid)
         assertEquals(2000, gone.srmUid)
+    }
+
+    @Test
+    fun bpfDiagStatusParsesRunningAndStopped() {
+        val running = SrmFormat.parseBpfDiag(
+            "state=running pid=4242 samples=12 matches=12 last_syscall=174 " +
+                "last_pid=4242 last_tid=4242 last_comm=bpf_diag error=- helper=present",
+        )!!
+        assertTrue(running.available)
+        assertTrue(running.running)
+        assertFalse(running.failed)
+        assertEquals(4242, running.pid)
+        assertEquals(12L, running.samples)
+        assertEquals(12L, running.matches)
+        assertEquals(174L, running.lastSyscall)
+        assertEquals(4242, running.lastPid)
+        assertEquals(4242, running.lastTid)
+        assertEquals("bpf_diag", running.lastComm)
+        assertEquals("", running.error)
+        assertTrue(running.helperPresent)
+
+        val stopped = SrmFormat.parseBpfDiag(
+            "state=stopped pid=-1 samples=0 matches=0 last_syscall=0 last_pid=0 " +
+                "last_tid=0 last_comm=- error=- helper=missing",
+        )!!
+        assertFalse(stopped.running)
+        assertEquals(-1, stopped.pid)
+        assertEquals("", stopped.lastComm)
+        assertFalse(stopped.helperPresent)
+
+        val failed = SrmFormat.parseBpfDiag(
+            "state=error pid=77 samples=0 matches=0 last_syscall=0 last_pid=0 " +
+                "last_tid=0 last_comm=- error=prog_load helper=present",
+        )!!
+        assertTrue(failed.failed)
+        assertEquals("prog_load", failed.error)
+        assertNull(SrmFormat.parseBpfDiag(""))
+        assertNull(SrmFormat.parseBpfDiag("pong uid=2000 sessions=0"))
     }
 }

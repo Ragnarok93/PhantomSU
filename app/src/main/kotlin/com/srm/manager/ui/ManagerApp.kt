@@ -1,10 +1,28 @@
 package com.srm.manager.ui
 
+import android.app.Activity
+import android.content.ContextWrapper
+import android.view.View
+import android.view.Window
+import android.view.WindowManager
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.ghostlock.app.ui.LocalNavigate
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.produceState
 import android.content.pm.ApplicationInfo
+import android.util.Log
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.semantics.contentDescription
@@ -19,12 +37,15 @@ import androidx.core.graphics.drawable.toBitmap
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +56,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Wysiwyg
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -42,11 +66,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
@@ -56,6 +83,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -67,10 +95,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.srm.manager.data.NavigationAction
+import com.srm.manager.data.PhantomWebroot
+import kotlinx.coroutines.runBlocking
+import java.io.ByteArrayInputStream
 import com.srm.manager.ManagerController
 import com.srm.manager.UiState
 import com.ghostlock.app.BuildConfig
@@ -79,6 +114,7 @@ import com.ghostlock.app.ui.PhantomPage
 import com.ghostlock.app.ui.PhantomGroup
 import com.ghostlock.app.ui.PhantomSuTheme
 import com.srm.manager.data.ManagerSnapshot
+import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.PolicyRule
 import com.srm.manager.data.ServiceState
 import com.srm.manager.data.ServiceText
@@ -106,6 +142,14 @@ private enum class Page(val title: String, val glyph: String) {
 fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
     val state by controller.state.collectAsState()
     val hostPage = LocalPhantomPage.current
+    if (state.webUiModule != null && hostPage == null) {
+        ModuleWebUiScreen(state, controller)
+        return
+    }
+    if (state.actionModule != null && hostPage == null) {
+        ModuleActionScreen(state, controller)
+        return
+    }
     if (hostPage != null) {
         LaunchedEffect(hostPage) { controller.refresh() }
         ManagerFeedback(state, controller)
@@ -247,7 +291,11 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
                 live -> "Working"
                 else -> "No active root session"
             }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            val activeSessions = snapshot.sessions.count {
+                it.pkg == state.sessionPkg && it.uid == snapshot.actorUid
+            }
             Text(if (snapshot.serviceDown) ServiceText.detail(snapshot.service, snapshot.serviceDetail)
+                else if (live) "PhantomSU · $activeSessions active session${if (activeSessions == 1) "" else "s"} · ${snapshot.requests.size} pending requests"
                 else "PhantomSU · ${snapshot.requests.size} pending requests")
         }
     }
@@ -267,13 +315,118 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
             }
         }
     }
+    val jb = snapshot.jailbreak
     SectionCard(null) {
         InfoRow("Manager version", "${BuildConfig.VERSION_NAME} · UID ${android.os.Process.myUid()}")
-        InfoRow("Zygisk injection", "Unsupported by this runtime")
+        InfoRow("Zygote access", when {
+            snapshot.serviceDown || !jb.available -> "Unavailable"
+            jb.zygoteAccessible -> "Available · pid ${jb.zygotePid} · ${jb.zygoteCtx}"
+            else -> "Denied · maps=${jb.zygoteMaps} · ns=${jb.zygoteNs}"
+        })
+        InfoRow("Zygisk injection", "Supported · late-load provider (NyaZygisk)")
+        val zygisk = snapshot.jailbreak
+        if (zygisk.monitorStatus.isNotEmpty() || zygisk.zygote64Status.isNotEmpty() || zygisk.daemon64Status.isNotEmpty()) {
+            InfoRow("Zygisk monitor", "${zygisk.monitorStatus.ifEmpty { "-" }} · socket ${zygisk.monitorSocket.ifEmpty { "-" }}")
+            InfoRow("Zygisk zygote64", zygisk.zygote64Status.ifEmpty { "-" })
+            InfoRow("Zygisk daemon64", zygisk.daemon64Status.ifEmpty { "-" })
+            if (zygisk.rootImplementation.isNotEmpty()) InfoRow("Zygisk root impl", zygisk.rootImplementation)
+            if (zygisk.modulesCount.isNotEmpty()) InfoRow("Zygisk modules", zygisk.modulesCount)
+        }
         InfoRow("Android version", "${android.os.Build.VERSION.RELEASE} (${android.os.Build.VERSION.SDK_INT})")
         InfoRow("ABI list", android.os.Build.SUPPORTED_ABIS.joinToString())
         InfoRow("SELinux", if (snapshot.serviceDown) "Unavailable" else snapshot.selinux)
         TextButton(onClick = { controller.refresh() }, enabled = !state.busy) { Text("Refresh status") }
+    }
+    /* SELinux is device-wide, so the control sits here and is inert until the
+     * root service is reachable. The value shown is what the device reports
+     * after the attempt (srmd's `selinux` op answers with it), so a refused
+     * write leaves the old mode on screen and the message names the failure. */
+    SectionCard("SELinux") {
+        InfoRow("Mode", snapshot.selinux)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = { controller.setSelinux("permissive") },
+                enabled = !state.busy && !snapshot.serviceDown,
+            ) { Text("Permissive") }
+            TextButton(
+                onClick = { controller.setSelinux("enforcing") },
+                enabled = !state.busy && !snapshot.serviceDown,
+            ) { Text("Enforcing") }
+        }
+    }
+    /* Jailbreak mode follows what srmd measured: zygote readability, the
+     * overlay mount in zygote's mount namespace, and the adbd uid/context. */
+    SectionCard("Jailbreak mode") {
+        InfoRow("Mode", when {
+            snapshot.serviceDown || !jb.available -> "Unavailable"
+            jb.active -> "Active · modified policy loaded"
+            else -> "Inactive · stock policy"
+        }, tone = if (!snapshot.serviceDown && jb.available && !jb.active) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        InfoRow("Saved policy", when {
+            snapshot.serviceDown || !jb.available -> "Unavailable"
+            jb.policySaved && jb.firmwareMatches -> "Saved · matches firmware ${jb.buildHash.take(12)}"
+            jb.policySaved -> "Saved for another firmware · Activate rebuilds from stock"
+            else -> "Not saved · Activate builds from stock"
+        })
+        InfoRow("Zygote namespace", when {
+            snapshot.serviceDown || !jb.available -> "Unavailable"
+            jb.zygoteAccessible -> "Readable · pids ${jb.zygotePids.ifEmpty { jb.zygotePid }} · ${jb.zygoteCtx}"
+            else -> "Denied · maps=${jb.zygoteMaps} · ns=${jb.zygoteNs}"
+        })
+        InfoRow("Module system overlay", when {
+            snapshot.serviceDown || !jb.available -> "Unavailable"
+            jb.overlay -> "Mounted · ${jb.overlayModules} module tree${if (jb.overlayModules == 1) "" else "s"}"
+            else -> "Not mounted · ${jb.overlayModules} ready"
+        })
+        InfoRow("ADB root", when {
+            snapshot.serviceDown || !jb.available -> "Unavailable"
+            jb.adbRoot -> "On · adbd uid=${jb.adbdUid.ifEmpty { "0" }} · ${jb.adbdCtx.ifEmpty { "-" }}"
+            else -> "Off · adbd uid=${jb.adbdUid.ifEmpty { "?" }} · ${jb.adbdCtx.ifEmpty { "-" }}"
+        })
+        InfoRow("/data/adb", when {
+            snapshot.serviceDown || !jb.available -> "Unavailable"
+            jb.dataAdb -> "Readable"
+            else -> "Denied"
+        })
+        Button(
+            onClick = { controller.jailbreak("activate", null, "Activate jailbreak mode") },
+            enabled = !state.busy && !snapshot.serviceDown && jb.available,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Activate jailbreak mode") }
+        if (jb.active && !jb.policySaved) {
+            TextButton(
+                onClick = { controller.jailbreak("save", null, "Save policy") },
+                enabled = !state.busy && !snapshot.serviceDown,
+            ) { Text("Save policy for reboot") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = { controller.jailbreak("overlay", "on", "Mount modules") },
+                enabled = !state.busy && !snapshot.serviceDown,
+            ) { Text("Mount modules") }
+            TextButton(
+                onClick = { controller.jailbreak("overlay", "off", "Remove overlay") },
+                enabled = !state.busy && !snapshot.serviceDown,
+            ) { Text("Remove overlay") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = { controller.jailbreak("adb-root", "on", "ADB root on") },
+                enabled = !state.busy && !snapshot.serviceDown,
+            ) { Text("ADB root on") }
+            TextButton(
+                onClick = { controller.jailbreak("adb-root", "off", "ADB root off") },
+                enabled = !state.busy && !snapshot.serviceDown,
+            ) { Text("ADB root off") }
+        }
+        Text(
+            "Activate builds the modified policy from the live stock policy with firmware hash checks " +
+                "and libsepol validation when no matching saved policy exists, then loads it and mounts modules. " +
+                "It stays active until reboot. Overlay affects app processes started after the mount. " +
+                "ADB root restarts adbd.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -578,11 +731,66 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
         val matches = snapshot.modules.filter { it.id.contains(query.trim(), ignoreCase = true) }
         if (matches.isEmpty()) Text("No matching modules")
         matches.forEach { module ->
+            val actionsEnabled = canEdit && module.enabled && !module.removePending
+            val detail by produceState<ModuleDetail?>(null, module.id, sessionId) {
+                value = controller.moduleDetail(module.id)
+            }
+            val title = detail?.name?.takeIf { it.isNotBlank() } ?: module.id
             SectionCard(null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(module.id, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("Version ${module.version}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        if (title != module.id) {
+                            Text(module.id, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        }
+                        val author = detail?.author?.takeIf { it.isNotBlank() }
+                        Text(
+                            "Version ${detail?.version?.takeIf { it.isNotBlank() } ?: module.version}" +
+                                (author?.let { " · $it" } ?: ""),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        detail?.description?.takeIf { it.isNotBlank() }?.let { description ->
+                            Text(
+                                description,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (module.metamodule) {
+                            Text("Metamodule · metamount.sh", color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (module.isZygisk) {
+                            Text("Zygisk provider · late-load", color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (module.isZygiskLegacyProvider) {
+                            Text("Zygisk provider (legacy, not started in late-load mode (KernelSU-Next parity))", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    if (module.hasAction) {
+                        IconButton(
+                            onClick = { controller.runModuleAction(module.id) },
+                            enabled = actionsEnabled,
+                        ) {
+                            Icon(
+                                Icons.Outlined.Terminal,
+                                contentDescription = "Run action ${module.id}",
+                            )
+                        }
+                    }
+                    if (module.hasWebroot) {
+                        TextButton(
+                            onClick = { controller.openModuleWebUI(module.id) },
+                            enabled = actionsEnabled,
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Outlined.Wysiwyg,
+                                contentDescription = "Open WebUI ${module.id}",
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Open")
+                        }
                     }
                     Switch(
                         checked = module.enabled,
@@ -593,8 +801,17 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(module.state, Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
-                    OutlinedButton(onClick = { pendingRemoval = module.id },
-                        enabled = canEdit && !module.removePending) { Text("Remove") }
+                    if (module.removePending) {
+                        OutlinedButton(
+                            onClick = { controller.restoreModule(module.id) },
+                            enabled = canEdit,
+                        ) { Text("Restore") }
+                    } else {
+                        OutlinedButton(
+                            onClick = { pendingRemoval = module.id },
+                            enabled = canEdit,
+                        ) { Text("Remove") }
+                    }
                 }
             }
         }
@@ -650,7 +867,7 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
         AlertDialog(
             onDismissRequest = { pendingRemoval = null },
             title = { Text("Remove $id?") },
-            text = { Text("This removes the package from the SRM registry.") },
+            text = { Text("This marks the package for removal at the next root service start. You can restore it until then.") },
             confirmButton = {
                 TextButton(
                     enabled = canEdit,
@@ -665,6 +882,309 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
     }
 }
 
+/**
+ * Full-screen module WebUI, matching KernelSU-Next's WebUIActivity instead of
+ * a popup dialog. The WebView fills the screen below the top bar; Back and the
+ * top-bar controls close it and return to the Modules page.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
+    val id = state.webUiModule ?: return
+    val snapshot = state.snapshot
+    val view = LocalView.current
+    val activity = view.context.findActivity()
+    val full = state.webUiFullScreen
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    val webHistory = remember { mutableListOf(PhantomWebroot.BASE_URL) }
+    BackHandler {
+        val current = webView
+        if (current != null && webHistory.size > 1) {
+            webHistory.removeAt(webHistory.lastIndex)
+            current.loadUrl(webHistory.last())
+        } else {
+            controller.closeModuleWebUI()
+        }
+    }
+    DisposableEffect(activity) {
+        onDispose { activity?.window?.let { setSystemBarsHidden(it, false) } }
+    }
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = if (full) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+        topBar = {
+            if (!full) {
+                TopAppBar(
+                    title = { Text("WebUI · $id", fontWeight = FontWeight.SemiBold) },
+                    navigationIcon = {
+                        IconButton(onClick = { controller.closeModuleWebUI() }) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Close WebUI")
+                        }
+                    },
+                    actions = {
+                        TextButton(onClick = { controller.closeModuleWebUI() }) { Text("Close") }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                )
+            }
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().then(if (full) Modifier else Modifier.padding(padding))) {
+            val error = state.webUiError
+            if (error != null) {
+                Text(error, Modifier.padding(16.dp))
+            } else {
+                AndroidView(
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            webView = this
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.allowFileAccess = false
+                            addJavascriptInterface(
+                                ModuleWebUiBridge(
+                                    context = ctx,
+                                    webView = this,
+                                    controller = controller,
+                                    moduleId = id,
+                                    fallback = snapshot.modules.find { it.id == id },
+                                    onFullScreen = { enabled ->
+                                        activity?.window?.let { setSystemBarsHidden(it, enabled) }
+                                    },
+                                ),
+                                "ksu",
+                            )
+                            webViewClient = object : WebViewClient() {
+                                override fun doUpdateVisitedHistory(
+                                    view: WebView?,
+                                    url: String?,
+                                    isReload: Boolean,
+                                ) {
+                                    if (url == null || isReload) return
+                                    val existing = webHistory.indexOfLast { it == url }
+                                    if (existing >= 0) {
+                                        while (webHistory.size > existing + 1) {
+                                            webHistory.removeAt(webHistory.lastIndex)
+                                        }
+                                    } else {
+                                        webHistory.add(url)
+                                    }
+                                }
+
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                ): Boolean {
+                                    val url = request?.url?.toString() ?: return true
+                                    return when (PhantomWebroot.navigationAction(url)) {
+                                        NavigationAction.ALLOW -> false
+                                        NavigationAction.OPEN_EXTERNAL -> {
+                                            Log.i("PhantomWebUI", "external navigation $id -> $url")
+                                            try {
+                                                ctx.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                                )
+                                            } catch (e: Exception) {
+                                                Log.w("PhantomWebUI", "cannot open external URL: ${e.message}")
+                                            }
+                                            true
+                                        }
+                                        NavigationAction.BLOCK -> {
+                                            Log.w("PhantomWebUI", "blocked navigation $id -> $url")
+                                            true
+                                        }
+                                    }
+                                }
+
+                                override fun shouldInterceptRequest(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                ): WebResourceResponse? {
+                                    val url = request?.url?.toString()
+                                    val path = url?.let { PhantomWebroot.requestPath(it) }
+                                    if (path == null) {
+                                        Log.w("PhantomWebUI", "blocked request $id -> ${url ?: "null"}")
+                                        val blocked = PhantomWebroot.blockedResponse()
+                                        return WebResourceResponse(
+                                            blocked.mimeType,
+                                            blocked.encoding,
+                                            blocked.statusCode,
+                                            blocked.reason,
+                                            mapOf("Cache-Control" to "no-store"),
+                                            ByteArrayInputStream(blocked.bytes),
+                                        )
+                                    }
+                                    val asset = runBlocking {
+                                        controller.fetchModuleWebrootAsset(id, path)
+                                    }
+                                    val response = PhantomWebroot.response(path, asset)
+                                    if (response.statusCode == 200) {
+                                        Log.i(
+                                            "PhantomWebUI",
+                                            "asset $id/$path -> 200 ${response.bytes.size}B ${response.mimeType}",
+                                        )
+                                    } else {
+                                        Log.w(
+                                            "PhantomWebUI",
+                                            "asset $id/$path -> ${response.statusCode} " +
+                                                String(response.bytes, Charsets.UTF_8),
+                                        )
+                                    }
+                                    return WebResourceResponse(
+                                        response.mimeType,
+                                        response.encoding,
+                                        response.statusCode,
+                                        response.reason,
+                                        mapOf("Cache-Control" to "no-store"),
+                                        ByteArrayInputStream(response.bytes),
+                                    )
+                                }
+                            }
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                                    Log.i(
+                                        "PhantomWebUI",
+                                        "console $id: ${message.message()} " +
+                                            "(${message.sourceId()}:${message.lineNumber()})",
+                                    )
+                                    return true
+                                }
+                            }
+                            loadUrl(PhantomWebroot.BASE_URL)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+private tailrec fun android.content.Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private var savedSystemBarColors: Triple<Int, Int, Boolean>? = null
+
+private fun setSystemBarsHidden(window: Window, hidden: Boolean) {
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    val attrs = window.attributes
+    attrs.layoutInDisplayCutoutMode = if (hidden) {
+        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    } else {
+        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+    }
+    attrs.height = WindowManager.LayoutParams.MATCH_PARENT
+    attrs.y = 0
+    attrs.fitInsetsTypes = 0
+    attrs.fitInsetsSides = 0
+    window.attributes = attrs
+    if (hidden) {
+        if (savedSystemBarColors == null) {
+            savedSystemBarColors = Triple(
+                window.statusBarColor,
+                window.navigationBarColor,
+                window.isNavigationBarContrastEnforced,
+            )
+        }
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        window.isNavigationBarContrastEnforced = false
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_FULLSCREEN,
+        )
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    } else {
+        window.clearFlags(
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_FULLSCREEN,
+        )
+        savedSystemBarColors?.let {
+            window.statusBarColor = it.first
+            window.navigationBarColor = it.second
+            window.isNavigationBarContrastEnforced = it.third
+        }
+        savedSystemBarColors = null
+        controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+    WindowCompat.setDecorFitsSystemWindows(window, !hidden)
+    window.decorView.requestLayout()
+    window.decorView.requestApplyInsets()
+}
+
+/**
+ * Full-screen module action output, matching KernelSU-Next's action screen
+ * instead of a one-line message card. Back and Close return to Modules.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ModuleActionScreen(state: UiState, controller: ManagerController) {
+    val id = state.actionModule ?: return
+    BackHandler { controller.closeModuleAction() }
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("Action · $id", fontWeight = FontWeight.SemiBold) },
+                navigationIcon = {
+                    IconButton(onClick = { controller.closeModuleAction() }) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Close action")
+                    }
+                },
+                actions = {
+                    TextButton(onClick = { controller.closeModuleAction() }) { Text("Close") }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+        ) {
+            if (state.actionRunning) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Running action.sh…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            state.actionExit?.let { exit ->
+                Text(
+                    "Exit code $exit",
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (exit == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            state.actionError?.let { error ->
+                Text(error, color = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.height(8.dp))
+            }
+            Text(
+                state.actionOutput ?: if (state.actionRunning) "" else "No output.",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+            )
+        }
+    }
+}
+
 // -------------------------------------------------------------- Diagnostics
 
 @Composable
@@ -676,7 +1196,7 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
         if (snapshot.serviceDown) {
             Text("Root service status unavailable — diagnostics cannot be read.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            InfoRow("SELinux", snapshot.selinux, if (snapshot.selinux == "Enforcing") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            InfoRow("SELinux", snapshot.selinux, if (snapshot.selinux == "Enforcing" || snapshot.selinux.startsWith("Permissive")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             InfoRow("srmd uid", snapshot.diag?.euid?.toString() ?: "unknown")
             InfoRow("srm client uid", snapshot.actorUid.toString())
             InfoRow(
@@ -701,6 +1221,57 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
             }, if (probe?.refused == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             InfoRow("db", snapshot.diag?.db ?: "-")
             InfoRow("session ttl", snapshot.diag?.ttl?.toString() ?: "-")
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+
+    SectionCard("BPF trace diagnostic") {
+        val bpf = snapshot.bpfDiag
+        if (snapshot.serviceDown) {
+            Text(
+                "Root service status unavailable — the BPF diagnostic cannot be read.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            InfoRow(
+                "State",
+                when {
+                    bpf.running -> "running · pid ${bpf.pid}"
+                    bpf.failed -> "error · ${bpf.error.ifBlank { "unknown" }}"
+                    else -> "stopped"
+                },
+                when {
+                    bpf.running -> MaterialTheme.colorScheme.primary
+                    bpf.failed -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+            )
+            InfoRow("Helper", if (bpf.helperPresent) "installed" else "not installed")
+            InfoRow("Samples", "${bpf.samples} total · ${bpf.matches} own getuid")
+            if (bpf.lastComm.isNotEmpty()) {
+                InfoRow(
+                    "Last sample",
+                    "syscall ${bpf.lastSyscall} · pid ${bpf.lastPid} · tid ${bpf.lastTid} · ${bpf.lastComm}",
+                )
+            }
+            Text(
+                "Read-only tracepoint raw_syscalls:sys_enter on CPU 0. The helper reads the current task name with " +
+                    "probe_read and sends it through a perf ring buffer. Stop removes the helper and closes its kernel objects.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !state.busy && !bpf.running && bpf.helperPresent,
+                    onClick = { controller.startBpfDiag() },
+                ) { Text("Start") }
+                OutlinedButton(
+                    enabled = !state.busy && bpf.running,
+                    onClick = { controller.stopBpfDiag() },
+                ) { Text("Stop") }
+            }
         }
     }
     Spacer(Modifier.height(12.dp))

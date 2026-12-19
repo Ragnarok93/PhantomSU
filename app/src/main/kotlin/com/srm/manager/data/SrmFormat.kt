@@ -3,8 +3,51 @@ package com.srm.manager.data
 /** One row of `srm sessions`: "1:2000:com.example.app". */
 data class SessionInfo(val id: Long, val uid: Int, val pkg: String)
 
-/** One row of `srm modules`: "m3probe:enabled:1.0". */
-data class ModuleInfo(val id: String, val state: String, val version: String) {
+/** One row of `srm modules`: "m3probe:enabled:1.0[:metamodule][:action][:webroot]". */
+data class ModuleInfo(
+    val id: String,
+    val state: String,
+    val version: String,
+    val metamodule: Boolean = false,
+    val hasAction: Boolean = false,
+    val hasWebroot: Boolean = false,
+    val hasZygisk: Boolean = false,
+    val zygisk: Boolean = false,
+    val zygiskProvider: Boolean = false,
+    val isZygiskProvider: Boolean = false,
+    val hasZygiskLegacy: Boolean = false,
+    val zygiskLegacy: Boolean = false,
+    val isZygiskLegacy: Boolean = false,
+) {
+    val isZygisk: Boolean get() = hasZygisk || zygisk || zygiskProvider || isZygiskProvider
+    val isZygiskLegacyProvider: Boolean get() = hasZygiskLegacy || zygiskLegacy || isZygiskLegacy
+    val enabled: Boolean get() = state == "enabled"
+    val removePending: Boolean get() = state == "remove-pending"
+}
+
+/** One `srm moduleinfo <id>` reply; string fields are URL-encoded by srmd. */
+data class ModuleDetail(
+    val id: String,
+    val state: String,
+    val version: String,
+    val versionCode: Int,
+    val name: String,
+    val author: String,
+    val description: String,
+    val dir: String,
+    val metamodule: Boolean,
+    val hasAction: Boolean,
+    val hasWebroot: Boolean,
+    val hasZygisk: Boolean = false,
+    val zygisk: Boolean = false,
+    val zygiskProvider: Boolean = false,
+    val isZygiskProvider: Boolean = false,
+    val hasZygiskLegacy: Boolean = false,
+    val zygiskLegacy: Boolean = false,
+    val isZygiskLegacy: Boolean = false,
+) {
+    val isZygisk: Boolean get() = hasZygisk || zygisk || zygiskProvider || isZygiskProvider
+    val isZygiskLegacyProvider: Boolean get() = hasZygiskLegacy || zygiskLegacy || isZygiskLegacy
     val enabled: Boolean get() = state == "enabled"
     val removePending: Boolean get() = state == "remove-pending"
 }
@@ -90,7 +133,69 @@ object SrmFormat {
     fun parseModules(text: String): List<ModuleInfo> = payloadAfterCount(text).mapNotNull { token ->
         val parts = token.split(':')
         if (parts.size < 3) return@mapNotNull null
-        ModuleInfo(parts[0], parts[1], parts.drop(2).joinToString(":"))
+        val flags = mutableSetOf<String>()
+        var end = parts.size
+        while (end > 3 && parts[end - 1] in setOf("metamodule", "action", "webroot", "zygisk", "zygisk-legacy")) {
+            flags.add(parts[--end])
+        }
+        val rawVersion = parts.subList(2, end).joinToString(":")
+        val version = runCatching {
+            java.net.URLDecoder.decode(rawVersion, "UTF-8")
+        }.getOrDefault(rawVersion)
+        val zygisk = "zygisk" in flags
+        val zygiskLegacy = "zygisk-legacy" in flags
+        ModuleInfo(
+            id = parts[0],
+            state = parts[1],
+            version = version,
+            metamodule = "metamodule" in flags,
+            hasAction = "action" in flags,
+            hasWebroot = "webroot" in flags,
+            hasZygisk = zygisk,
+            zygisk = zygisk,
+            zygiskProvider = zygisk,
+            isZygiskProvider = zygisk,
+            hasZygiskLegacy = zygiskLegacy,
+            zygiskLegacy = zygiskLegacy,
+            isZygiskLegacy = zygiskLegacy,
+        )
+    }
+
+    fun parseModuleInfo(text: String): ModuleDetail? {
+        val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        // `srm` strips the OK prefix before printing, while raw daemon replies
+        // and test fixtures keep it; accept both forms.
+        val line = lines.firstOrNull { it.startsWith("OK") }
+            ?: lines.firstOrNull { Regex("""(?:^|\s)id=""").containsMatchIn(it) }
+            ?: return null
+        val body = line.removePrefix("OK").trim()
+        val fields = Regex("""(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=([^\s]*)""").findAll(body)
+            .associate { it.groupValues[1] to it.groupValues[2] }
+        val id = fields["id"].orEmpty()
+        if (id.isEmpty()) return null
+        fun decoded(key: String): String = runCatching {
+            java.net.URLDecoder.decode(fields[key].orEmpty(), "UTF-8")
+        }.getOrDefault("")
+        return ModuleDetail(
+            id = id,
+            state = fields["state"] ?: "enabled",
+            version = decoded("version"),
+            versionCode = fields["versionCode"]?.toIntOrNull() ?: 0,
+            name = decoded("name"),
+            author = decoded("author"),
+            description = decoded("description"),
+            dir = decoded("dir"),
+            metamodule = fields["metamodule"] == "1",
+            hasAction = fields["action"] == "1",
+            hasWebroot = fields["web"] == "1",
+            hasZygisk = fields["zygisk"] == "1",
+            zygisk = fields["zygisk"] == "1",
+            zygiskProvider = fields["zygisk"] == "1",
+            isZygiskProvider = fields["zygisk"] == "1",
+            hasZygiskLegacy = fields["zygisk_legacy"] == "1",
+            zygiskLegacy = fields["zygisk_legacy"] == "1",
+            isZygiskLegacy = fields["zygisk_legacy"] == "1",
+        )
     }
 
     fun parseProbe(text: String): ProbeResult? {
@@ -229,5 +334,132 @@ object SrmFormat {
         }
     }
 
+    /**
+     * Parses the extended `srm selinux get` reply:
+     * `mode=Enforcing value=1 effective=permissive probe_errno=22`.
+     * `effective=permissive` with `mode=Enforcing` is the R5 AVC-node allow:
+     * the global getenforce word stays 1 while the security-class AVC node
+     * grants denied permissions.
+     */
+    fun selinuxEffectiveMode(text: String): String? {
+        val mode = Regex("(?:^|\\s)mode=(\\S+)").find(text)?.groupValues?.get(1) ?: return null
+        val value = Regex("(?:^|\\s)value=(\\S+)").find(text)?.groupValues?.get(1) ?: ""
+        val effective = Regex("(?:^|\\s)effective=(\\S+)").find(text)?.groupValues?.get(1) ?: ""
+        return when {
+            mode.equals("Permissive", true) || value == "0" -> "Permissive"
+            effective.equals("permissive", true) -> "Permissive (effective · AVC node allow)"
+            mode.equals("Enforcing", true) -> "Enforcing"
+            else -> mode
+        }
+    }
+
+    /**
+     * Parses `srm jailbreak status`: one line of `key=value` fields, for example
+     * `zygote_pid=926 zygote_ctx=u:r:zygote:s0 ... overlay=on ... adb_root=off`.
+     * Returns null for a reply that carries none of the jailbreak fields.
+     */
+    fun parseJailbreak(text: String): JailbreakState? {
+        val t = text.trim()
+        if (t.isEmpty()) return null
+        val fields = Regex("""(?:^|\s)([A-Za-z_]+)=(\S+)""").findAll(t)
+            .associate { it.groupValues[1] to it.groupValues[2] }
+        if (!fields.containsKey("zygote_pid") && !fields.containsKey("adb_root")) return null
+        fun value(key: String): String = fields[key]?.takeUnless { it == "-" } ?: ""
+        return JailbreakState(
+            available = true,
+            zygotePid = value("zygote_pid"),
+            zygoteCtx = value("zygote_ctx"),
+            zygotePids = value("zygote_pids"),
+            zygoteMaps = fields["zygote_maps"] ?: "na",
+            zygoteNs = fields["zygote_ns"] ?: "na",
+            overlay = fields["overlay"] == "on",
+            overlayModules = fields["overlay_modules"]?.toIntOrNull() ?: 0,
+            adbRoot = fields["adb_root"] == "on",
+            adbdPid = value("adbd_pid"),
+            adbdUid = value("adbd_uid"),
+            adbdCtx = value("adbd_ctx"),
+            roDebuggable = value("ro_debuggable"),
+            roAdbSecure = value("ro_adb_secure"),
+            serviceAdbRoot = value("service_adb_root"),
+            dataAdb = fields["data_adb"] == "ok",
+            active = fields["jailbreak"] == "active" || fields["policy"] == "modified",
+            policy = fields["policy"] ?: "",
+            policySaved = fields["policy_saved"] == "yes",
+            firmwareMatch = fields["firmware_match"] ?: "na",
+            buildHash = value("build_hash"),
+            policySha = value("policy_sha"),
+            savedSha = value("saved_sha"),
+            zygiskProvider = value("zygisk_provider"),
+            monitorStatus = value("monitor_status"),
+            zygote64Status = value("zygote_64_status"),
+            daemon64Status = value("daemon_64_status"),
+            initAgent = value("init_agent"),
+            modulesCount = value("modules_count"),
+            rootImplementation = value("root_implementation"),
+            monitorSocket = value("monitor_socket"),
+            zygiskMaps = value("zygote_maps"),
+            zygiskProviders = value("zygisk_providers"),
+            zygiskLegacy = value("zygisk_legacy"),
+            zygiskConflict = fields["zygisk_conflict"] == "1",
+        )
+    }
+
+    /**
+     * Parses `srm bpf-diag status`: one line of key=value fields, for example
+     * `state=running pid=123 samples=12 matches=12 last_syscall=174 ... helper=present`.
+     * Returns null for an empty or unrelated reply.
+     */
+    fun parseBpfDiag(text: String): BpfDiagState? {
+        val t = text.trim()
+        if (t.isEmpty()) return null
+        val fields = Regex("""(?:^|\s)([A-Za-z_]+)=(\S+)""").findAll(t)
+            .associate { it.groupValues[1] to it.groupValues[2] }
+        if (!fields.containsKey("state") && !fields.containsKey("helper")) return null
+        fun value(key: String): String = fields[key]?.takeUnless { it == "-" } ?: ""
+        return BpfDiagState(
+            available = true,
+            state = fields["state"] ?: "stopped",
+            pid = fields["pid"]?.toIntOrNull() ?: -1,
+            samples = fields["samples"]?.toLongOrNull() ?: 0,
+            matches = fields["matches"]?.toLongOrNull() ?: 0,
+            lastSyscall = fields["last_syscall"]?.toLongOrNull() ?: 0,
+            lastPid = fields["last_pid"]?.toIntOrNull() ?: 0,
+            lastTid = fields["last_tid"]?.toIntOrNull() ?: 0,
+            lastComm = value("last_comm"),
+            error = value("error"),
+            helperPresent = fields["helper"] == "present",
+        )
+    }
+
     fun procModulesBytes(text: String): Int = text.trim().toIntOrNull() ?: -1
+
+    /**
+     * Parses `zygisk-ptrace64 status` output and/or module.prop fields:
+     * `monitor_socket=alive monitor_status=tracing zygote_64_status=injected
+     *  daemon_64_status=running init_agent=0 modules_count=1
+     *  root_implementation=KernelSU`.
+     */
+    fun parseZygiskStatus(text: String): ZygiskStatus? {
+        val t = text.trim()
+        if (t.isEmpty()) return null
+        val fields = Regex("""(?:^|\s)([A-Za-z_]+)=(\S+)""").findAll(t)
+            .associate { it.groupValues[1] to it.groupValues[2] }
+        if (!fields.containsKey("monitor_status") && !fields.containsKey("zygote_64_status") &&
+            !fields.containsKey("daemon_64_status") && !fields.containsKey("root_implementation") &&
+            !fields.containsKey("modules_count") && !fields.containsKey("monitor_socket")
+        ) return null
+        fun value(key: String): String = fields[key]?.takeUnless { it == "-" } ?: ""
+        return ZygiskStatus(
+            available = true,
+            monitorSocket = value("monitor_socket"),
+            monitorStatus = value("monitor_status"),
+            zygote64Status = value("zygote_64_status"),
+            daemon64Status = value("daemon_64_status"),
+            initAgent = value("init_agent"),
+            modulesCount = value("modules_count"),
+            rootImplementation = value("root_implementation"),
+            modules = value("modules_list"),
+            zygoteMaps = value("zygote_maps").toIntOrNull() ?: 0,
+        )
+    }
 }

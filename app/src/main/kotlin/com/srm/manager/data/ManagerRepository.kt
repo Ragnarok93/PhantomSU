@@ -1,6 +1,6 @@
 package com.srm.manager.data
 
-import android.util.Base64
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -77,9 +77,28 @@ class ManagerRepository(
         }
         val diag = SrmFormat.parseDiag(gateway.srm(null, "diag").stdout)
         val probe = SrmFormat.parseProbe(gateway.srm(null, "probe").stdout)
-        val selinux = SrmFormat.selinuxMode(
-            gateway.shell("getenforce 2>/dev/null || cat /sys/fs/selinux/enforce 2>/dev/null").stdout,
-        )
+        val jailbreakReply = gateway.srm(null, "jailbreak", "status")
+        val jailbreak = if (jailbreakReply.exit == 0) {
+            SrmFormat.parseJailbreak(jailbreakReply.stdout) ?: JailbreakState()
+        } else {
+            JailbreakState()
+        }
+        val bpfDiagReply = gateway.srm(null, "bpf-diag", "status")
+        val bpfDiag = if (bpfDiagReply.exit == 0) {
+            SrmFormat.parseBpfDiag(bpfDiagReply.stdout) ?: BpfDiagState()
+        } else {
+            BpfDiagState()
+        }
+        val selinuxReply = gateway.srm(null, "selinux", "get")
+        val selinux = if (selinuxReply.exit == 0) {
+            SrmFormat.selinuxEffectiveMode(selinuxReply.stdout) ?: SrmFormat.selinuxMode(
+                gateway.shell("getenforce 2>/dev/null || cat /sys/fs/selinux/enforce 2>/dev/null").stdout,
+            )
+        } else {
+            SrmFormat.selinuxMode(
+                gateway.shell("getenforce 2>/dev/null || cat /sys/fs/selinux/enforce 2>/dev/null").stdout,
+            )
+        }
         val moduleError = when {
             sessionsReply.exit != 0 -> "Could not verify the manager session."
             modulesReply != null && modulesReply.exit != 0 ->
@@ -99,6 +118,8 @@ class ManagerRepository(
             diag = diag,
             probe = probe,
             selinux = selinux,
+            jailbreak = jailbreak,
+            bpfDiag = bpfDiag,
             kernel = kernel,
             actorUid = if (clientUid >= 0) clientUid else (diag?.euid ?: -1),
             sessionLive = sessionProbe.live,
@@ -199,6 +220,30 @@ class ManagerRepository(
 
     suspend fun closeSession(id: Long): CommandResult = gateway.srm(null, "close", id.toString())
 
+    /**
+     * Reads or changes the device SELinux mode through srmd.
+     *
+     * The daemon performs the write in the uid-0 child, the same delegated
+     * capability module install and removal already use; the app never holds
+     * privilege itself. [mode] is "get" (answer what the kernel reports),
+     * "permissive" or "enforcing". The reply names the mode the device is in
+     * after the attempt, so a refused write is reported, not assumed.
+     */
+    suspend fun selinux(session: Long?, mode: String): CommandResult =
+        gateway.srm(session, "selinux", mode)
+
+    /** Starts, stops or reads the read-only BPF trace diagnostic. */
+    suspend fun bpfDiag(action: String): CommandResult =
+        gateway.srm(null, "bpf-diag", action)
+
+    /** Runs `srm jailbreak <action> [option]`; actions include `activate`, `save`, `overlay` and `adb-root`. */
+    suspend fun jailbreak(action: String, option: String? = null): CommandResult =
+        if (option == null) {
+            gateway.srm(null, "jailbreak", action)
+        } else {
+            gateway.srm(null, "jailbreak", action, option)
+        }
+
     suspend fun setModuleEnabled(session: Long, id: String, enable: Boolean): CommandResult =
         gateway.srm(session, if (enable) "enable" else "disable", id)
 
@@ -209,34 +254,81 @@ class ManagerRepository(
             gateway.srm(session, "remove", id)
         }
 
+    /** Undoes a deferred removal marker (KernelSU-Next `module restore`). */
+    suspend fun restoreModule(session: Long, id: String): CommandResult =
+        gateway.srm(session, "restore", id)
+
+    /** Runs the module's action.sh on demand as uid 0; the reply includes its log path. */
+    suspend fun runModuleAction(session: Long, id: String): CommandResult =
+        gateway.srm(session, "action", id)
+
+    /** Reads the action log written by srmd for the full-screen action output. */
+    suspend fun readActionLog(path: String): CommandResult =
+        gateway.shell("cat " + WebUiCommand.shellQuote(path))
+
+    /** Reads one module's metadata (name, author, description, path, flags). */
+    suspend fun moduleInfo(session: Long, id: String): CommandResult =
+        gateway.srm(session, "moduleinfo", id)
+
     /**
-     * Copies a picked Magisk zip to the device and installs it through srmd.
+     * Runs one command for a module WebUI through `srm su` under the manager's
+     * package grant. `srm su` opens and closes its own session and applies the
+     * `cwd`/`env` options from the KernelSU WebUI API first.
+     */
+    suspend fun moduleWebUiExec(pkg: String, command: String, options: String? = null): CommandResult {
+        val finalCommand = WebUiCommand.build(command, options)
+        return gateway.srmAs(pkg, null, "su", "-c", finalCommand)
+    }
+
+    /**
+     * Fetches a file from a module's webroot on demand (default index.html).
+     * `srm webroot --base64` stages the file through srmd's traversal-checked
+     * openat path and prints base64 so text and binary assets cross the shell
+     * transport intact; this decodes the exact bytes.
+     */
+    suspend fun moduleWebrootBytes(session: Long, id: String, path: String = "index.html"): WebrootAsset {
+        val result = gateway.srm(session, "webroot", "--base64", id, path)
+        if (result.exit != 0) {
+            val detail = result.stderr.trim().lineSequence().firstOrNull()?.trim().orEmpty()
+                .ifBlank { result.stdout.trim().lineSequence().firstOrNull()?.trim().orEmpty() }
+                .ifBlank { "Exit code ${result.exit}" }
+            return WebrootAsset.failure(detail)
+        }
+        val encoded = result.stdout.filterNot { it.isWhitespace() }
+        if (encoded.isEmpty()) return WebrootAsset(bytes = ByteArray(0))
+        return try {
+            WebrootAsset(bytes = Base64.getDecoder().decode(encoded))
+        } catch (failure: IllegalArgumentException) {
+            WebrootAsset.failure("webroot decode failed: ${failure.message ?: "bad base64"}")
+        }
+    }
+
+    /** UTF-8 view of [moduleWebrootBytes]; used by the initial index.html probe. */
+    suspend fun moduleWebroot(session: Long, id: String, path: String = "index.html"): CommandResult {
+        val asset = moduleWebrootBytes(session, id, path)
+        if (!asset.ok) return CommandResult(1, "", asset.error ?: "webroot failed")
+        return CommandResult(0, String(asset.bytes ?: ByteArray(0), Charsets.UTF_8), "")
+    }
+
+    /**
+     * Copies a picked module zip to the device and installs it through srmd.
      *
-     * The staging directory is created with mode 0755, not with `mktemp -d`, which
-     * makes a 0700 tree. The install runs as uid 0 in the *shell* SELinux domain
-     * (`u:r:shell:s0`); that domain may not hold `dac_override` on
-     * `shell_data_file`, so a 0700 parent is refused with
-     * `cd: …/mod: Permission denied` and the copy step fails (measured on the
-     * device: 0700 parent fails, 0755 parent installs). The extracted tree is also
-     * made world-readable for the same reason.
+     * The original zip is kept: srmd runs the KernelSU-compatible installer
+     * (customize.sh, SKIPUNZIP=1, TMPDIR, MODPATH and the standard installer
+     * functions) in its privileged uid-0 child and installs directly into the
+     * module registry. The staging directory is created with mode 0755 so the
+     * root child can read it, and is removed when the gateway call returns.
      */
     suspend fun installModuleZip(session: Long, bytes: ByteArray): CommandResult {
-        val encoded = withContext(Dispatchers.Default) { Base64.encodeToString(bytes, Base64.NO_WRAP) }
+        val encoded = withContext(Dispatchers.Default) { Base64.getEncoder().encodeToString(bytes) }
         val script = buildString {
             append("work=/data/local/tmp/srm/import.\$\$ || exit 2; ")
             append("umask 022; rm -rf -- \"\$work\"; mkdir -m 755 \"\$work\" || exit 2; ")
             append("trap 'rm -rf -- \"\$work\"' EXIT; ")
-            append("mkdir -m 755 \"\$work/mod\" && base64 -d > \"\$work/package.zip\" || exit 2; ")
-            append("unzip -q \"\$work/package.zip\" -d \"\$work/mod\" || exit 2; ")
-            append("chmod -R a+rX \"\$work\" || exit 2; ")
-            append("set -- \"\$work/mod/module.prop\" \"\$work/mod\"/*/module.prop; ")
-            append("D=; for meta do ")
-            append("[ -f \"\$meta\" ] || continue; ")
-            append("[ -z \"\$D\" ] || { echo 'Multiple module.prop files in package' >&2; exit 2; }; ")
-            append("D=${'$'}{meta%/*}; done; ")
-            append("[ -n \"\$D\" ] || { echo 'module.prop not found in zip' >&2; exit 2; }; ")
+            append("base64 -d > \"\$work/package.zip\" || exit 2; ")
+            append("chmod 644 \"\$work/package.zip\" || exit 2; ")
             append("SRM_SESSION=").append(session).append(" sh ").append(gatewayScript)
-            append(" install \"\$D\"")
+            append(" install \"\$work/package.zip\"")
         }
         return gateway.shell(script, stdin = encoded)
     }
