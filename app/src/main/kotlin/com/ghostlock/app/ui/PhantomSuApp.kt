@@ -1,5 +1,6 @@
 package com.ghostlock.app.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.*
@@ -41,11 +43,14 @@ import androidx.compose.ui.unit.dp
 import com.ghostlock.app.R
 import com.ghostlock.app.data.AppearancePreferences
 import com.ghostlock.app.domain.model.ShizukuStatus
+import com.srm.manager.data.supportsCatalog
+import com.srm.manager.ui.RepositoryScreen
 
 // Feature routes, not embedded applications. The host owns navigation and insets.
 internal enum class PhantomPage(val title: String) {
     Home("PhantomSU"), Apps("Superuser"), Modules("Modules"), Settings("Settings"),
-    Audit("SU log"), Diagnostics("Diagnostics"), About("About"), Profile("Advanced profile"), RunLogs("Run logs")
+    Repositories("Module repositories"), Audit("SU log"), Diagnostics("Diagnostics"),
+    About("About"), Profile("Advanced profile"), RunLogs("Run logs"),
 }
 
 internal val LocalNavigate = compositionLocalOf<(PhantomPage) -> Unit> { {} }
@@ -71,6 +76,7 @@ fun PhantomSuApp(
     var blackBackground by remember(appearance) { mutableStateOf(appearance.blackBackground) }
     PhantomSuTheme(dynamicColors, blackBackground) {
         val savedPages = rememberSaveableStateHolder()
+        val hasCatalog = supportsCatalog(Build.MODEL, state.kernelRelease)
         var page by rememberSaveable { mutableStateOf(PhantomPage.Home) }
         var origin by rememberSaveable { mutableStateOf(PhantomPage.Home) }
         val detail = primaryPages.none { it.first == page }
@@ -106,6 +112,11 @@ fun PhantomSuApp(
                     },
                     actions = {
                         if (page == PhantomPage.Home) SoftReboot(state.running)
+                        if (hasCatalog && page == PhantomPage.Modules) {
+                            IconButton(onClick = { navigate(PhantomPage.Repositories) }) {
+                                Icon(Icons.Outlined.Storefront, "Module repositories")
+                            }
+                        }
                     },
                     navigationIcon = {
                         if (detail) IconButton(onClick = navigateBack) {
@@ -139,6 +150,15 @@ fun PhantomSuApp(
                 if (page == PhantomPage.Profile) {
                     Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                         key(profileScreen) { ProfileDetail(profileScreen, state, actions) }
+                    }
+                } else if (page == PhantomPage.Repositories) {
+                    val body = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+                    if (hasCatalog) {
+                        RepositoryScreen(body)
+                    } else {
+                        Box(body.padding(16.dp), contentAlignment = Alignment.Center) {
+                            Text("Repositories are available on the SM-G986U1 with kernel 4.19.113-27095354.")
+                        }
                     }
                 } else if (page == PhantomPage.RunLogs) {
                     RunLogsPage(state, actions, Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding))
@@ -179,6 +199,10 @@ fun PhantomSuApp(
                                         navigate(PhantomPage.Profile)
                                     }, "Profile configuration, parameters and log export", enabled = !state.running)
                                 }
+                                if (hasCatalog) PhantomGroup("Modules") {
+                                    ProfileLink("Module repositories", { navigate(PhantomPage.Repositories) },
+                                        "Browse the catalog and manage sources")
+                                }
                                 PhantomGroup("System") {
                                     ProfileLink("Run logs", { navigate(PhantomPage.RunLogs) }, "View and copy operation output")
                                     HorizontalDivider()
@@ -192,7 +216,7 @@ fun PhantomSuApp(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                            PhantomPage.Profile, PhantomPage.RunLogs -> Unit
+                            PhantomPage.Profile, PhantomPage.RunLogs, PhantomPage.Repositories -> Unit
                         }
                         Spacer(Modifier.height(8.dp))
                     }
