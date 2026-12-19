@@ -1,40 +1,45 @@
 package com.ghostlock.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.PowerSettingsNew
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.res.stringResource
-import androidx.compose.material.icons.rounded.CheckCircleOutline
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import com.ghostlock.app.R
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ghostlock.app.R
+import com.ghostlock.app.data.AppearancePreferences
 import com.ghostlock.app.domain.model.ShizukuStatus
 
 // Feature routes, not embedded applications. The host owns navigation and insets.
@@ -60,11 +65,19 @@ fun PhantomSuApp(
     actions: GhostlockActions,
     manager: @Composable () -> Unit,
 ) {
-    PhantomSuTheme {
+    val context = LocalContext.current
+    val appearance = remember(context) { AppearancePreferences(context) }
+    var dynamicColors by remember(appearance) { mutableStateOf(appearance.dynamicColors) }
+    var blackBackground by remember(appearance) { mutableStateOf(appearance.blackBackground) }
+    PhantomSuTheme(dynamicColors, blackBackground) {
+        val savedPages = rememberSaveableStateHolder()
         var page by rememberSaveable { mutableStateOf(PhantomPage.Home) }
-        val detail = page == PhantomPage.Audit || page == PhantomPage.Diagnostics || page == PhantomPage.About ||
-            page == PhantomPage.Profile || page == PhantomPage.RunLogs
-        val selected = if (detail) PhantomPage.Settings else page
+        var origin by rememberSaveable { mutableStateOf(PhantomPage.Home) }
+        val detail = primaryPages.none { it.first == page }
+        val navigate: (PhantomPage) -> Unit = { target ->
+            if (!detail) origin = page
+            page = target
+        }
         val profileScreen = navigationPath(state).last()
         val navigateBack: () -> Unit = {
             if (page == PhantomPage.Profile && profileScreen != GhostlockScreen.Main &&
@@ -72,11 +85,7 @@ fun PhantomSuApp(
                 closeScreen(profileScreen, actions)
             } else {
                 if (page == PhantomPage.Profile) actions.onCloseAdvanced()
-                page = when {
-                    page == PhantomPage.Audit -> PhantomPage.Apps
-                    detail -> PhantomPage.Settings
-                    else -> PhantomPage.Home
-                }
+                page = if (detail) origin else PhantomPage.Home
             }
         }
         BackHandler(enabled = page != PhantomPage.Home && !state.dialogVisible &&
@@ -87,7 +96,14 @@ fun PhantomSuApp(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
-                    title = { Text(if (page == PhantomPage.Profile) profileTitle(profileScreen) else page.title, fontWeight = FontWeight.SemiBold) },
+                    title = {
+                        Text(
+                            if (page == PhantomPage.Profile) profileTitle(profileScreen) else page.title,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                     actions = {
                         if (page == PhantomPage.Home) SoftReboot(state.running)
                     },
@@ -102,30 +118,23 @@ fun PhantomSuApp(
                 )
             },
             bottomBar = {
-                if (!detail) Box(
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(shape = RoundedCornerShape(26.dp), shadowElevation = 8.dp,
-                        color = MaterialTheme.colorScheme.surfaceContainer) {
-                        Row(Modifier.padding(7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            primaryPages.forEach { (route, label, icon) ->
-                                val active = route == selected
-                                Surface(selected = active, onClick = { page = route },
-                                    modifier = Modifier.size(56.dp), shape = RoundedCornerShape(17.dp),
-                                    color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(icon, label, tint = if (active) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
+                if (!detail) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                        primaryPages.forEach { (route, label, icon) ->
+                            NavigationBarItem(
+                                selected = page == route,
+                                onClick = { navigate(route) },
+                                icon = { Icon(icon, contentDescription = null) },
+                                label = {
+                                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                            )
                         }
                     }
                 }
             },
         ) { padding ->
-            CompositionLocalProvider(LocalPhantomPage provides page, LocalNavigate provides { target: PhantomPage -> page = target }) {
+            CompositionLocalProvider(LocalPhantomPage provides page, LocalNavigate provides navigate) {
                 // Detail lists own their scroll state; the host owns bars and insets.
                 if (page == PhantomPage.Profile) {
                     Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
@@ -133,7 +142,7 @@ fun PhantomSuApp(
                     }
                 } else if (page == PhantomPage.RunLogs) {
                     RunLogsPage(state, actions, Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding))
-                } else key(page) {
+                } else savedPages.SaveableStateProvider(page.name) {
                     Column(
                         Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
                             .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -142,7 +151,7 @@ fun PhantomSuApp(
                         when (page) {
                             PhantomPage.Home -> {
                                 manager()
-                                RootStatus(state, actions::onRun) { page = PhantomPage.RunLogs }
+                                RootStatus(state, actions::onRun) { navigate(PhantomPage.RunLogs) }
                                 PhantomGroup("Device information") {
                                     PhantomDetail("Device", state.deviceName.ifBlank { "Unknown device" })
                                     HorizontalDivider()
@@ -151,20 +160,31 @@ fun PhantomSuApp(
                             }
                             PhantomPage.Apps, PhantomPage.Modules, PhantomPage.Audit, PhantomPage.Diagnostics, PhantomPage.About -> manager()
                             PhantomPage.Settings -> {
+                                PhantomGroup("Appearance") {
+                                    AppearanceToggle("Use wallpaper colors", dynamicColors) {
+                                        dynamicColors = it
+                                        appearance.dynamicColors = it
+                                    }
+                                    HorizontalDivider()
+                                    AppearanceToggle("Black background in dark mode", blackBackground) {
+                                        blackBackground = it
+                                        appearance.blackBackground = it
+                                    }
+                                }
                                 PhantomGroup("Root configuration") {
                                     ProfileLink("Shizuku", actions::onStatusClick, shizukuLine(state), enabled = !state.running)
                                     HorizontalDivider()
                                     ProfileLink("Advanced profile settings", {
                                         actions.onOpenAdvanced()
-                                        page = PhantomPage.Profile
+                                        navigate(PhantomPage.Profile)
                                     }, "Profile configuration, parameters and log export", enabled = !state.running)
                                 }
                                 PhantomGroup("System") {
-                                    ProfileLink("Run logs", { page = PhantomPage.RunLogs }, "View and copy operation output")
+                                    ProfileLink("Run logs", { navigate(PhantomPage.RunLogs) }, "View and copy operation output")
                                     HorizontalDivider()
-                                    ProfileLink("Diagnostics and audit log", { page = PhantomPage.Diagnostics })
+                                    ProfileLink("Diagnostics and audit log", { navigate(PhantomPage.Diagnostics) })
                                     HorizontalDivider()
-                                    ProfileLink("About PhantomSU", { page = PhantomPage.About })
+                                    ProfileLink("About PhantomSU", { navigate(PhantomPage.About) })
                                 }
                                 PhantomGroup("Compatibility") {
                                     Text("Root access on this stock kernel requires explicit application integration. System-wide su interception is unavailable.",
@@ -261,7 +281,7 @@ private fun PhantomDetail(label: String, value: String) {
 }
 
 private fun shizukuLine(state: GhostlockUiState): String = when {
-    !state.shizukuEnabled -> "Not enabled for Ghostlock"
+    !state.shizukuEnabled -> "Not enabled for PhantomSU"
     state.shizukuStatus == ShizukuStatus.READY -> "Ready"
     state.shizukuStatus == ShizukuStatus.PERMISSION_REQUIRED -> "Permission required"
     state.shizukuStatus == ShizukuStatus.NOT_INSTALLED -> "Not installed"
@@ -271,7 +291,30 @@ private fun shizukuLine(state: GhostlockUiState): String = when {
 
 @Composable
 internal fun PhantomSuTheme(content: @Composable () -> Unit) {
-    val colors = if (isSystemInDarkTheme()) darkColorScheme(
+    val context = LocalContext.current
+    val appearance = remember(context) { AppearancePreferences(context) }
+    PhantomSuTheme(appearance.dynamicColors, appearance.blackBackground, content)
+}
+
+@Composable
+private fun AppearanceToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun PhantomSuTheme(dynamicColors: Boolean, blackBackground: Boolean, content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    val context = LocalContext.current
+    val colors = if (dynamicColors) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else if (dark) darkColorScheme(
         primary = Color(0xFF94B7FF), onPrimary = Color(0xFF00305F),
         primaryContainer = Color(0xFF243D5D), onPrimaryContainer = Color(0xFFD5E5FF),
         secondaryContainer = Color(0xFF404861), onSecondaryContainer = Color(0xFFD7E6FB),
@@ -292,7 +335,8 @@ internal fun PhantomSuTheme(content: @Composable () -> Unit) {
         error = Color(0xFFB3261E), errorContainer = Color(0xFFFFDAD6),
         onErrorContainer = Color(0xFF410002),
     )
-    MaterialTheme(colorScheme = colors, content = content)
+    val palette = if (dark && blackBackground) colors.copy(background = Color.Black) else colors
+    MaterialTheme(colorScheme = palette, content = content)
 }
 
 
@@ -325,7 +369,9 @@ private fun ProfileDetail(screen: GhostlockScreen, state: GhostlockUiState, acti
 @Composable
 private fun RunLogsPage(state: GhostlockUiState, actions: GhostlockActions, modifier: Modifier) {
     val listState = rememberLazyListState()
-    LaunchedEffect(state.logLines.size) {
+    var follow by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(state.logLines.size, follow) {
+        if (!follow) return@LaunchedEffect
         if (state.logLines.isNotEmpty()) listState.scrollToItem(state.logLines.lastIndex)
     }
     Column(modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -333,7 +379,11 @@ private fun RunLogsPage(state: GhostlockUiState, actions: GhostlockActions, modi
             Text(if (state.running) "Operation in progress" else if (state.logLines.isEmpty()) "No run logs yet" else "Operation output for this app session",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (state.running) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)))
-            TextButton(onClick = actions::onCopyLogs, enabled = state.logLines.isNotEmpty()) { Text("Copy logs") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = actions::onCopyLogs, enabled = state.logLines.isNotEmpty(),
+                    modifier = Modifier.weight(1f)) { Text("Copy logs") }
+                FilterChip(selected = follow, onClick = { follow = !follow }, label = { Text("Auto-scroll") })
+            }
         }
         Card(Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {

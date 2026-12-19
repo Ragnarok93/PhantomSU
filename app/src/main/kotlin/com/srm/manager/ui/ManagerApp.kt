@@ -1,47 +1,30 @@
 package com.srm.manager.ui
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.net.Uri
+import android.util.Log
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import com.ghostlock.app.ui.LocalNavigate
-import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.FilterChip
-import androidx.compose.runtime.produceState
-import android.content.pm.ApplicationInfo
-import android.util.Log
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Switch
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.core.graphics.drawable.toBitmap
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -57,14 +41,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Wysiwyg
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,58 +62,71 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.srm.manager.data.NavigationAction
-import com.srm.manager.data.PhantomWebroot
-import kotlinx.coroutines.runBlocking
-import java.io.ByteArrayInputStream
+import androidx.core.graphics.drawable.toBitmap
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.ghostlock.app.BuildConfig
+import com.ghostlock.app.ui.LocalNavigate
+import com.ghostlock.app.ui.LocalPhantomPage
+import com.ghostlock.app.ui.PhantomGroup
+import com.ghostlock.app.ui.PhantomPage
+import com.ghostlock.app.ui.PhantomSuTheme
 import com.srm.manager.ManagerController
 import com.srm.manager.UiState
-import com.ghostlock.app.BuildConfig
-import com.ghostlock.app.ui.LocalPhantomPage
-import com.ghostlock.app.ui.PhantomPage
-import com.ghostlock.app.ui.PhantomGroup
-import com.ghostlock.app.ui.PhantomSuTheme
 import com.srm.manager.data.ManagerSnapshot
-import com.srm.manager.data.ModuleDetail
+import com.srm.manager.data.NavigationAction
+import com.srm.manager.data.PhantomWebroot
 import com.srm.manager.data.PolicyRule
-import com.srm.manager.data.ServiceState
 import com.srm.manager.data.ServiceText
 import com.srm.manager.data.SessionInfo
 import com.srm.manager.data.SrmFormat
 import com.srm.manager.data.ZygiskPhase
+import java.io.ByteArrayInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 // When hosted, inherit the one PhantomSU Material 3 theme.
 @Composable
@@ -131,11 +134,11 @@ fun ManagerTheme(content: @Composable () -> Unit) {
     if (LocalPhantomPage.current != null) content() else PhantomSuTheme(content)
 }
 
-private enum class Page(val title: String, val glyph: String) {
-    Superuser("Superuser", "👤"),
-    Modules("Modules", "🧩"),
-    Diagnostics("Diagnostics", "🩺"),
-    About("About", "ℹ"),
+private enum class Page(val title: String, val icon: ImageVector) {
+    Superuser("Superuser", Icons.Outlined.AdminPanelSettings),
+    Modules("Modules", Icons.Outlined.Layers),
+    Diagnostics("Diagnostics", Icons.Outlined.MonitorHeart),
+    About("About", Icons.Outlined.Info),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -195,7 +198,7 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
         } else {
             {
                 TopAppBar(
-                    title = { Text("SRM Manager", fontWeight = FontWeight.SemiBold) },
+                    title = { Text("PhantomSU", fontWeight = FontWeight.SemiBold) },
                     actions = {
                         TextButton(onClick = { controller.refresh() }, enabled = !state.busy) { Text("Refresh") }
                     },
@@ -218,7 +221,7 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
                                 // went stale while srmd stopped cannot hide the down state.
                                 if (page == item) controller.refresh() else page = item
                             },
-                            icon = { Text(item.glyph, fontSize = 18.sp) },
+                            icon = { Icon(item.icon, contentDescription = null) },
                             label = { Text(item.title, fontSize = 11.sp) },
                         )
                     }
@@ -253,7 +256,7 @@ private fun ManagerFeedback(state: UiState, controller: ManagerController) {
     }
     if (state.busy) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(modifier = Modifier.width(18.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
             Spacer(Modifier.width(8.dp))
             Text("Working…", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -289,15 +292,21 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(when {
                 snapshot.serviceDown -> ServiceText.headline(snapshot.service)
-                live -> "Working"
+                live -> "Root session active"
                 else -> "No active root session"
             }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            val activeSessions = snapshot.sessions.count {
+            val managerSessions = snapshot.sessions.count {
                 it.pkg == state.sessionPkg && it.uid == snapshot.actorUid
             }
-            Text(if (snapshot.serviceDown) ServiceText.detail(snapshot.service, snapshot.serviceDetail)
-                else if (live) "PhantomSU · $activeSessions active session${if (activeSessions == 1) "" else "s"} · ${snapshot.requests.size} pending requests"
-                else "PhantomSU · ${snapshot.requests.size} pending requests")
+            val pending = snapshot.requests.size
+            val requests = if (pending == 1) "1 pending request" else "$pending pending requests"
+            Text(
+                when {
+                    snapshot.serviceDown -> ServiceText.detail(snapshot.service, snapshot.serviceDetail)
+                    live && managerSessions > 0 -> "$requests · Manager sessions: $managerSessions"
+                    else -> requests
+                },
+            )
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -318,52 +327,10 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
     }
     val jb = snapshot.jailbreak
     SectionCard(null) {
-        InfoRow("Manager version", "${BuildConfig.VERSION_NAME} · UID ${android.os.Process.myUid()}")
-        InfoRow("Zygote access", when {
-            snapshot.serviceDown || !jb.available -> "Unavailable"
-            jb.zygoteAccessible -> "Available · pid ${jb.zygotePid} · ${jb.zygoteCtx}"
-            else -> "Denied · maps=${jb.zygoteMaps} · ns=${jb.zygoteNs}"
-        })
-        val zygisk = snapshot.zygisk
-        val zygiskTone = when (zygisk.phase) {
-            ZygiskPhase.ACTIVE, ZygiskPhase.READY -> colors.primary
-            ZygiskPhase.NEEDS_PERMISSIVE, ZygiskPhase.CONFLICT, ZygiskPhase.LEGACY_ONLY -> colors.error
-            else -> colors.onSurface
-        }
-        InfoRow(
-            "Zygisk injection",
-            if (snapshot.serviceDown) "Unavailable" else zygisk.headline,
-            zygiskTone,
-        )
-        if (zygisk.providerId.isNotEmpty()) {
-            InfoRow(
-                "Zygisk provider",
-                zygisk.providerId + (if (zygisk.providerVersion.isNotBlank()) " · ${zygisk.providerVersion}" else ""),
-            )
-        }
-        val zs = zygisk.status
-        if (zs.available) {
-            InfoRow("Zygisk monitor", "${zs.monitorStatus.ifEmpty { "-" }} · socket ${zs.monitorSocket.ifEmpty { "-" }}")
-            InfoRow("Zygisk zygote64", zs.zygote64Status.ifEmpty { "-" })
-            InfoRow("Zygisk daemon64", zs.daemon64Status.ifEmpty { "-" })
-            if (zs.initAgent.isNotEmpty()) InfoRow("Zygisk init agent", zs.initAgent)
-            if (zs.rootImplementation.isNotEmpty()) InfoRow("Zygisk root impl", zs.rootImplementation)
-            if (zs.loadedModuleCount > 0 || zs.moduleNames.isNotEmpty()) {
-                InfoRow(
-                    "Zygisk modules",
-                    buildString {
-                        append(zs.loadedModuleCount)
-                        if (zs.moduleNames.isNotEmpty()) append(" · ").append(zs.moduleNames.joinToString(", "))
-                    },
-                )
-            }
-        }
-        if (zygisk.selinuxEffectivePermissive && zygisk.providerId.isNotEmpty()) {
-            InfoRow("Zygisk SELinux", "effective permissive · zygote domain covered")
-        }
+        InfoRow("Manager version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        ProviderStatus(snapshot)
         InfoRow("Android version", "${android.os.Build.VERSION.RELEASE} (${android.os.Build.VERSION.SDK_INT})")
         InfoRow("ABI list", android.os.Build.SUPPORTED_ABIS.joinToString())
-        InfoRow("SELinux", if (snapshot.serviceDown) "Unavailable" else snapshot.selinux)
         TextButton(onClick = { controller.refresh() }, enabled = !state.busy) { Text("Refresh status") }
     }
     /* SELinux is device-wide, so the control sits here and is inert until the
@@ -371,7 +338,7 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
      * after the attempt (srmd's `selinux` op answers with it), so a refused
      * write leaves the old mode on screen and the message names the failure. */
     SectionCard("SELinux") {
-        InfoRow("Mode", snapshot.selinux)
+        InfoRow("Mode", if (snapshot.serviceDown) "Unavailable" else snapshot.selinux)
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(
                 onClick = { controller.setSelinux("permissive") },
@@ -422,7 +389,7 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
             enabled = !state.busy && !snapshot.serviceDown && jb.available,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Activate jailbreak mode") }
-        if (jb.active && !jb.policySaved) {
+        if (!snapshot.serviceDown && jb.active && !jb.policySaved) {
             TextButton(
                 onClick = { controller.jailbreak("save", null, "Save policy") },
                 enabled = !state.busy && !snapshot.serviceDown,
@@ -460,6 +427,27 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
 }
 
 @Composable
+private fun ProviderStatus(snapshot: ManagerSnapshot, detailed: Boolean = false) {
+    val zygisk = snapshot.zygisk
+    val colors = MaterialTheme.colorScheme
+    val tone = when {
+        snapshot.serviceDown -> colors.onSurfaceVariant
+        zygisk.phase == ZygiskPhase.ACTIVE && zygisk.status.available && zygisk.injected -> colors.primary
+        zygisk.phase == ZygiskPhase.CONFLICT -> colors.error
+        else -> colors.onSurface
+    }
+    InfoRow(if (detailed) "State" else "Zygisk", snapshot.providerSummary(), tone)
+    if (snapshot.serviceDown) return
+    if (zygisk.providerId.isNotBlank() && !zygisk.conflict) {
+        InfoRow("Provider", listOf(zygisk.providerId, zygisk.providerVersion)
+            .filter { it.isNotBlank() }.joinToString(" · "))
+    }
+    if (detailed && zygisk.phase in setOf(ZygiskPhase.DISABLED, ZygiskPhase.LEGACY_ONLY)) {
+        zygisk.detail.takeIf { it.isNotBlank() }?.let { InfoRow("Detail", it) }
+    }
+}
+
+@Composable
 private fun MessageCard(message: String, onDismiss: () -> Unit) {
     Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Row(
@@ -480,8 +468,8 @@ private fun SectionCard(title: String?, content: @Composable () -> Unit) {
 @Composable
 private fun InfoRow(label: String, value: String, tone: Color = MaterialTheme.colorScheme.onSurface) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = tone)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = tone)
     }
 }
 
@@ -542,7 +530,9 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     val navigate = LocalNavigate.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { picking = true }) { Text("Choose app") }
-        TextButton(onClick = { navigate(PhantomPage.Audit) }) { Text("SU log") }
+        if (LocalPhantomPage.current != null) {
+            TextButton(onClick = { navigate(PhantomPage.Audit) }) { Text("SU log") }
+        }
     }
     if (picking) AppPicker(state, controller) { picking = false }
 
@@ -592,19 +582,41 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
-    SectionCard("Denied apps (veto)") {
+    // Filter only saved rules. Pending requests must always stay visible.
+    val active = currentGrants(snapshot)
+    val labels by produceState(emptyMap<String, String>(), snapshot.policy, context) {
+        value = withContext(Dispatchers.IO) {
+            snapshot.policy.map { it.pkg }.distinct().associateWith { labelFor(context, it) }
+        }
+    }
+    var search by rememberSaveable { mutableStateOf("") }
+    if (!snapshot.serviceDown && (snapshot.policy.isNotEmpty() || search.isNotEmpty())) {
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Search rules by app, package or UID") },
+            trailingIcon = if (search.isEmpty()) null else {
+                { TextButton(onClick = { search = "" }) { Text("Clear") } }
+            },
+        )
+    }
+    val denied = snapshot.vetoes.matchingRules(search, labels)
+    val granted = active.matchingRules(search, labels)
+    SectionCard("Denied apps") {
         if (snapshot.serviceDown) {
             Text("No live service — nothing to show.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else if (snapshot.vetoes.isEmpty()) {
+        } else if (denied.isEmpty()) {
             Text(
-                "No deny rules. A deny rule overrides every grant for that app, timed or one use.",
+                if (search.isBlank()) "No denied apps." else "No matching denied apps.",
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            snapshot.vetoes.forEach { rule: PolicyRule ->
+            denied.forEach { rule ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                    Text(labelFor(context, rule.pkg), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text(labels[rule.pkg] ?: rule.pkg, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                     Text("${rule.pkg} · uid ${rule.uid}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         "deny rule — overrides any grant for this app",
@@ -630,37 +642,25 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
-    val active = currentGrants(snapshot)
-    if (snapshot.serviceDown || active.isEmpty()) SectionCard("Authorized apps") {
+    if (snapshot.serviceDown || granted.isEmpty()) SectionCard("Authorized apps") {
         if (snapshot.serviceDown) {
             Text("Authorized app list unavailable.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            Text("No authorized apps.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (search.isBlank()) "No authorized apps." else "No matching authorized apps.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
-        active.forEach { rule ->
-            SectionCard(null) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PackageIcon(rule.pkg)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(labelFor(context, rule.pkg), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            "${rule.pkg} · uid ${rule.uid} · ${rule.durationText()}",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    OutlinedButton(onClick = { controller.revoke(rule.uid) }, enabled = !state.busy) { Text("Revoke") }
-                }
+        Text("Authorized apps (${granted.size})", style = MaterialTheme.typography.titleMedium)
+        granted.forEach { rule ->
+            key(rule.uid, rule.pkg) {
+                AuthorizedApp(rule, labels[rule.pkg] ?: rule.pkg, state, controller)
             }
         }
     }
     Spacer(Modifier.height(12.dp))
 
-    val inactive = snapshot.authorized.filter { rule ->
-        active.none { it.uid == rule.uid && it.pkg == rule.pkg }
-    }
+    val activeIds = active.mapTo(mutableSetOf()) { it.uid to it.pkg }
+    val inactive = snapshot.authorized.filterNot { (it.uid to it.pkg) in activeIds }
+        .matchingRules(search, labels)
     if (!snapshot.serviceDown && inactive.isNotEmpty()) SectionCard("Expired or blocked grants") {
         inactive.forEach { rule ->
             Text("${rule.pkg} · UID ${rule.uid} · ${rule.durationText()}")
@@ -697,14 +697,18 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     Spacer(Modifier.height(12.dp))
 
     SectionCard("Sessions") {
-        InfoRow("Manager session", state.sessionId?.let { "#$it (${state.sessionPkg})" } ?: "not open")
+        InfoRow("Manager session", when {
+            snapshot.serviceDown -> "Unavailable"
+            state.sessionId == null -> "Not open"
+            else -> "#${state.sessionId} (${state.sessionPkg})"
+        })
         if (state.sessionId == null) {
             Button(onClick = { controller.openSession() }, enabled = !state.busy && !snapshot.serviceDown) {
                 Text("Open manager session")
             }
         }
         Spacer(Modifier.height(6.dp))
-        if (snapshot.sessions.isEmpty()) {
+        if (snapshot.serviceDown || snapshot.sessions.isEmpty()) {
             val detail = when {
                 snapshot.serviceDown -> "Session list unavailable."
                 snapshot.moduleError != null && state.sessionId == null -> "Could not read the session list."
@@ -727,6 +731,25 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     }
 }
 
+@Composable
+private fun AuthorizedApp(rule: PolicyRule, label: String, state: UiState, controller: ManagerController) {
+    SectionCard(null) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            PackageIcon(rule.pkg)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "${rule.pkg} · uid ${rule.uid} · ${rule.durationText()}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedButton(onClick = { controller.revoke(rule.uid) }, enabled = !state.busy) { Text("Revoke") }
+        }
+    }
+}
+
 // ------------------------------------------------------------------ Modules
 
 @Composable
@@ -735,7 +758,7 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
     val context = LocalContext.current
     ServiceBanner(snapshot) { controller.refresh() }
     val sessionId = state.sessionId
-    val canEdit = sessionId != null && snapshot.moduleError == null && !state.busy
+    val canEdit = !snapshot.serviceDown && sessionId != null && snapshot.moduleError == null && !state.busy
     var pendingRemoval by remember { mutableStateOf<String?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -744,9 +767,6 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
         }
     }
 
-    var query by rememberSaveable { mutableStateOf("") }
-    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text("Search modules") })
     val status = when {
         snapshot.serviceDown -> "Connect to the service to view modules."
         snapshot.moduleError != null -> snapshot.moduleError
@@ -756,15 +776,12 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
     }
     if (status != null) {
         SectionCard(null) { Text(status) }
-    } else {
-        val matches = snapshot.modules.filter { it.id.contains(query.trim(), ignoreCase = true) }
-        if (matches.isEmpty()) Text("No matching modules")
-        matches.forEach { module ->
+    } else if (sessionId != null) {
+        ModuleBrowser(snapshot.modules, sessionId, controller::moduleDetail) { row ->
+            val module = row.module
+            val detail = row.detail
+            val title = row.title
             val actionsEnabled = canEdit && module.enabled && !module.removePending
-            val detail by produceState<ModuleDetail?>(null, module.id, sessionId) {
-                value = controller.moduleDetail(module.id)
-            }
-            val title = detail?.name?.takeIf { it.isNotBlank() } ?: module.id
             SectionCard(null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -772,9 +789,20 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                         if (title != module.id) {
                             Text(module.id, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
+                        Text(
+                            when {
+                                module.removePending -> "Removal pending"
+                                module.enabled -> "Enabled"
+                                module.state == "disabled" -> "Disabled"
+                                else -> module.state
+                            },
+                            color = if (module.enabled) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                         val author = detail?.author?.takeIf { it.isNotBlank() }
                         Text(
-                            "Version ${detail?.version?.takeIf { it.isNotBlank() } ?: module.version}" +
+                            "Version ${row.version}" +
                                 (author?.let { " · $it" } ?: ""),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -794,9 +822,21 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                             Text("Zygisk provider · late-load", color = MaterialTheme.colorScheme.primary)
                         }
                         if (module.isZygiskLegacyProvider) {
-                            Text("Zygisk provider (legacy, not started in late-load mode (KernelSU-Next parity))", color = MaterialTheme.colorScheme.error)
+                            Text("Legacy Zygisk provider", color = MaterialTheme.colorScheme.error)
                         }
                     }
+                    Switch(
+                        checked = module.enabled,
+                        enabled = canEdit && !module.removePending,
+                        onCheckedChange = { controller.setModuleEnabled(module.id, it) },
+                        modifier = Modifier.semantics { contentDescription = "Enable ${module.id}" },
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     if (module.hasAction) {
                         IconButton(
                             onClick = { controller.runModuleAction(module.id) },
@@ -818,18 +858,9 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                                 contentDescription = "Open WebUI ${module.id}",
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Open")
+                            Text("WebUI")
                         }
                     }
-                    Switch(
-                        checked = module.enabled,
-                        enabled = canEdit && !module.removePending,
-                        onCheckedChange = { controller.setModuleEnabled(module.id, it) },
-                        modifier = Modifier.semantics { contentDescription = "Enable ${module.id}" },
-                    )
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(module.state, Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
                     if (module.removePending) {
                         OutlinedButton(
                             onClick = { controller.restoreModule(module.id) },
@@ -1225,21 +1256,19 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
         if (snapshot.serviceDown) {
             Text("Root service status unavailable — diagnostics cannot be read.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            InfoRow("SELinux", snapshot.selinux, if (snapshot.selinux == "Enforcing" || snapshot.selinux.startsWith("Permissive")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            InfoRow(
+                "SELinux",
+                snapshot.selinux,
+                if (snapshot.selinuxState.effectivePermissive) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurface,
+            )
             InfoRow("srmd uid", snapshot.diag?.euid?.toString() ?: "unknown")
-            InfoRow("srm client uid", snapshot.actorUid.toString())
+            InfoRow("Client UID", snapshot.actorUid.takeIf { it >= 0 }?.toString() ?: "Unavailable")
             InfoRow(
                 "GhostLock session",
-                if (snapshot.sessionLive) "live · client uid 0 · service pid ${snapshot.sessionPid}" else "not armed on this boot",
+                if (snapshot.sessionLive) "Active" + snapshot.sessionPid.takeIf { it.isNotBlank() }
+                    ?.let { " · service PID $it" }.orEmpty() else "Inactive",
                 if (snapshot.sessionLive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                "srmd never becomes uid 0: DEFEX kills foreign ELF execs at uid 0, so the daemon stays at uid 2000 " +
-                    "and delegates privileged work to the GhostLock root client. A live session therefore shows up as " +
-                    "the uid-0 *client*, not as a uid-0 daemon; while it is live srmd writes policy for another app's " +
-                    "uid itself, after confirming through that same delegation that it can reach uid 0.",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             InfoRow("sessions", snapshot.diag?.sessions?.toString() ?: snapshot.sessions.size.toString())
             val probe = snapshot.probe
@@ -1264,37 +1293,12 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            InfoRow(
-                "State",
-                zygisk.headline,
-                when (zygisk.phase) {
-                    ZygiskPhase.ACTIVE, ZygiskPhase.READY -> MaterialTheme.colorScheme.primary
-                    ZygiskPhase.NEEDS_PERMISSIVE, ZygiskPhase.CONFLICT,
-                    ZygiskPhase.LEGACY_ONLY, ZygiskPhase.DISABLED -> MaterialTheme.colorScheme.error
-                    ZygiskPhase.UNSUPPORTED -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-            InfoRow("Detail", zygisk.detail)
+            ProviderStatus(snapshot, detailed = true)
             InfoRow(
                 "SELinux effective permission",
-                if (zygisk.selinuxEffectivePermissive) {
-                    "Permissive · zygote domain covered (enforce=${snapshot.selinuxState.value.ifEmpty { "?" }})"
-                } else {
-                    "Not permissive · ${snapshot.selinux}"
-                },
-                if (zygisk.selinuxEffectivePermissive) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.error,
-            )
-            InfoRow(
-                "Provider",
-                when {
-                    zygisk.providerId.isNotEmpty() ->
-                        zygisk.providerId +
-                            (if (zygisk.providerVersion.isNotBlank()) " · ${zygisk.providerVersion}" else "") +
-                            (if (zygisk.conflict) " · conflict" else "")
-                    else -> "none selected"
-                },
-                if (zygisk.conflict) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                snapshot.selinuxState.display,
+                if (zygisk.selinuxEffectivePermissive) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurface,
             )
             if (zygisk.legacyProviders.isNotEmpty()) {
                 InfoRow(
@@ -1311,13 +1315,13 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                 if (zs.initAgent.isNotEmpty()) InfoRow("Init agent", zs.initAgent)
                 if (zs.rootImplementation.isNotEmpty()) InfoRow("Root implementation", zs.rootImplementation)
                 if (zs.version.isNotEmpty()) InfoRow("Provider version", zs.version)
-                if (zs.loadedModuleCount > 0 || zs.moduleNames.isNotEmpty()) {
+                val names = zs.moduleNames
+                val count = zs.modulesCount.toIntOrNull()?.takeIf { it >= 0 }
+                if (count != null || names.isNotEmpty()) {
                     InfoRow(
-                        "Modules mounted for zygote",
-                        buildString {
-                            append(zs.loadedModuleCount)
-                            if (zs.moduleNames.isNotEmpty()) append(" · ").append(zs.moduleNames.joinToString(", "))
-                        },
+                        "Modules reported by provider",
+                        listOfNotNull(count?.toString(), names.takeIf { it.isNotEmpty() }?.joinToString())
+                            .joinToString(" · "),
                     )
                 }
             }
@@ -1397,68 +1401,17 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
 }
 
 @Composable
-private fun AuditLog(snapshot: ManagerSnapshot) {
-    val context = LocalContext.current
-    SectionCard("Audit log") {
-        Row {
-            OutlinedButton(enabled = !snapshot.serviceDown, onClick = {
-                val text = snapshot.audit.joinToString("\n") {
-                    "${it.timestamp} uid=${it.uid} op=${it.op} ${it.decision} ${it.detail}"
-                }
-                val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clip.setPrimaryClip(ClipData.newPlainText("srm audit", text))
-            }) { Text("Copy audit log") }
-        }
-        Spacer(Modifier.height(8.dp))
-        if (snapshot.serviceDown) {
-            Text("Audit log unavailable while the service is disconnected.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else if (snapshot.audit.isEmpty()) {
-            Text("No audit records visible.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            var filter by rememberSaveable { mutableStateOf("") }
-            OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Search UID, PID, action or result") })
-            val operations = remember(snapshot.audit) { snapshot.audit.map { it.op }.distinct().sorted() }
-            var selected by rememberSaveable { mutableStateOf<String?>(null) }
-            val operation = selected?.takeIf { it in operations }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = operation == null, onClick = { selected = null }, label = { Text("All") })
-                operations.forEach { op ->
-                    FilterChip(selected = operation == op, onClick = { selected = op }, label = { Text(op) })
-                }
-            }
-            val events = snapshot.audit.asReversed().filter {
-                (operation == null || operation == it.op) &&
-                    "${it.timestamp} ${it.uid} ${it.pid} ${it.op} ${it.decision} ${it.detail}".contains(filter.trim(), true)
-            }
-            if (events.isEmpty()) Text("No matching events")
-            LazyColumn(modifier = Modifier.fillMaxWidth().height(320.dp)) {
-                items(events) { entry ->
-                    HorizontalDivider(Modifier.padding(vertical = 10.dp))
-                    Text("${entry.op} · UID ${entry.uid} · PID ${entry.pid}", fontWeight = FontWeight.Bold)
-                    Text(
-                        "${entry.timestamp} · ${entry.decision} · ${entry.detail}",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun AboutScreen(state: UiState) {
     SectionCard("Root service") {
-        InfoRow("Connection", "PhantomSU direct root gateway")
-        InfoRow("Session timeout", state.snapshot.diag?.ttl?.let { "$it seconds (reported by SRM)" } ?: "Unavailable")
+        InfoRow("Connection", ServiceText.headline(state.snapshot.service))
+        val ttl = state.snapshot.diag?.takeUnless { state.snapshot.serviceDown }?.ttl
+        InfoRow("Session timeout", ttl?.let { "$it seconds" } ?: "Unavailable")
     }
     Spacer(Modifier.height(12.dp))
 
     SectionCard("About PhantomSU") {
-        InfoRow("App version", BuildConfig.VERSION_NAME)
+        InfoRow("App version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        InfoRow("Manager UID", android.os.Process.myUid().toString())
         InfoRow("Backend", "SRM userspace service")
         Spacer(Modifier.height(8.dp))
         Text(
