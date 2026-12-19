@@ -89,15 +89,18 @@ class ManagerRepository(
         } else {
             BpfDiagState()
         }
-        val selinuxReply = gateway.srm(null, "selinux", "get")
-        val selinux = if (selinuxReply.exit == 0) {
-            SrmFormat.selinuxEffectiveMode(selinuxReply.stdout) ?: SrmFormat.selinuxMode(
-                gateway.shell("getenforce 2>/dev/null || cat /sys/fs/selinux/enforce 2>/dev/null").stdout,
-            )
+        val selinuxState = readSelinuxState()
+        val selinux = selinuxState.display
+        val preliminaryZygisk = ZygiskState.from(modules, jailbreak, selinuxState)
+        val zygisk = if (preliminaryZygisk.providerId.isNotEmpty() &&
+            preliminaryZygisk.phase != ZygiskPhase.CONFLICT &&
+            preliminaryZygisk.phase != ZygiskPhase.DISABLED
+        ) {
+            val probe = probeZygiskStatus(sessionPkg, preliminaryZygisk.providerId)
+            val status = SrmFormat.parseZygiskStatus(probe.stdout) ?: ZygiskStatus()
+            ZygiskState.from(modules, jailbreak, selinuxState, status)
         } else {
-            SrmFormat.selinuxMode(
-                gateway.shell("getenforce 2>/dev/null || cat /sys/fs/selinux/enforce 2>/dev/null").stdout,
-            )
+            preliminaryZygisk
         }
         val moduleError = when {
             sessionsReply.exit != 0 -> "Could not verify the manager session."
@@ -118,7 +121,9 @@ class ManagerRepository(
             diag = diag,
             probe = probe,
             selinux = selinux,
+            selinuxState = selinuxState,
             jailbreak = jailbreak,
+            zygisk = zygisk,
             bpfDiag = bpfDiag,
             kernel = kernel,
             actorUid = if (clientUid >= 0) clientUid else (diag?.euid ?: -1),
@@ -243,6 +248,173 @@ class ManagerRepository(
         } else {
             gateway.srm(null, "jailbreak", action, option)
         }
+
+    /**
+     * Builds the uid-0 provider probe command.
+     *
+     * `zygisk-ptrace64 status` only reports the live injection state as uid 0:
+     * uid 2000 cannot read `/data/system_de/nyazygisk/module.prop`, so the
+     * probe goes through `srm su -c` under the manager package grant. The
+     * provider id is validated and shell-quoted before it reaches the command.
+     */
+    internal fun zygiskProbeCommand(providerId: String): String {
+        if (!Regex("[A-Za-z0-9._-]+").matches(providerId)) return ""
+        val dirs = listOf(
+            "/data/adb/modules/$providerId",
+            "/data/local/tmp/srm/db/modules/$providerId",
+        ).joinToString(" ") { WebUiCommand.shellQuote(it) }
+        return "for d in $dirs; do " +
+            "p=\"\$d/bin/zygisk-ptrace64\"; " +
+            "if [ -x \"\$p\" ]; then echo \"provider_bin=\$p\"; \"\$p\" status; break; fi; " +
+            "done; " +
+            "for f in /data/system_de/nyazygisk/module.prop /data/system_de/nyazygisk/config.prop; do " +
+            "[ -r \"\$f\" ] && { echo \"--- \$f\"; cat \"\$f\"; }; done"
+    }
+
+    /** Reads real provider status through the delegated uid-0 `srm su` path. */
+    internal suspend fun probeZygiskStatus(pkg: String, providerId: String): CommandResult {
+        val command = zygiskProbeCommand(providerId)
+        if (command.isEmpty()) return CommandResult(1, "", "invalid Zygisk provider id")
+        return gateway.srmAs(pkg, null, "su", "-c", command)
+    }
+
+    /** Reads structured `srm selinux get`, falling back to the kernel enforce word. */
+    private suspend fun readSelinuxState(): SelinuxState {
+        val reply = gateway.srm(null, "selinux", "get")
+        if (reply.exit == 0) {
+            SrmFormat.parseSelinux(reply.stdout)?.let { return it }
+        }
+        val fallback = SrmFormat.selinuxMode(
+            gateway.shell("getenforce 2>/dev/null || cat /sys/fs/selinux/enforce 2>/dev/null").stdout,
+        )
+        return SelinuxState(
+            available = fallback != "unavailable",
+            mode = when {
+                fallback.startsWith("Permissive") -> "Permissive"
+                fallback == "Enforcing" -> "Enforcing"
+                fallback == "unavailable" -> ""
+                else -> fallback
+            },
+            value = when {
+                fallback.startsWith("Permissive") -> "0"
+                fallback == "Enforcing" -> "1"
+                else -> ""
+            },
+            effective = when {
+                fallback.startsWith("Permissive") -> "permissive"
+                fallback == "Enforcing" -> "enforcing"
+                else -> ""
+            },
+        )
+    }
+
+    /**
+     * Runs the KernelSU-Next late-load Zygisk injection path through srmd.
+     *
+     * The provider's own `late-load.sh` is what starts its daemon and injects
+     * zygote; the manager only drives srmd's existing `jailbreak activate`
+     * stage runner. That stage merges the provider's `sepolicy.rule`, loads
+     * the effective-permissive 6-domain policy (zygote and system_server
+     * included), mounts the module overlay and runs `late-load.sh`. Success is
+     * reported only when `srm su` then reads `zygote_64_status=injected` from
+     * the provider and SELinux effective permission is still permissive.
+     */
+    suspend fun startZygiskInjection(session: Long?, pkg: String = "com.phantomsu.app"): CommandResult {
+        val modules = loadModules(session, pkg)
+        val jailbreakReply = gateway.srm(null, "jailbreak", "status")
+        val jailbreak = if (jailbreakReply.exit == 0) {
+            SrmFormat.parseJailbreak(jailbreakReply.stdout) ?: JailbreakState()
+        } else {
+            JailbreakState()
+        }
+        val selinuxBefore = readSelinuxState()
+        val before = ZygiskState.from(modules, jailbreak, selinuxBefore)
+        when (before.phase) {
+            ZygiskPhase.CONFLICT ->
+                return CommandResult(1, "", "ERR Zygisk conflict: more than one late-load provider is enabled")
+            ZygiskPhase.DISABLED ->
+                return CommandResult(1, "", "ERR Zygisk late-load provider is disabled or pending removal")
+            ZygiskPhase.LEGACY_ONLY ->
+                return CommandResult(1, "", "ERR legacy Zygisk provider skipped: it has no late-load.sh")
+            ZygiskPhase.UNSUPPORTED ->
+                return CommandResult(1, "", "ERR no late-load Zygisk provider installed")
+            else -> Unit
+        }
+        val providerId = before.providerId
+        if (providerId.isEmpty() || !Regex("[A-Za-z0-9._-]+").matches(providerId)) {
+            return CommandResult(1, "", "ERR Zygisk provider id is unavailable")
+        }
+        // Real injection path: srmd loads saved/module-merged policy (all 6
+        // domains effective permissive), mounts the overlay, then runs the
+        // provider's late-load.sh, which execs zygisk-ptrace64 stage late-load.
+        val activate = gateway.srm(null, "jailbreak", "activate")
+        if (activate.exit != 0 || activate.stdout.contains("=failed")) {
+            val detail = activate.stderr.trim().ifBlank { activate.stdout.trim() }
+                .ifBlank { "jailbreak activate failed with exit ${activate.exit}" }
+            return CommandResult(1, "", "ERR Zygisk injection failed: $detail")
+        }
+        val selinuxAfter = readSelinuxState()
+        if (!selinuxAfter.effectivePermissive) {
+            return CommandResult(
+                1, "",
+                "ERR SELinux effective permission is ${selinuxAfter.display}; zygote domain injection is denied. " +
+                    "Enable jailbreak effective-permissive policy first.",
+            )
+        }
+        val probe = probeZygiskStatus(pkg, providerId)
+        val status = SrmFormat.parseZygiskStatus(probe.stdout)
+            ?: return CommandResult(
+                1, "",
+                "ERR Zygisk provider status is unavailable: " +
+                    (probe.stderr.trim().ifBlank { probe.stdout.trim() }.ifBlank { "empty probe reply" }),
+            )
+        if (!status.injected) {
+            return CommandResult(
+                1, "",
+                "ERR Zygisk provider did not report zygote_64_status=injected " +
+                    "(zygote64=${status.zygote64Status.ifEmpty { "unknown" }}, " +
+                    "daemon64=${status.daemon64Status.ifEmpty { "unknown" }}).",
+            )
+        }
+        val activateFields = keyValueFields(activate.stdout)
+        val summary = buildString {
+            append("provider=").append(providerId)
+            append(" injected=yes")
+            append(" zygote64=").append(status.zygote64Status.ifEmpty { "-" })
+            append(" monitor=").append(status.monitorStatus.ifEmpty { "-" })
+            append(" daemon64=").append(status.daemon64Status.ifEmpty { "-" })
+            append(" root=").append(status.rootImplementation.ifEmpty { "-" })
+            append(" modules=").append(status.loadedModuleCount)
+            if (status.moduleNames.isNotEmpty()) {
+                append(" module_list=").append(status.moduleNames.joinToString(","))
+            }
+            append(" selinux=").append(selinuxAfter.display)
+            activateFields["late_load"]?.takeIf { it != "-" }?.let { append(" late_load=").append(it) }
+            activateFields["overlay"]?.takeIf { it != "-" }?.let { append(" overlay=").append(it) }
+            activateFields["sepolicy"]?.takeIf { it != "-" }?.let { append(" sepolicy=").append(it) }
+        }
+        return CommandResult(0, summary, "")
+    }
+
+    private suspend fun loadModules(session: Long?, pkg: String): List<ModuleInfo> {
+        var sid = session
+        if (sid == null) {
+            val sessionsReply = gateway.srm(null, "sessions")
+            if (sessionsReply.exit == 0) {
+                val pingUid = SrmFormat.pingUid(gateway.srm(null, "ping").stdout)
+                sid = SrmFormat.parseSessions(sessionsReply.stdout)
+                    .filter { it.pkg == pkg }
+                    .firstOrNull { pingUid < 0 || it.uid == pingUid }?.id
+            }
+        }
+        if (sid == null) return emptyList()
+        val reply = gateway.srm(sid, "modules")
+        return if (reply.exit == 0) SrmFormat.parseModules(reply.stdout) else emptyList()
+    }
+
+    private fun keyValueFields(text: String): Map<String, String> =
+        Regex("""(?:^|\s)([A-Za-z0-9_]+)=(\S+)""").findAll(text)
+            .associate { it.groupValues[1] to it.groupValues[2] }
 
     suspend fun setModuleEnabled(session: Long, id: String, enable: Boolean): CommandResult =
         gateway.srm(session, if (enable) "enable" else "disable", id)

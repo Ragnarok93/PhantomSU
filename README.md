@@ -33,7 +33,7 @@ Device-proven on `SM-G986U1`, kernel `4.19.113-27095354`, build
 | Jailbreak mode: effective-permissive policy, module overlay | Works (`srm jailbreak activate`; overlay covers app processes forked after the mount) |
 | Module ZIP install, `customize.sh`, late-load stages, module ELF helpers | Works (`late-load` and `post-mount` blocking; `service` and `boot-completed` non-blocking; `post-fs-data` is skipped in late-load mode) |
 | `su` for approved apps | Works (test app with a permanent grant: `su -c id` → uid 0, `su -v` → PhantomSU) |
-| Zygisk | Providers with `late-load.sh` can launch daemons in the same way as KernelSU-Next late-load; old post-fs-data-only ReZygisk v1.0.0 does not start. No built-in injection; a real late-load provider was not tested. |
+| Zygisk | Real late-load injection through providers with `late-load.sh` (NyaZygisk v2.7); old post-fs-data-only ReZygisk v1.0.0 is skipped. The manager selects one enabled late-load provider, probes real provider status via `srm su`, and starts `srm jailbreak activate`; there is no built-in kernel injector. |
 
 The exact artifacts, digests, commands and screenshots are in
 [BUILD-CHECKPOINT.md](BUILD-CHECKPOINT.md).
@@ -145,20 +145,23 @@ because the chain does not: `srmd` only runs with a live uid-0 client.
   mount. SELinux stays `Enforcing` (`enforce=1`); permissive is per-domain in the
   loaded policy, never an enforce write.
 - **Zygisk injection via late-load provider.** There is no built-in kernel
-  injector, but a Zygisk provider that ships `late-load.sh` (such as
-  NyaZygisk v2.7) starts during `srm jailbreak activate` and injects zygote
-  under the effective-permissive policy. Old providers with only
-  `post-fs-data.sh` (installed ReZygisk v1.0.0) do not start, as in
-  KernelSU-Next late-load.
+  injector; a Zygisk provider that ships `late-load.sh` (such as NyaZygisk
+  v2.7) starts during `srm jailbreak activate` under the effective-permissive
+  policy and injects zygote. The manager selects one enabled late-load
+  provider, runs that activation path, and reports success only after
+  `srm su` reads `zygote_64_status=injected` and SELinux effective permission
+  is still permissive. Old providers with only `post-fs-data.sh` (installed
+  ReZygisk v1.0.0) are skipped, as in KernelSU-Next late-load.
 - **`post-fs-data` is skipped in late-load mode.** ZIP install runs
   `customize.sh`; `system.prop`, `late-load.sh`/`late-load.d`,
   `post-mount.sh`/`post-mount.d`, `service.sh`/`service.d` and
   `boot-completed.sh`/`boot-completed.d` run at activation.
-- **`sepolicy.rule` is not loaded.** There is no kernel driver, so a module's
-  `sepolicy.rule` is not applied. Effective permissive covers denied accesses
-  for the permissive domains. `disable`, `remove`, `remove now` and deferred
-  removal (on next `srmd` start) run `uninstall.sh`; removing a module does not
-  remove data outside its module directory.
+- **`sepolicy.rule` is merged when valid.** Module `sepolicy.rule` files are
+  merged during `srm jailbreak activate` into the effective-permissive policy
+  and validated before loading; if merge validation fails, activation falls
+  back to the base effective-permissive policy. `disable`, `remove`, `remove
+  now` and deferred removal (on next `srmd` start) run `uninstall.sh`; removing
+  a module does not remove data outside its module directory.
 - **One user.** Policy and sessions assume user 0; a work profile or a second
   user is not covered.
 - **Shizuku is a hard dependency.** No Shizuku, no transport, no Manager.

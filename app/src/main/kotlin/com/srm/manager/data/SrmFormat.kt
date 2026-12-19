@@ -335,23 +335,48 @@ object SrmFormat {
     }
 
     /**
+     * Parses one line or several lines of `key=value` output. Single-key lines
+     * keep spaces in the value (descriptions and JSON module lists); lines with
+     * several space-separated keys are split at the next key boundary.
+     */
+    private fun keyValues(text: String): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        val keyRe = Regex("""(?:^|\s)([A-Za-z0-9_]+)=""")
+        for (raw in text.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            val matches = keyRe.findAll(line).toList()
+            if (matches.isEmpty()) continue
+            for ((index, match) in matches.withIndex()) {
+                val end = if (index + 1 < matches.size) matches[index + 1].range.first else line.length
+                val value = line.substring(match.range.last + 1, end).trim()
+                out[match.groupValues[1]] = value
+            }
+        }
+        return out
+    }
+
+    /** Structured form of [selinuxEffectiveMode]; null when no `mode=` field exists. */
+    fun parseSelinux(text: String): SelinuxState? {
+        val fields = keyValues(text)
+        val mode = fields["mode"]?.takeUnless { it.isEmpty() || it == "-" } ?: return null
+        return SelinuxState(
+            available = true,
+            mode = mode,
+            value = fields["value"] ?: "",
+            effective = fields["effective"] ?: "",
+            probeErrno = fields["probe_errno"]?.toIntOrNull() ?: 0,
+        )
+    }
+
+    /**
      * Parses the extended `srm selinux get` reply:
      * `mode=Enforcing value=1 effective=permissive probe_errno=22`.
      * `effective=permissive` with `mode=Enforcing` is the R5 AVC-node allow:
      * the global getenforce word stays 1 while the security-class AVC node
      * grants denied permissions.
      */
-    fun selinuxEffectiveMode(text: String): String? {
-        val mode = Regex("(?:^|\\s)mode=(\\S+)").find(text)?.groupValues?.get(1) ?: return null
-        val value = Regex("(?:^|\\s)value=(\\S+)").find(text)?.groupValues?.get(1) ?: ""
-        val effective = Regex("(?:^|\\s)effective=(\\S+)").find(text)?.groupValues?.get(1) ?: ""
-        return when {
-            mode.equals("Permissive", true) || value == "0" -> "Permissive"
-            effective.equals("permissive", true) -> "Permissive (effective · AVC node allow)"
-            mode.equals("Enforcing", true) -> "Enforcing"
-            else -> mode
-        }
-    }
+    fun selinuxEffectiveMode(text: String): String? = parseSelinux(text)?.display
 
     /**
      * Parses `srm jailbreak status`: one line of `key=value` fields, for example
@@ -361,7 +386,7 @@ object SrmFormat {
     fun parseJailbreak(text: String): JailbreakState? {
         val t = text.trim()
         if (t.isEmpty()) return null
-        val fields = Regex("""(?:^|\s)([A-Za-z_]+)=(\S+)""").findAll(t)
+        val fields = Regex("""(?:^|\s)([A-Za-z0-9_]+)=(\S+)""").findAll(t)
             .associate { it.groupValues[1] to it.groupValues[2] }
         if (!fields.containsKey("zygote_pid") && !fields.containsKey("adb_root")) return null
         fun value(key: String): String = fields[key]?.takeUnless { it == "-" } ?: ""
@@ -440,25 +465,31 @@ object SrmFormat {
      *  root_implementation=KernelSU`.
      */
     fun parseZygiskStatus(text: String): ZygiskStatus? {
-        val t = text.trim()
-        if (t.isEmpty()) return null
-        val fields = Regex("""(?:^|\s)([A-Za-z_]+)=(\S+)""").findAll(t)
-            .associate { it.groupValues[1] to it.groupValues[2] }
-        if (!fields.containsKey("monitor_status") && !fields.containsKey("zygote_64_status") &&
-            !fields.containsKey("daemon_64_status") && !fields.containsKey("root_implementation") &&
-            !fields.containsKey("modules_count") && !fields.containsKey("monitor_socket")
-        ) return null
+        val fields = keyValues(text)
+        val statusKeys = setOf(
+            "monitor_socket", "monitor_status", "zygote_64_status", "daemon_64_status",
+            "init_agent", "init_tracer_pid", "root_implementation", "modules_count",
+            "modules_list", "modules", "provider_bin", "version",
+        )
+        if (fields.keys.none { it in statusKeys }) return null
         fun value(key: String): String = fields[key]?.takeUnless { it == "-" } ?: ""
+        val modules = value("modules_list").ifEmpty { value("modules") }
+        val names = Regex("\"name\"\\s*:\\s*\"([^\"]+)\"").findAll(modules)
+            .map { it.groupValues[1] }.toList()
         return ZygiskStatus(
             available = true,
+            providerPath = value("provider_bin").ifEmpty { value("provider_path") },
             monitorSocket = value("monitor_socket"),
             monitorStatus = value("monitor_status"),
             zygote64Status = value("zygote_64_status"),
             daemon64Status = value("daemon_64_status"),
             initAgent = value("init_agent"),
-            modulesCount = value("modules_count"),
+            initTracerPid = value("init_tracer_pid"),
+            version = value("version"),
+            description = value("description"),
+            modulesCount = value("modules_count").ifEmpty { names.size.toString().takeIf { names.isNotEmpty() } ?: "" },
             rootImplementation = value("root_implementation"),
-            modules = value("modules_list"),
+            modules = modules,
             zygoteMaps = value("zygote_maps").toIntOrNull() ?: 0,
         )
     }

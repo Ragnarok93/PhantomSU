@@ -132,6 +132,15 @@ class ManagerController(
     fun jailbreak(action: String, option: String?, label: String) =
         act(label) { repository.jailbreak(action, option) }
 
+    /**
+     * Drives real Zygisk injection through srmd's KernelSU-Next late-load path:
+     * effective-permissive policy (zygote included) + module overlay + provider
+     * late-load.sh, then verifies the provider reports zygote64 injected.
+     */
+    fun startZygiskInjection() = act("Zygisk injection") {
+        repository.startZygiskInjection(_state.value.sessionId, _state.value.sessionPkg)
+    }
+
     fun setModuleEnabled(id: String, enable: Boolean) {
         val session = packageSession() ?: return
         act(if (enable) "enable $id" else "disable $id") { repository.setModuleEnabled(session, id, enable) }

@@ -120,6 +120,7 @@ import com.srm.manager.data.ServiceState
 import com.srm.manager.data.ServiceText
 import com.srm.manager.data.SessionInfo
 import com.srm.manager.data.SrmFormat
+import com.srm.manager.data.ZygiskPhase
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -323,14 +324,42 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
             jb.zygoteAccessible -> "Available · pid ${jb.zygotePid} · ${jb.zygoteCtx}"
             else -> "Denied · maps=${jb.zygoteMaps} · ns=${jb.zygoteNs}"
         })
-        InfoRow("Zygisk injection", "Supported · late-load provider (NyaZygisk)")
-        val zygisk = snapshot.jailbreak
-        if (zygisk.monitorStatus.isNotEmpty() || zygisk.zygote64Status.isNotEmpty() || zygisk.daemon64Status.isNotEmpty()) {
-            InfoRow("Zygisk monitor", "${zygisk.monitorStatus.ifEmpty { "-" }} · socket ${zygisk.monitorSocket.ifEmpty { "-" }}")
-            InfoRow("Zygisk zygote64", zygisk.zygote64Status.ifEmpty { "-" })
-            InfoRow("Zygisk daemon64", zygisk.daemon64Status.ifEmpty { "-" })
-            if (zygisk.rootImplementation.isNotEmpty()) InfoRow("Zygisk root impl", zygisk.rootImplementation)
-            if (zygisk.modulesCount.isNotEmpty()) InfoRow("Zygisk modules", zygisk.modulesCount)
+        val zygisk = snapshot.zygisk
+        val zygiskTone = when (zygisk.phase) {
+            ZygiskPhase.ACTIVE, ZygiskPhase.READY -> colors.primary
+            ZygiskPhase.NEEDS_PERMISSIVE, ZygiskPhase.CONFLICT, ZygiskPhase.LEGACY_ONLY -> colors.error
+            else -> colors.onSurface
+        }
+        InfoRow(
+            "Zygisk injection",
+            if (snapshot.serviceDown) "Unavailable" else zygisk.headline,
+            zygiskTone,
+        )
+        if (zygisk.providerId.isNotEmpty()) {
+            InfoRow(
+                "Zygisk provider",
+                zygisk.providerId + (if (zygisk.providerVersion.isNotBlank()) " · ${zygisk.providerVersion}" else ""),
+            )
+        }
+        val zs = zygisk.status
+        if (zs.available) {
+            InfoRow("Zygisk monitor", "${zs.monitorStatus.ifEmpty { "-" }} · socket ${zs.monitorSocket.ifEmpty { "-" }}")
+            InfoRow("Zygisk zygote64", zs.zygote64Status.ifEmpty { "-" })
+            InfoRow("Zygisk daemon64", zs.daemon64Status.ifEmpty { "-" })
+            if (zs.initAgent.isNotEmpty()) InfoRow("Zygisk init agent", zs.initAgent)
+            if (zs.rootImplementation.isNotEmpty()) InfoRow("Zygisk root impl", zs.rootImplementation)
+            if (zs.loadedModuleCount > 0 || zs.moduleNames.isNotEmpty()) {
+                InfoRow(
+                    "Zygisk modules",
+                    buildString {
+                        append(zs.loadedModuleCount)
+                        if (zs.moduleNames.isNotEmpty()) append(" · ").append(zs.moduleNames.joinToString(", "))
+                    },
+                )
+            }
+        }
+        if (zygisk.selinuxEffectivePermissive && zygisk.providerId.isNotEmpty()) {
+            InfoRow("Zygisk SELinux", "effective permissive · zygote domain covered")
         }
         InfoRow("Android version", "${android.os.Build.VERSION.RELEASE} (${android.os.Build.VERSION.SDK_INT})")
         InfoRow("ABI list", android.os.Build.SUPPORTED_ABIS.joinToString())
@@ -1221,6 +1250,94 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
             }, if (probe?.refused == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             InfoRow("db", snapshot.diag?.db ?: "-")
             InfoRow("session ttl", snapshot.diag?.ttl?.toString() ?: "-")
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+
+    SectionCard("Zygisk injection") {
+        val zygisk = snapshot.zygisk
+        val zs = zygisk.status
+        if (snapshot.serviceDown) {
+            Text(
+                "Root service status unavailable — Zygisk injection state cannot be read.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            InfoRow(
+                "State",
+                zygisk.headline,
+                when (zygisk.phase) {
+                    ZygiskPhase.ACTIVE, ZygiskPhase.READY -> MaterialTheme.colorScheme.primary
+                    ZygiskPhase.NEEDS_PERMISSIVE, ZygiskPhase.CONFLICT,
+                    ZygiskPhase.LEGACY_ONLY, ZygiskPhase.DISABLED -> MaterialTheme.colorScheme.error
+                    ZygiskPhase.UNSUPPORTED -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            InfoRow("Detail", zygisk.detail)
+            InfoRow(
+                "SELinux effective permission",
+                if (zygisk.selinuxEffectivePermissive) {
+                    "Permissive · zygote domain covered (enforce=${snapshot.selinuxState.value.ifEmpty { "?" }})"
+                } else {
+                    "Not permissive · ${snapshot.selinux}"
+                },
+                if (zygisk.selinuxEffectivePermissive) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.error,
+            )
+            InfoRow(
+                "Provider",
+                when {
+                    zygisk.providerId.isNotEmpty() ->
+                        zygisk.providerId +
+                            (if (zygisk.providerVersion.isNotBlank()) " · ${zygisk.providerVersion}" else "") +
+                            (if (zygisk.conflict) " · conflict" else "")
+                    else -> "none selected"
+                },
+                if (zygisk.conflict) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+            if (zygisk.legacyProviders.isNotEmpty()) {
+                InfoRow(
+                    "Legacy providers",
+                    zygisk.legacyProviders.joinToString(", ") + " · no late-load.sh (skipped)",
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (zs.available) {
+                InfoRow("Monitor", "${zs.monitorStatus.ifEmpty { "-" }} · socket ${zs.monitorSocket.ifEmpty { "-" }}")
+                InfoRow("Zygote 64", zs.zygote64Status.ifEmpty { "-" })
+                InfoRow("Daemon 64", zs.daemon64Status.ifEmpty { "-" })
+                if (zs.initTracerPid.isNotEmpty()) InfoRow("Init tracer pid", zs.initTracerPid)
+                if (zs.initAgent.isNotEmpty()) InfoRow("Init agent", zs.initAgent)
+                if (zs.rootImplementation.isNotEmpty()) InfoRow("Root implementation", zs.rootImplementation)
+                if (zs.version.isNotEmpty()) InfoRow("Provider version", zs.version)
+                if (zs.loadedModuleCount > 0 || zs.moduleNames.isNotEmpty()) {
+                    InfoRow(
+                        "Modules mounted for zygote",
+                        buildString {
+                            append(zs.loadedModuleCount)
+                            if (zs.moduleNames.isNotEmpty()) append(" · ").append(zs.moduleNames.joinToString(", "))
+                        },
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Button(
+                enabled = !state.busy && zygisk.canInject,
+                onClick = { controller.startZygiskInjection() },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (zygisk.injected) "Re-run Zygisk injection" else "Start Zygisk injection")
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Start runs the KernelSU-Next late-load path through srmd: load the effective-permissive policy " +
+                    "(enforce=1, zygote and system_server domains permissive) with the provider sepolicy.rule, " +
+                    "mount the module overlay, and run the provider's late-load.sh so its daemon injects zygote. " +
+                    "Success is shown only after srm su reads zygote_64_status=injected from the provider.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
     Spacer(Modifier.height(12.dp))

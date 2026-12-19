@@ -361,4 +361,121 @@ class SrmFormatTest {
         assertNull(SrmFormat.parseBpfDiag(""))
         assertNull(SrmFormat.parseBpfDiag("pong uid=2000 sessions=0"))
     }
+
+    @Test
+    fun modulesParseZygiskProviderAndLegacyFlags() {
+        val modules = SrmFormat.parseModules(
+            "OK count=3 zygisksu:enabled:v2.7%20(439):webroot:zygisk " +
+                "rezygisk:enabled:v1.0:zygisk-legacy legacy2:disabled:v2:webroot:zygisk-legacy ",
+        )
+        assertEquals(3, modules.size)
+        assertTrue(modules[0].isZygisk)
+        assertFalse(modules[0].isZygiskLegacyProvider)
+        assertEquals("v2.7 (439)", modules[0].version)
+        assertFalse(modules[1].isZygisk)
+        assertTrue(modules[1].isZygiskLegacyProvider)
+        assertTrue(modules[2].isZygiskLegacyProvider)
+        assertTrue(modules[2].hasWebroot)
+    }
+
+    @Test
+    fun selinuxEffectivePermissionParsesStructuredReply() {
+        val effective = SrmFormat.parseSelinux("mode=Enforcing value=1 effective=permissive probe_errno=22")!!
+        assertTrue(effective.available)
+        assertTrue(effective.effectivePermissive)
+        assertEquals("Enforcing", effective.mode)
+        assertEquals("1", effective.value)
+        assertEquals("permissive", effective.effective)
+        assertEquals(22, effective.probeErrno)
+        assertEquals("Permissive (effective · AVC node allow)", effective.display)
+        assertEquals("Permissive (effective · AVC node allow)", SrmFormat.selinuxEffectiveMode("mode=Enforcing value=1 effective=permissive probe_errno=22"))
+
+        val enforcing = SrmFormat.parseSelinux("mode=Enforcing value=1 effective=enforcing probe_errno=13")!!
+        assertFalse(enforcing.effectivePermissive)
+        assertEquals("Enforcing", enforcing.display)
+
+        val permissive = SrmFormat.parseSelinux("mode=Permissive value=0 effective=permissive probe_errno=0")!!
+        assertTrue(permissive.effectivePermissive)
+        assertEquals("Permissive", permissive.display)
+
+        assertNull(SrmFormat.parseSelinux(""))
+        assertNull(SrmFormat.parseSelinux("ERR selinux unavailable"))
+    }
+
+    @Test
+    fun zygiskStatusParsesInjectionStateAndRuntimeModules() {
+        val status = SrmFormat.parseZygiskStatus(
+            """
+            provider_bin=/data/adb/modules/zygisksu/bin/zygisk-ptrace64
+            monitor_socket=alive
+            init_tracer_pid=18881
+            version=v2.7 (439-1bb0d70-release)
+            description=[Monitor: OK, NyaZygisk 64-bit: OK] Zygote injection with ptrace.
+            monitor_status=tracing
+            zygote_64_status=injected
+            daemon_64_status=running
+            --- /data/system_de/nyazygisk/module.prop
+            root_implementation=KernelSU
+            modules_count=1
+            modules_list=[{"companion":false,"name":"zygisk-assistant","target":"zygote","type":"zygisk"}]
+            --- /data/system_de/nyazygisk/config.prop
+            init_agent=0
+            """.trimIndent(),
+        )!!
+        assertTrue(status.available)
+        assertTrue(status.injected)
+        assertTrue(status.running)
+        assertEquals("/data/adb/modules/zygisksu/bin/zygisk-ptrace64", status.providerPath)
+        assertEquals("alive", status.monitorSocket)
+        assertEquals("tracing", status.monitorStatus)
+        assertEquals("injected", status.zygote64Status)
+        assertEquals("running", status.daemon64Status)
+        assertEquals("18881", status.initTracerPid)
+        assertEquals("v2.7 (439-1bb0d70-release)", status.version)
+        assertEquals("[Monitor: OK, NyaZygisk 64-bit: OK] Zygote injection with ptrace.", status.description)
+        assertEquals("KernelSU", status.rootImplementation)
+        assertEquals("0", status.initAgent)
+        assertEquals(1, status.loadedModuleCount)
+        assertEquals(listOf("zygisk-assistant"), status.moduleNames)
+
+        val oneLine = SrmFormat.parseZygiskStatus(
+            "monitor_socket=alive monitor_status=tracing zygote_64_status=injected " +
+                "daemon_64_status=running root_implementation=KernelSU modules_count=2",
+        )!!
+        assertEquals("injected", oneLine.zygote64Status)
+        assertEquals("running", oneLine.daemon64Status)
+        assertEquals("KernelSU", oneLine.rootImplementation)
+        assertEquals("2", oneLine.modulesCount)
+
+        assertNull(SrmFormat.parseZygiskStatus("NyaZygisk: not running (missing /data/system_de/nyazygisk/module.prop)"))
+        assertNull(SrmFormat.parseZygiskStatus(""))
+    }
+
+    @Test
+    fun jailbreakStatusParsesProviderAndInjectionFields() {
+        val state = SrmFormat.parseJailbreak(
+            "zygote_pid=931 zygote_ctx=u:r:zygote:s0 zygote_maps=ok zygote_ns=ok " +
+                "overlay=on overlay_modules=1 adb_root=off jailbreak=active policy=modified " +
+                "zygisk_provider=zygisksu zygisk_providers=1 zygisk_legacy=rezygisk zygisk_conflict=0 " +
+                "monitor_socket=alive monitor_status=tracing zygote_64_status=injected " +
+                "daemon_64_status=running init_agent=0 modules_count=1 root_implementation=KernelSU",
+        )!!
+        val status = SrmFormat.parseZygiskStatus(
+            "zygisk_provider=zygisksu monitor_status=tracing zygote_64_status=injected " +
+                "daemon_64_status=running root_implementation=KernelSU",
+        )!!
+        assertEquals("zygisksu", state.zygiskProvider)
+        assertEquals("1", state.zygiskProviders)
+        assertEquals("rezygisk", state.zygiskLegacy)
+        assertFalse(state.zygiskConflict)
+        assertEquals("alive", state.monitorSocket)
+        assertEquals("tracing", state.monitorStatus)
+        assertEquals("injected", state.zygote64Status)
+        assertEquals("running", state.daemon64Status)
+        assertEquals("0", state.initAgent)
+        assertEquals("1", state.modulesCount)
+        assertEquals("KernelSU", state.rootImplementation)
+        assertEquals("injected", status.zygote64Status)
+        assertEquals("running", status.daemon64Status)
+    }
 }
