@@ -4,7 +4,13 @@ package com.srm.manager.data
 data class CommandResult(val exit: Int, val stdout: String, val stderr: String)
 
 /** Why a page cannot show live data. */
-enum class ServiceState { READY, DOWN, GATEWAY_UNAVAILABLE, DENIED }
+enum class ServiceState {
+    READY, DOWN, GATEWAY_UNAVAILABLE, SHIZUKU_UNAVAILABLE, PERMISSION_REQUIRED,
+    VERIFICATION_FAILED, DENIED,
+}
+
+/** What the transport itself can report before any command reaches srmd. */
+enum class GatewayStatus { READY, SHIZUKU_UNAVAILABLE, PERMISSION_REQUIRED, GATEWAY_UNAVAILABLE }
 
 /**
  * Decides whether a command that failed means "the root service is not running"
@@ -425,6 +431,9 @@ object ServiceText {
         ServiceState.READY -> "Root service running"
         ServiceState.DOWN -> "Root service not running"
         ServiceState.GATEWAY_UNAVAILABLE -> "Direct root gateway unavailable"
+        ServiceState.SHIZUKU_UNAVAILABLE -> "Shizuku unavailable"
+        ServiceState.PERMISSION_REQUIRED -> "Shizuku permission required"
+        ServiceState.VERIFICATION_FAILED -> "Harness verification failed"
         ServiceState.DENIED -> "Authentication refused"
     }
 
@@ -434,6 +443,12 @@ object ServiceText {
             "srmd is not listening. Retry starts it through the GhostLock shell; arm the session if the start fails."
         ServiceState.GATEWAY_UNAVAILABLE ->
             "The GhostLock uid 0 gateway is not available. Do not start a second chain; return after the gateway is installed."
+        ServiceState.SHIZUKU_UNAVAILABLE ->
+            "Shizuku is not running or not installed. Start Shizuku, then retry."
+        ServiceState.PERMISSION_REQUIRED ->
+            "Grant PhantomSU access in Shizuku, then retry."
+        ServiceState.VERIFICATION_FAILED ->
+            raw.ifBlank { "The packaged SRM harness failed its integrity check. Reinstall the Manager." }
         ServiceState.DENIED -> "srmd refused the shared token: restart srmd and retry."
     }
 }

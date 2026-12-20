@@ -249,7 +249,7 @@ fun PhantomSuApp(
                                     ProfileLink("About PhantomSU", { navigate(PhantomPage.About) })
                                 }
                                 PhantomGroup("Compatibility") {
-                                    Text("Root access on this stock kernel requires explicit application integration. System-wide su interception is unavailable.",
+                                    Text("Root access on this stock kernel requires explicit application integration. System-wide su interception is unavailable. Standard su support is confirmed only for the single test app used on the proven device; every other app needs separate validation.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -476,30 +476,47 @@ private fun SoftReboot(running: Boolean) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
-    IconButton(enabled = !running, onClick = { open = true }) {
-        Icon(Icons.Outlined.PowerSettingsNew, "Soft reboot")
+    var requesting by remember { mutableStateOf(false) }
+    IconButton(enabled = !running, onClick = { failure = null; open = true }) {
+        Icon(Icons.Outlined.PowerSettingsNew, "Power menu")
     }
     if (!open) return
     val power = context.getSystemService(android.os.PowerManager::class.java)
-    val reason = when {
+    val supported = power?.isRebootingUserspaceSupported == true
+    val permitted = context.checkSelfPermission(android.Manifest.permission.REBOOT) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    val unavailable = when {
         running -> "Wait for the current operation to finish."
-        power?.isRebootingUserspaceSupported != true -> "Android does not support a userspace reboot on this device."
-        context.checkSelfPermission(android.Manifest.permission.REBOOT) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED -> "Android requires a privileged system installation for this action."
-        else -> failure
+        !supported -> "Unavailable: Android reports that userspace reboot is not supported on this device."
+        !permitted -> "Unavailable: Android userspace reboot requires a privileged system app. " +
+            "PhantomSU is not installed as a system app and does not request the REBOOT permission."
+        else -> null
     }
-    val close = { open = false; failure = null }
-    AlertDialog(onDismissRequest = close, title = { Text("Soft reboot") },
-        text = { Text(reason ?: "Restart Android userspace? Apps will close and unsaved work may be lost.") },
-        dismissButton = { TextButton(onClick = close) { Text(if (reason == null) "Cancel" else "Close") } },
+    val close = { if (!requesting) { open = false; failure = null } }
+    AlertDialog(onDismissRequest = close, title = { Text("Power menu") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Android userspace reboot", fontWeight = FontWeight.SemiBold)
+                Text(unavailable ?: failure ?: "Available. Restarting Android userspace closes all apps and ends the current root session. Unsaved work is lost.")
+                Text(
+                    "KernelSU-Next emulated soft restart: Unavailable. This backend has no emulated soft-restart interface. " +
+                        "No full reboot is offered as a substitute.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        dismissButton = { TextButton(enabled = !requesting, onClick = close) { Text("Cancel") } },
         confirmButton = {
-            if (reason == null && power != null) Button(onClick = {
+            if (unavailable == null && power != null) Button(enabled = !requesting, onClick = {
+                requesting = true
                 try {
                     power.reboot("userspace")
-                    failure = "Android returned without restarting."
+                    requesting = false
+                    failure = "Android returned without restarting. The session may still be active."
                 } catch (error: RuntimeException) {
+                    requesting = false
                     failure = error.message ?: "Android rejected the restart."
                 }
-            }) { Text("Restart Android") }
+            }) { Text(if (requesting) "Restarting…" else "Restart Android userspace") }
         })
 }

@@ -37,6 +37,7 @@ val prepareSrmHarnessAssets = tasks.register("prepareSrmHarnessAssets") {
     val outDir = srmHarnessAssetsDir.get().asFile.resolve("srm")
     val prebuilt = rootProject.file("srm/prebuilt/android")
     val tools = rootProject.file("srm/tools")
+    val checksumsFile = File(prebuilt, "SHA256SUMS")
     val binaries = listOf("srmd", "srm", "ksud", "su", "bpf_diag", "libjailbreak.so", "libexecshim.so")
     val scripts = listOf("gateway.sh", "boot_hook.sh", "module_install.sh")
     val version = srmVersion
@@ -46,8 +47,37 @@ val prepareSrmHarnessAssets = tasks.register("prepareSrmHarnessAssets") {
     inputs.property("managerVersion", managerVersion)
     inputs.property("managerVersionCode", code)
     inputs.files(binaries.map { File(prebuilt, it) } + scripts.map { File(tools, it) })
+    inputs.file(checksumsFile)
     outputs.dir(srmHarnessAssetsDir)
     doLast {
+        check(checksumsFile.isFile) { "missing checked-in SRM checksum manifest: ${checksumsFile.absolutePath}" }
+        val checksumLines = checksumsFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+        val expected = LinkedHashMap<String, String>()
+        for (line in checksumLines) {
+            val parts = line.split(Regex("\\s+"), limit = 2)
+            check(parts.size == 2 && parts[0].matches(Regex("[0-9a-fA-F]{64}"))) {
+                "malformed line in srm/prebuilt/android/SHA256SUMS: $line"
+            }
+            val name = parts[1].removePrefix("*").trim()
+            check(expected.put(name, parts[0].lowercase(Locale.ROOT)) == null) {
+                "duplicate entry for $name in srm/prebuilt/android/SHA256SUMS"
+            }
+        }
+        check(expected.keys == binaries.toSet()) {
+            "srm/prebuilt/android/SHA256SUMS must list exactly the packaged SRM binaries; " +
+                "missing=${binaries.filterNot { it in expected }} extra=${expected.keys.filterNot { it in binaries }}"
+        }
+        for (name in binaries) {
+            val file = File(prebuilt, name)
+            check(file.isFile) { "missing SRM prebuilt binary: ${file.absolutePath}" }
+            val actual = MessageDigest.getInstance("SHA-256")
+                .digest(file.readBytes())
+                .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+            check(actual == expected[name]) {
+                "SRM prebuilt $name does not match srm/prebuilt/android/SHA256SUMS " +
+                    "(expected ${expected[name]}, got $actual)"
+            }
+        }
         outDir.deleteRecursively()
         outDir.mkdirs()
         val names = binaries + scripts

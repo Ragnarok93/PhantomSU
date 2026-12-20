@@ -87,6 +87,9 @@ class HarnessDeployerTest {
         val swap = gateway.scripts.last()
         assertTrue(swap.contains("if [ -d \"\$install/db\" ]"))
         assertTrue(swap.contains("mv \"\$install/db\" \"\$stage/db\""))
+        assertTrue(swap.contains("if [ -d \"\$install/pfd\" ]"))
+        assertTrue(swap.contains("mv \"\$install/pfd\" \"\$stage/pfd\""))
+        assertTrue("a failed swap restores the old pfd", swap.contains("mv \"\$stage/pfd\" \"\$install/pfd\""))
         assertTrue(swap.contains("mv \"\$install\" \"\$install.prev\""))
         assertTrue(swap.contains("mv \"\$stage\" \"\$install\""))
         assertTrue(swap.contains("echo harness upgraded"))
@@ -116,7 +119,7 @@ class HarnessDeployerTest {
             MemoryHarnessSource(tampered + ("manifest.txt" to manifestText.toByteArray())),
         ).ensureDeployed(gateway)
 
-        assertTrue(result.exit != 0)
+        assertEquals(65, result.exit)
         assertTrue(result.stderr.contains("hash check"))
         assertTrue(gateway.scripts.isEmpty())
     }

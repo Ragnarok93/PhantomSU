@@ -9,6 +9,9 @@ import java.io.ByteArrayOutputStream
 /** Transport boundary for PhantomSU's policy and package manager. */
 interface SrmGateway {
     val available: Boolean
+    /** More precise than [available], when the transport can tell why it is unavailable. */
+    val status: GatewayStatus
+        get() = if (available) GatewayStatus.READY else GatewayStatus.GATEWAY_UNAVAILABLE
     suspend fun srm(session: Long? = null, vararg args: String): CommandResult
     suspend fun shell(script: String, stdin: String? = null): CommandResult
 
@@ -27,10 +30,18 @@ class ShizukuGateway(
     private val gatewayScript: String = "/data/local/tmp/srm/gateway.sh",
 ) : SrmGateway {
 
+    override val status: GatewayStatus
+        get() {
+            val binder = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+            if (!binder) return GatewayStatus.SHIZUKU_UNAVAILABLE
+            val granted = runCatching {
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            }.getOrDefault(false)
+            return if (granted) GatewayStatus.READY else GatewayStatus.PERMISSION_REQUIRED
+        }
+
     override val available: Boolean
-        get() = runCatching { Shizuku.pingBinder() }.getOrDefault(false) &&
-            runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }
-                .getOrDefault(false)
+        get() = status == GatewayStatus.READY
 
     override suspend fun srm(session: Long?, vararg args: String): CommandResult {
         val command = buildString {
@@ -122,6 +133,7 @@ class ShizukuGateway(
  */
 class PendingGhostlockGateway : SrmGateway {
     override val available: Boolean = false
+    override val status: GatewayStatus = GatewayStatus.GATEWAY_UNAVAILABLE
 
     override suspend fun srm(session: Long?, vararg args: String): CommandResult = unavailable()
 

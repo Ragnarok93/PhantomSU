@@ -153,6 +153,12 @@ static void test_module_lifecycle(void) {
     }
     snprintf(cmd, sizeof(cmd), "printf '#!/bin/sh\\necho fixture\\n' > %s/system/bin/fixture.sh", src);
     if (system(cmd) != 0) { CHECK(0, "fixture script"); return; }
+    char uninstall_marker[256];
+    snprintf(uninstall_marker, sizeof(uninstall_marker), "/tmp/srm-uninstall-ran-%d", (int)getpid());
+    unlink(uninstall_marker);
+    snprintf(cmd, sizeof(cmd),
+             "printf '#!/bin/sh\\ntouch %s\\n' > %s/uninstall.sh", uninstall_marker, src);
+    if (system(cmd) != 0) { CHECK(0, "fixture uninstall script"); return; }
 
     char err[128] = {0};
     CHECK(srm_module_install(root, src, "uid=2000", err, sizeof(err)) == 0, "install");
@@ -166,22 +172,36 @@ static void test_module_lifecycle(void) {
     CHECK(srm_module_prop_read(dir, &p) == 0 && !strcmp(p.id, "fixture"), "read installed prop");
     snprintf(cmd, sizeof(cmd), "test -f %s/system/bin/fixture.sh", dir);
     CHECK(system(cmd) == 0, "payload copied");
+    char data_file[512];
+    snprintf(data_file, sizeof(data_file), "%s/data.bin", dir);
+    FILE *df = fopen(data_file, "we");
+    if (df) { fputs("keep", df); fclose(df); }
+    CHECK(access(data_file, F_OK) == 0, "fixture data present");
 
     CHECK(srm_module_enable(root, "fixture", 0, err, sizeof(err)) == 0, "disable");
     snprintf(flag, sizeof(flag), "%s/disable", dir);
     CHECK(access(flag, F_OK) == 0, "disable flag present");
+    CHECK(access(data_file, F_OK) == 0, "disable keeps module data");
+    CHECK(access(uninstall_marker, F_OK) != 0, "disable does not run uninstall.sh");
     CHECK(srm_module_enable(root, "fixture", 1, err, sizeof(err)) == 0, "enable");
     CHECK(access(flag, F_OK) != 0, "disable flag removed");
+    CHECK(access(data_file, F_OK) == 0, "re-enable keeps module data");
+    CHECK(access(uninstall_marker, F_OK) != 0, "re-enable does not run uninstall.sh");
 
     CHECK(srm_module_remove(root, "fixture", 0, err, sizeof(err)) == 0, "mark removal");
     snprintf(flag, sizeof(flag), "%s/remove", dir);
     CHECK(access(flag, F_OK) == 0, "remove flag present");
+    CHECK(access(data_file, F_OK) == 0, "pending removal keeps module data");
     CHECK(srm_module_restore(root, "fixture", err, sizeof(err)) == 0, "restore pending removal");
     CHECK(access(flag, F_OK) != 0, "remove flag cleared by restore");
+    CHECK(access(data_file, F_OK) == 0, "restore keeps module data");
+    CHECK(access(uninstall_marker, F_OK) != 0, "restore does not run uninstall.sh");
     CHECK(srm_module_restore(root, "fixture", err, sizeof(err)) == -1, "restore without marker refused");
     CHECK(srm_module_remove(root, "fixture", 0, err, sizeof(err)) == 0, "mark removal again");
     CHECK(srm_module_remove(root, "fixture", 1, err, sizeof(err)) == 0, "remove now");
     CHECK(access(dir, F_OK) != 0, "module dir gone");
+    CHECK(access(uninstall_marker, F_OK) == 0, "remove now runs uninstall.sh");
+    unlink(uninstall_marker);
 
     /* Duplicate id: blocked when it would downgrade, allowed as an upgrade. */
     snprintf(cmd, sizeof(cmd),

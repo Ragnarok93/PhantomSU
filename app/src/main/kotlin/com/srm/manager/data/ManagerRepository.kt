@@ -1,8 +1,18 @@
 package com.srm.manager.data
 
+import java.io.InputStream
 import java.util.Base64
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+/** Matches the reviewed native check in srm/src/srmd.c and srm/src/ksud.c. */
+internal const val MAX_MODULE_ZIP_BYTES = 128L * 1024 * 1024
+/** Multiple of 3 so each intermediate base64 chunk has no padding. */
+internal const val ZIP_UPLOAD_CHUNK_BYTES = 384 * 1024
 
 /**
  * Reads state and performs actions by running the existing `srm` client.
@@ -17,10 +27,19 @@ class ManagerRepository(
 ) {
 
     suspend fun refresh(moduleSessionId: Long? = null, sessionPkg: String = "com.phantomsu.app"): ManagerSnapshot {
-        if (!gateway.available) {
+        val gatewayStatus = gateway.status
+        if (gatewayStatus != GatewayStatus.READY) {
+            val (service, detail) = when (gatewayStatus) {
+                GatewayStatus.SHIZUKU_UNAVAILABLE ->
+                    ServiceState.SHIZUKU_UNAVAILABLE to "Shizuku is not running or not installed"
+                GatewayStatus.PERMISSION_REQUIRED ->
+                    ServiceState.PERMISSION_REQUIRED to "Shizuku permission is required"
+                GatewayStatus.GATEWAY_UNAVAILABLE, GatewayStatus.READY ->
+                    ServiceState.GATEWAY_UNAVAILABLE to "PhantomSU direct root gateway is not installed"
+            }
             return ManagerSnapshot(
-                service = ServiceState.GATEWAY_UNAVAILABLE,
-                serviceDetail = "PhantomSU direct root gateway is not installed",
+                service = service,
+                serviceDetail = ServiceText.detail(service, detail),
                 refreshedAt = System.currentTimeMillis().toString(),
             )
         }
@@ -31,9 +50,10 @@ class ManagerRepository(
             if (deploy.exit != 0) {
                 val detail = deploy.stderr.trim().ifBlank { deploy.stdout.trim() }
                     .ifBlank { "Harness deployment failed with exit ${deploy.exit}." }
+                val service = if (deploy.exit == 65) ServiceState.VERIFICATION_FAILED else ServiceState.GATEWAY_UNAVAILABLE
                 return ManagerSnapshot(
-                    service = ServiceState.GATEWAY_UNAVAILABLE,
-                    serviceDetail = detail,
+                    service = service,
+                    serviceDetail = if (service == ServiceState.VERIFICATION_FAILED) ServiceText.detail(service, detail) else detail,
                     kernel = kernel,
                     refreshedAt = System.currentTimeMillis().toString(),
                 )
@@ -387,17 +407,75 @@ class ManagerRepository(
      * module registry. The staging directory is created with mode 0755 so the
      * root child can read it, and is removed when the gateway call returns.
      */
-    suspend fun installModuleZip(session: Long, bytes: ByteArray): CommandResult {
-        val encoded = withContext(Dispatchers.Default) { Base64.getEncoder().encodeToString(bytes) }
-        val script = buildString {
-            append("work=/data/local/tmp/srm/import.\$\$ || exit 2; ")
-            append("umask 022; rm -rf -- \"\$work\"; mkdir -m 755 \"\$work\" || exit 2; ")
-            append("trap 'rm -rf -- \"\$work\"' EXIT; ")
-            append("base64 -d > \"\$work/package.zip\" || exit 2; ")
-            append("chmod 644 \"\$work/package.zip\" || exit 2; ")
-            append("SRM_SESSION=").append(session).append(" sh ").append(gatewayScript)
-            append(" install \"\$work/package.zip\"")
+    suspend fun installModuleZip(session: Long, bytes: ByteArray): CommandResult =
+        bytes.inputStream().use { installModuleZip(session, it) }
+
+    /**
+     * Uploads through the existing shell transport in bounded chunks, then hands
+     * the completed zip to the existing `srm install` command. No whole-package
+     * byte array or base64 string is held in memory; the default limit matches
+     * the native 128 MiB check, while the native side remains the final guard.
+     */
+    suspend fun installModuleZip(
+        session: Long,
+        input: InputStream,
+        maxBytes: Long = MAX_MODULE_ZIP_BYTES,
+        chunkBytes: Int = ZIP_UPLOAD_CHUNK_BYTES,
+    ): CommandResult {
+        require(chunkBytes > 0 && chunkBytes % 3 == 0) { "chunkBytes must be a positive multiple of 3" }
+        val work = "/data/local/tmp/srm/import." + UUID.randomUUID().toString().replace("-", "")
+        val qWork = quoteShell(work)
+        val qGateway = quoteShell(gatewayScript)
+        val init = gateway.shell("umask 022; rm -rf -- $qWork; mkdir -m 755 $qWork || exit 2")
+        if (init.exit != 0) {
+            return CommandResult(init.exit, "", init.stderr.ifBlank { "Could not create package staging directory." })
         }
-        return gateway.shell(script, stdin = encoded)
+        try {
+            val buffer = ByteArray(chunkBytes)
+            var total = 0L
+            var first = true
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                var filled = 0
+                var eof = false
+                while (filled < buffer.size) {
+                    val count = input.read(buffer, filled, buffer.size - filled)
+                    if (count == -1) {
+                        eof = true
+                        break
+                    }
+                    if (count == 0) continue
+                    filled += count
+                }
+                if (filled == 0) break
+                if (total + filled > maxBytes) {
+                    val label = if (maxBytes >= 1024 * 1024) "${maxBytes / (1024 * 1024)} MiB" else "$maxBytes bytes"
+                    return CommandResult(1, "", "Package exceeds the $label limit.")
+                }
+                val data = if (filled == buffer.size) buffer else buffer.copyOf(filled)
+                val encoded = Base64.getEncoder().encodeToString(data)
+                val redirect = if (first) ">" else ">>"
+                val put = gateway.shell("base64 -d $redirect ${qWork}/package.zip || exit 2", stdin = encoded)
+                if (put.exit != 0) {
+                    return CommandResult(put.exit, "", put.stderr.ifBlank { "Could not upload package." })
+                }
+                total += filled
+                first = false
+                if (eof) break
+            }
+            if (total == 0L) return CommandResult(1, "", "Package is empty.")
+            val script = buildString {
+                append("chmod 644 ${qWork}/package.zip || exit 2; ")
+                append("SRM_SESSION=").append(session).append(" sh ").append(qGateway)
+                append(" install ${qWork}/package.zip")
+            }
+            return gateway.shell(script)
+        } finally {
+            withContext(NonCancellable) {
+                runCatching { gateway.shell("rm -rf -- $qWork") }
+            }
+        }
     }
+
+    private fun quoteShell(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }

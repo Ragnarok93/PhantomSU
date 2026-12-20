@@ -32,7 +32,7 @@ Device-proven on `SM-G986U1`, kernel `4.19.113-27095354`, build
 | Boot hook, audit log, session packages | Works (`BOOT_HOOK rc=0`) |
 | Jailbreak mode: effective-permissive policy, module overlay | Works (`srm jailbreak activate`; overlay covers app processes forked after the mount) |
 | Module ZIP install, `customize.sh`, late-load stages, module ELF helpers | Works (`late-load` and `post-mount` blocking; `service` and `boot-completed` non-blocking; `post-fs-data` is skipped in late-load mode) |
-| `su` for approved apps | Works (test app with a permanent grant: `su -c id` → uid 0, `su -v` → PhantomSU) |
+| `su` for one test app | Confirmed only for the single test app with a permanent grant (`su -c id` → uid 0, `su -v` → PhantomSU). This is not a universal compatibility claim; other apps need separate validation. |
 | Zygisk | Provider-driven late-load transactions via `srm zygisk start|stop|status`, with a NyaZygisk adapter, supervisor state machine, rollback and per-app `Umount modules` policy. Host-tested; real-provider injection and the supervisor lifecycle still need device validation. Old post-fs-data-only ReZygisk is rejected; there is no built-in kernel injector. |
 
 The exact artifacts, digests, commands and screenshots are in
@@ -101,9 +101,20 @@ printf 'sdk.dir=%s\nndk.dir=%s\n' "$ANDROID_HOME" "$ANDROID_HOME/ndk/27.2.124790
   (g49 payload with the R5 AVC-node effective-permissive route).
   The file is committed; a different payload stops the build.
 - The g49 chain also needs `liba59_server.so`, `liba55_root_client.so`,
-  `libperf_target.so` and `libhybrid_exp32.so` in the same directory. Those
-  four helper files are ignored by git and must be present before the build.
-  The g49 runner scripts are in `app/src/main/assets/gl/`.
+  `libperf_target.so` and `libhybrid_exp32.so` beside the pinned payload. Those
+  four helper files are ignored by git and are external prerequisites for a
+  clean checkout; APK builds (`assembleDebug`/`assembleRelease`) need them in
+  `app/src/main/jniLibs/arm64-v8a/`, while JVM unit tests do not. The g49 runner
+  scripts are in `app/src/main/assets/gl/`.
+- Both APK variants package `assets/srm/` (the pinned prebuilt binaries, tools
+  and generated `manifest.txt`). `:app:prepareSrmHarnessAssets` independently
+  verifies each prebuilt binary against the checked-in
+  `srm/prebuilt/android/SHA256SUMS` before staging; the generated manifest is
+  separate from those committed checksums. An existing installation at
+  `/data/local/tmp/srm` is upgraded by `HarnessDeployer` before the first
+  gateway call; asset presence alone is not a standalone installation. The app
+  still requires a Shizuku shell and the staged GhostLock chain at
+  `/data/local/tmp/gl`.
 - `:app:testDebugUnitTest` runs JVM/Robolectric tests (including the SRM
   deployer, Zygisk status parser and repository contract tests) and needs no NDK.
 - The SRM harness source builds on host with `make -C srm test-c` (C unit and
@@ -175,11 +186,18 @@ because the chain does not: `srmd` only runs with a live uid-0 client.
 - **`sepolicy.rule` is merged when valid.** Module `sepolicy.rule` files are
   merged during `srm jailbreak activate` into the effective-permissive policy
   and validated before loading; if merge validation fails, activation falls
-  back to the base effective-permissive policy. `disable`, `remove`, `remove
-  now` and deferred removal (on next `srmd` start) run `uninstall.sh`; removing
-  a module does not remove data outside its module directory.
+  back to the base effective-permissive policy. `disable` only writes the
+  `disable` marker and keeps module files and data; `enable` removes the marker.
+  `remove`, `remove now` and deferred removal (on next `srmd` start) run
+  `uninstall.sh`; `restore` cancels a pending removal. Removing a module does
+  not remove data outside its module directory.
 - **One user.** Policy and sessions assume user 0; a work profile or a second
   user is not covered.
+- **Power menu.** Android userspace reboot is offered only when the platform
+  reports support and the privileged `REBOOT` permission is granted; PhantomSU
+  is not a system app, so this is unavailable in normal installs. KernelSU-Next
+  emulated soft restart is not implemented by this backend. No full reboot is
+  substituted.
 - **Shizuku is a hard dependency.** No Shizuku, no transport, no Manager.
 - **A thawed chain is powerful.** While it is armed, the uid-0 client can run
   commands as root. Revoke access and close sessions when you are done.
@@ -190,7 +208,10 @@ because the chain does not: `srmd` only runs with a live uid-0 client.
 | --- | --- |
 | "Root service not running" | The daemon is absent. Tap **Retry**; it starts the daemon through the shell. |
 | `Start failed: … did not prove uid 0` | The chain is not armed on this boot. Tap **Start root session** first. |
-| "Direct root gateway unavailable" | Shizuku is not running, or the app has no permission. Start Shizuku, grant access, retry. |
+| "Shizuku unavailable" | Shizuku is not running or not installed. Start Shizuku and retry. |
+| "Shizuku permission required" | Grant PhantomSU access in Shizuku, then retry. |
+| "Direct root gateway unavailable" | The staged GhostLock gateway is missing. Arm the chain and stage `/data/local/tmp/gl`. |
+| "Harness verification failed" | Packaged SRM assets failed their manifest or checksum check. Reinstall the Manager. |
 | `srm: cannot connect to srmd` | Same as the first row: the daemon is not up. |
 | Modules empty, `ksud module list` works | The page needs a session. Tap **Open manager session**. |
 | Jailbreak inactive after boot (`overlay=off`, `jailbreak=inactive`) | Tap **Activate jailbreak mode** after **Start root session**. |

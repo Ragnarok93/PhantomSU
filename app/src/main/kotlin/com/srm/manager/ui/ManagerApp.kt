@@ -1523,7 +1523,7 @@ private fun AppPicker(state: UiState, controller: ManagerController, close: () -
     if (app != null) {
         AlertDialog(onDismissRequest = { chosen = null },
             title = { Text("Allow permanent access?") },
-            text = { Text("${app.name}\n${app.pkg}\nUID ${app.uid}\n\nThis allows root requests through PhantomSU until revoked. Apps that call standard su still require separate support.") },
+            text = { Text("${app.name}\n${app.pkg}\nUID ${app.uid}\n\nThis allows root requests through PhantomSU until revoked. Standard su support is confirmed only for the single test app, not for every app; verify this app separately.") },
             dismissButton = { TextButton(onClick = { chosen = null }) { Text("Cancel") } },
             confirmButton = {
                 Button(enabled = !state.busy && !snapshot.serviceDown && snapshot.sessionLive &&

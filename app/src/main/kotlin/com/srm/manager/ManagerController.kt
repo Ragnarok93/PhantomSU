@@ -21,8 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
-
-private const val MAX_PACKAGE_BYTES = 16 * 1024 * 1024
+import kotlinx.coroutines.withContext
 
 data class UiState(
     val snapshot: ManagerSnapshot = ManagerSnapshot(),
@@ -47,15 +46,30 @@ class ManagerController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
+    private var refreshQueued = false
 
     /**
      * Re-reads the pages. A stopped root service is started first, so the Retry
      * control does something instead of repeating a ping that cannot connect.
+     * A refresh requested while an operation is busy runs once that operation
+     * finishes instead of being dropped.
      */
-    fun refresh() = runOperation {
-        refreshSnapshot()
-        ensureManagerSession()
-        _state.value.snapshot.startNote?.let { showMessage(it) }
+    fun refresh() {
+        if (_state.value.busy) {
+            refreshQueued = true
+            return
+        }
+        runOperation {
+            refreshSnapshot()
+            val snapshot = _state.value.snapshot
+            if (snapshot.service == com.srm.manager.data.ServiceState.READY) ensureManagerSession()
+            val current = _state.value.snapshot
+            val failureNote = current.startNote
+                ?: current.serviceDetail.takeIf {
+                    current.service != com.srm.manager.data.ServiceState.READY && it.isNotBlank()
+                }
+            failureNote?.let { showMessage(it) }
+        }
     }
 
     /**
@@ -289,20 +303,11 @@ class ManagerController(
     fun installModule(openStream: () -> InputStream?) {
         val session = packageSession() ?: return
         act("Install package") {
-            val bytes = runInterruptible(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 checkNotNull(openStream()) { "Could not open the selected file." }.use { input ->
-                    val output = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    var count = input.read(buffer)
-                    while (count != -1) {
-                        require(output.size() + count <= MAX_PACKAGE_BYTES) { "Packages must be 16 MiB or smaller." }
-                        output.write(buffer, 0, count)
-                        count = input.read(buffer)
-                    }
-                    output.toByteArray()
+                    repository.installModuleZip(session, input)
                 }
             }
-            repository.installModuleZip(session, bytes)
         }
     }
 
@@ -334,7 +339,7 @@ class ManagerController(
             }
         }
         val state = ServiceClassifier.classify(result)
-        if (state == ServiceState.GATEWAY_UNAVAILABLE || state == ServiceState.DENIED) return ServiceText.headline(state)
+        if (state != ServiceState.READY && state != ServiceState.DOWN) return ServiceText.headline(state)
         val reason = detail.ifEmpty { result.stderr.trim() }
             .ifBlank { "Exit code ${result.exit}" }
         return if (label != null) "$label failed: $reason" else reason
@@ -366,6 +371,10 @@ class ManagerController(
                 }
             } finally {
                 _state.value = _state.value.copy(busy = false)
+                if (refreshQueued) {
+                    refreshQueued = false
+                    refresh()
+                }
             }
         }
     }
