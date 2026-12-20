@@ -8,6 +8,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import android.view.View
 import android.view.Window
@@ -325,14 +326,20 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
             }
         }
     }
-    val jb = snapshot.jailbreak
-    SectionCard(null) {
-        InfoRow("Manager version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+    SectionCard("Device") {
+        InfoRow("Model", Build.MODEL.ifBlank { "Unknown device" })
+        InfoRow("Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        InfoRow("Kernel", snapshot.kernel.release ?: "Unavailable")
         ProviderStatus(snapshot)
-        InfoRow("Android version", "${android.os.Build.VERSION.RELEASE} (${android.os.Build.VERSION.SDK_INT})")
-        InfoRow("ABI list", android.os.Build.SUPPORTED_ABIS.joinToString())
         TextButton(onClick = { controller.refresh() }, enabled = !state.busy) { Text("Refresh status") }
     }
+}
+
+/** Device-wide controls stay in Diagnostics so Home remains compact. */
+@Composable
+private fun DeviceControls(state: UiState, controller: ManagerController) {
+    val snapshot = state.snapshot
+    val jb = snapshot.jailbreak
     /* SELinux is device-wide, so the control sits here and is inert until the
      * root service is reachable. The value shown is what the device reports
      * after the attempt (srmd's `selinux` op answers with it), so a refused
@@ -350,6 +357,7 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
             ) { Text("Enforcing") }
         }
     }
+    Spacer(Modifier.height(12.dp))
     /* Jailbreak mode follows what srmd measured: zygote readability, the
      * overlay mount in zygote's mount namespace, and the adbd uid/context. */
     SectionCard("Jailbreak mode") {
@@ -1302,6 +1310,9 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
+    DeviceControls(state, controller)
+    Spacer(Modifier.height(12.dp))
+
     SectionCard("Zygisk injection") {
         val zygisk = snapshot.zygisk
         val zs = zygisk.status
@@ -1461,6 +1472,7 @@ private fun AboutScreen(state: UiState) {
     SectionCard("About PhantomSU") {
         InfoRow("App version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         InfoRow("Manager UID", android.os.Process.myUid().toString())
+        InfoRow("ABI list", android.os.Build.SUPPORTED_ABIS.joinToString())
         InfoRow("Backend", "SRM userspace service")
         Spacer(Modifier.height(8.dp))
         Text(

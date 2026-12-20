@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ghostlock.app.R
 import com.ghostlock.app.data.AppearancePreferences
 import com.ghostlock.app.domain.model.ShizukuStatus
@@ -130,16 +131,56 @@ fun PhantomSuApp(
             },
             bottomBar = {
                 if (!detail) {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                        primaryPages.forEach { (route, label, icon) ->
-                            NavigationBarItem(
-                                selected = page == route,
-                                onClick = { navigate(route) },
-                                icon = { Icon(icon, contentDescription = null) },
-                                label = {
-                                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                            )
+                    // Floating rounded navigation from the earlier PhantomSU surface. It stays
+                    // inset from the gesture bar and keeps the selected tab compact.
+                    Box(
+                        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(26.dp),
+                            shadowElevation = 8.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Row(
+                                Modifier.padding(7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                primaryPages.forEach { (route, label, icon) ->
+                                    val active = route == page
+                                    Surface(
+                                        selected = active,
+                                        onClick = { navigate(route) },
+                                        modifier = Modifier.size(64.dp),
+                                        shape = RoundedCornerShape(17.dp),
+                                        color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                    ) {
+                                        Column(
+                                            Modifier.fillMaxSize().padding(vertical = 6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            Icon(
+                                                icon,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(22.dp),
+                                                tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                label,
+                                                fontSize = 10.sp,
+                                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -153,11 +194,13 @@ fun PhantomSuApp(
                     }
                 } else if (page == PhantomPage.Repositories) {
                     val body = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
-                    if (hasCatalog) {
-                        RepositoryScreen(body)
-                    } else {
-                        Box(body.padding(16.dp), contentAlignment = Alignment.Center) {
-                            Text("Repositories are available on the SM-G986U1 with kernel 4.19.113-27095354.")
+                    savedPages.SaveableStateProvider(PhantomPage.Repositories.name) {
+                        if (hasCatalog) {
+                            RepositoryScreen(body)
+                        } else {
+                            Box(body.padding(16.dp), contentAlignment = Alignment.Center) {
+                                Text("Repositories are available on the SM-G986U1 with kernel 4.19.113-27095354.")
+                            }
                         }
                     }
                 } else if (page == PhantomPage.RunLogs) {
@@ -172,11 +215,6 @@ fun PhantomSuApp(
                             PhantomPage.Home -> {
                                 manager()
                                 RootStatus(state, actions::onRun) { navigate(PhantomPage.RunLogs) }
-                                PhantomGroup("Device information") {
-                                    PhantomDetail("Device", state.deviceName.ifBlank { "Unknown device" })
-                                    HorizontalDivider()
-                                    PhantomDetail("Kernel", state.kernelRelease.ifBlank { "Unavailable" })
-                                }
                             }
                             PhantomPage.Apps, PhantomPage.Modules, PhantomPage.Audit, PhantomPage.Diagnostics, PhantomPage.About -> manager()
                             PhantomPage.Settings -> {
