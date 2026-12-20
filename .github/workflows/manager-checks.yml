@@ -1,0 +1,62 @@
+name: Manager checks (non-release)
+
+on:
+  push:
+    branches:
+      - Release-Candidate
+    paths-ignore:
+      - "**.md"
+  pull_request:
+    branches:
+      - Release-Candidate
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  manager-checks:
+    name: Manager checks (no signing)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: 21
+          distribution: zulu
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4.0.3
+        with:
+          packages: 'platform-tools platforms;android-37.2 build-tools;36.0.0'
+
+      - name: Verify checked-in SRM prebuilt checksums
+        run: |
+          cd srm/prebuilt/android
+          sha256sum -c SHA256SUMS
+
+      - name: Run SRM host C and integration tests
+        run: make -C srm test-c
+
+      - name: Run Manager JVM and Robolectric unit tests
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+
+      - name: Upload unit test report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-unit-test-report
+          path: build/app/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore

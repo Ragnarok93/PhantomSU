@@ -2,6 +2,7 @@ package com.srm.manager.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.os.PersistableBundle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -54,13 +55,20 @@ internal fun AuditLog(snapshot: ManagerSnapshot) {
 private fun AuditRecords(records: List<AuditEntry>) {
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
+    var application by rememberSaveable { mutableStateOf("") }
+    var timeWindow by rememberSaveable { mutableStateOf(0L) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var newestFirst by rememberSaveable { mutableStateOf(true) }
     var inspecting by remember(records) { mutableStateOf<AuditEntry?>(null) }
     val operations = remember(records) { records.map { it.op }.distinct().sorted() }
     val operation = selected?.takeIf { it in operations }
-    val events = remember(records, query, operation, newestFirst) {
-        visibleEvents(records, query, operation, newestFirst)
+    val nowSeconds = remember(records) { System.currentTimeMillis() / 1000L }
+    val events = remember(records, query, application, timeWindow, operation, newestFirst, nowSeconds) {
+        visibleEvents(records, query, operation, newestFirst).filter { entry ->
+            val appNeedle = application.trim()
+            (appNeedle.isEmpty() || entry.detail.contains(appNeedle, ignoreCase = true)) &&
+                (timeWindow == 0L || entry.timestamp.toLongOrNull()?.let { nowSeconds - it <= timeWindow } ?: true)
+        }
     }
     OutlinedTextField(
         value = query,
@@ -72,12 +80,29 @@ private fun AuditRecords(records: List<AuditEntry>) {
             { TextButton(onClick = { query = "" }) { Text("Clear") } }
         },
     )
+    OutlinedTextField(
+        value = application,
+        onValueChange = { application = it },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text("Filter by application or detail") },
+    )
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = operation == null, onClick = { selected = null }, label = { Text("All") })
         operations.forEach { op ->
             FilterChip(selected = operation == op, onClick = { selected = op }, label = { Text(op) })
         }
     }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(0L to "Any time", 3600L to "Last hour", 86400L to "Last 24 hours").forEach { (seconds, label) ->
+            FilterChip(selected = timeWindow == seconds, onClick = { timeWindow = seconds }, label = { Text(label) })
+        }
+    }
+    Text(
+        "Showing the latest 200 lines loaded from audit.log. Older events or dropped lines are not shown; export or native retention may be needed.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(onClick = { newestFirst = !newestFirst }, modifier = Modifier.weight(1f)) {
             Text(if (newestFirst) "Newest first" else "Oldest first")
@@ -95,10 +120,22 @@ private fun AuditRecords(records: List<AuditEntry>) {
                 context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
             },
         ) { Text("Copy results (${events.size})") }
+        TextButton(
+            enabled = events.isNotEmpty(),
+            onClick = {
+                val text = events.joinToString("\n") { it.auditLine() }
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "PhantomSU audit log")
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                runCatching { context.startActivity(Intent.createChooser(send, "Export audit log")) }
+            },
+        ) { Text("Export") }
     }
     if (events.isEmpty()) {
         Text("No matching events")
-    } else key(query, operation, newestFirst) {
+    } else key(query, application, timeWindow, operation, newestFirst) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
             items(events) { entry ->
                 HorizontalDivider()

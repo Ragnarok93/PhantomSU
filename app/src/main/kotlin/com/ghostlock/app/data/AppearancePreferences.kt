@@ -14,4 +14,23 @@ internal class AppearancePreferences(context: Context) {
     var blackBackground: Boolean
         get() = preferences.getBoolean("black_background", false)
         set(value) { preferences.edit().putBoolean("black_background", value).apply() }
+
+    /** "system", "light" or "dark". */
+    var themeMode: String
+        get() = preferences.getString("theme_mode", "system")?.takeIf { it in setOf("system", "light", "dark") } ?: "system"
+        set(value) { preferences.edit().putString("theme_mode", value.takeIf { it in setOf("system", "light", "dark") } ?: "system").apply() }
+
+    var bannersEnabled: Boolean
+        get() = preferences.getBoolean("banners_enabled", true)
+        set(value) { preferences.edit().putBoolean("banners_enabled", value).apply() }
+
+    /** "system", "en" or "zh". */
+    var language: String
+        get() = preferences.getString("language", "system")?.takeIf { it in setOf("system", "en", "zh") } ?: "system"
+        set(value) { preferences.edit().putString("language", value.takeIf { it in setOf("system", "en", "zh") } ?: "system").apply() }
+
+    /** WebUI debug logging is opt-in and off by default. */
+    var webUiDebugLogging: Boolean
+        get() = preferences.getBoolean("webui_debug_logging", false)
+        set(value) { preferences.edit().putBoolean("webui_debug_logging", value).apply() }
 }

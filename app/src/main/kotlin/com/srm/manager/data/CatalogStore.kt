@@ -28,6 +28,12 @@ internal class CatalogStore(context: Context) {
         get() = preferences.getBoolean("descending", false)
         set(value) { preferences.edit().putBoolean("descending", value).apply() }
 
+    var sort: CatalogSort
+        get() = runCatching {
+            CatalogSort.valueOf(preferences.getString("sort_mode", null) ?: CatalogSort.NAME_ASC.name)
+        }.getOrDefault(CatalogSort.NAME_ASC)
+        set(value) { preferences.edit().putString("sort_mode", value.name).apply() }
+
     private fun cache(source: CatalogSource): AtomicFile {
         val id = MessageDigest.getInstance("SHA-256").digest(source.url.toByteArray())
             .joinToString("") { "%02x".format(it) }

@@ -1,6 +1,9 @@
 package com.ghostlock.app.ui
 
+import android.app.KeyguardManager
+import android.app.LocaleManager
 import android.os.Build
+import android.os.LocaleList
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ghostlock.app.R
 import com.ghostlock.app.data.AppearancePreferences
+import com.ghostlock.app.data.ManagerLockPreferences
 import com.ghostlock.app.domain.model.ShizukuStatus
 import com.srm.manager.data.supportsCatalog
 import com.srm.manager.ui.RepositoryScreen
@@ -73,9 +77,19 @@ fun PhantomSuApp(
 ) {
     val context = LocalContext.current
     val appearance = remember(context) { AppearancePreferences(context) }
+    val lockPreferences = remember(context) { ManagerLockPreferences(context) }
     var dynamicColors by remember(appearance) { mutableStateOf(appearance.dynamicColors) }
     var blackBackground by remember(appearance) { mutableStateOf(appearance.blackBackground) }
-    PhantomSuTheme(dynamicColors, blackBackground) {
+    var themeMode by remember(appearance) { mutableStateOf(appearance.themeMode) }
+    var bannersEnabled by remember(appearance) { mutableStateOf(appearance.bannersEnabled) }
+    var language by remember(appearance) { mutableStateOf(appearance.language) }
+    var lockEnabled by remember(lockPreferences) { mutableStateOf(lockPreferences.enabled) }
+    var relockSeconds by remember(lockPreferences) { mutableStateOf(lockPreferences.relockSeconds) }
+    val credentialAvailable = remember(context) {
+        context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+    }
+    PhantomSuTheme(dynamicColors, blackBackground, themeMode) {
+        ManagerLockGate(enabled = lockEnabled, relockSeconds = relockSeconds) {
         val savedPages = rememberSaveableStateHolder()
         val hasCatalog = supportsCatalog(Build.MODEL, state.kernelRelease)
         var page by rememberSaveable { mutableStateOf(PhantomPage.Home) }
@@ -219,6 +233,16 @@ fun PhantomSuApp(
                             PhantomPage.Apps, PhantomPage.Modules, PhantomPage.Audit, PhantomPage.Diagnostics, PhantomPage.About -> manager()
                             PhantomPage.Settings -> {
                                 PhantomGroup("Appearance") {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
+                                            FilterChip(
+                                                selected = themeMode == key,
+                                                onClick = { themeMode = key; appearance.themeMode = key },
+                                                label = { Text(label) },
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider()
                                     AppearanceToggle("Use wallpaper colors", dynamicColors) {
                                         dynamicColors = it
                                         appearance.dynamicColors = it
@@ -227,6 +251,64 @@ fun PhantomSuApp(
                                     AppearanceToggle("Black background in dark mode", blackBackground) {
                                         blackBackground = it
                                         appearance.blackBackground = it
+                                    }
+                                    HorizontalDivider()
+                                    AppearanceToggle("Show service status banners", bannersEnabled) {
+                                        bannersEnabled = it
+                                        appearance.bannersEnabled = it
+                                    }
+                                }
+                                PhantomGroup("Language") {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf("system" to "System", "en" to "English", "zh" to "中文").forEach { (key, label) ->
+                                            FilterChip(
+                                                selected = language == key,
+                                                onClick = {
+                                                    language = key
+                                                    appearance.language = key
+                                                    applyLanguagePreference(context, key)
+                                                },
+                                                label = { Text(label) },
+                                            )
+                                        }
+                                    }
+                                    if (Build.VERSION.SDK_INT < 33) {
+                                        Text("Changing the app language needs Android 13 or later on this device.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                PhantomGroup("Security") {
+                                    AppearanceToggle(
+                                        "Require unlock to open PhantomSU",
+                                        lockEnabled,
+                                        enabled = credentialAvailable || lockEnabled,
+                                    ) { checked ->
+                                        if (!checked || credentialAvailable) {
+                                            lockEnabled = checked
+                                            lockPreferences.enabled = checked
+                                        }
+                                    }
+                                    if (!credentialAvailable) {
+                                        Text("Set an Android screen lock to enable the Manager lock.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (lockEnabled) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            listOf(0 to "Immediately", 60 to "1 minute", 300 to "5 minutes").forEach { (seconds, label) ->
+                                                FilterChip(
+                                                    selected = relockSeconds == seconds,
+                                                    onClick = {
+                                                        relockSeconds = seconds
+                                                        lockPreferences.relockSeconds = seconds
+                                                    },
+                                                    label = { Text(label) },
+                                                )
+                                            }
+                                        }
+                                        Text("Relock delay after leaving PhantomSU.", style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 PhantomGroup("Root configuration") {
@@ -261,7 +343,8 @@ fun PhantomSuApp(
                 }
             }
         }
-        PhantomProfileDialogs(state, actions)
+                                PhantomProfileDialogs(state, actions)
+        }
     }
 }
 
@@ -355,24 +438,51 @@ private fun shizukuLine(state: GhostlockUiState): String = when {
 internal fun PhantomSuTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val appearance = remember(context) { AppearancePreferences(context) }
-    PhantomSuTheme(appearance.dynamicColors, appearance.blackBackground, content)
+    PhantomSuTheme(appearance.dynamicColors, appearance.blackBackground, appearance.themeMode, content)
 }
 
 @Composable
-private fun AppearanceToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun AppearanceToggle(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+private fun applyLanguagePreference(context: android.content.Context, language: String) {
+    if (Build.VERSION.SDK_INT >= 33) {
+        val locales = when (language) {
+            "en" -> LocaleList.forLanguageTags("en")
+            "zh" -> LocaleList.forLanguageTags("zh")
+            else -> LocaleList.getEmptyLocaleList()
+        }
+        runCatching {
+            context.applicationContext.getSystemService(LocaleManager::class.java)?.applicationLocales = locales
+        }
     }
 }
 
 @Composable
-private fun PhantomSuTheme(dynamicColors: Boolean, blackBackground: Boolean, content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+private fun PhantomSuTheme(
+    dynamicColors: Boolean,
+    blackBackground: Boolean,
+    themeMode: String = "system",
+    content: @Composable () -> Unit,
+) {
+    val dark = when (themeMode) {
+        "light" -> false
+        "dark" -> true
+        else -> isSystemInDarkTheme()
+    }
     val context = LocalContext.current
     val colors = if (dynamicColors) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

@@ -130,6 +130,11 @@ printf 'sdk.dir=%s\nndk.dir=%s\n' "$ANDROID_HOME" "$ANDROID_HOME/ndk/27.2.124790
 `.github/workflows/build.yml` builds `:app:assembleRelease` on every push to
 `main` that touches a non-markdown file, with JDK 21 and ONDK `r30.1`, verifies
 the APK with `apksigner`, and records the signer SHA-256 in the run summary.
+`.github/workflows/manager-checks.yml` is a non-release workflow for
+`Release-Candidate` and PRs to it: it verifies the checked-in SRM checksums, runs
+`make -C srm test-c` and `:app:testDebugUnitTest`, and receives no signing
+secrets. See [docs/PARITY_MATRIX.md](docs/PARITY_MATRIX.md) for per-feature
+status and remaining device checks.
 Pull requests and unconfigured pushes produce a temporary
 `PhantomSU-test-<run>-<attempt>.apk`. These builds cannot reliably update
 one another. Keep the original signing key backed up privately.

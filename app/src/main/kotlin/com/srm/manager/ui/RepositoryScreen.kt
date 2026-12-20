@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.ghostlock.app.ui.PhantomGroup
 import com.srm.manager.data.CatalogResult
 import com.srm.manager.data.CatalogRow
+import com.srm.manager.data.CatalogSort
 import com.srm.manager.data.CatalogSource
 import com.srm.manager.data.CatalogStore
 import com.srm.manager.data.MAX_SOURCES
@@ -39,7 +41,7 @@ internal fun RepositoryScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val store = remember(context) { CatalogStore(context) }
     var sources by remember(store) { mutableStateOf(store.sources) }
-    var descending by remember(store) { mutableStateOf(store.descending) }
+    var sort by remember(store) { mutableStateOf(store.sort) }
     var managing by rememberSaveable { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -79,10 +81,11 @@ internal fun RepositoryScreen(modifier: Modifier = Modifier) {
                 }
             } else {
                 CatalogList(
-                    enabled, results, pending, descending, Modifier.weight(1f),
+                    enabled, results, pending, sort, Modifier.weight(1f),
                     onSort = {
-                        descending = !descending
-                        store.descending = descending
+                        val next = CatalogSort.entries[(sort.ordinal + 1) % CatalogSort.entries.size]
+                        sort = next
+                        store.sort = next
                     },
                     onManage = { managing = true },
                 )
@@ -96,17 +99,18 @@ private fun CatalogList(
     enabled: List<CatalogSource>,
     results: List<CatalogResult>,
     pending: Boolean,
-    descending: Boolean,
+    sort: CatalogSort,
     modifier: Modifier,
     onSort: () -> Unit,
     onManage: () -> Unit,
 ) {
+    val uriHandler = LocalUriHandler.current
     var query by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var inspecting by remember { mutableStateOf<CatalogRow?>(null) }
     val active = selected?.takeIf { url -> enabled.any { it.url == url } }
-    val rows = remember(results, active, query, descending) {
-        catalogRows(results, active, query, descending)
+    val rows = remember(results, active, query, sort) {
+        catalogRows(results, active, query, sort)
     }
     val errors = results.filter { it.error != null && (active == null || it.source.url == active) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -139,9 +143,9 @@ private fun CatalogList(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (rows.size == 1) "1 module" else "${rows.size} modules", Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = onSort) { Text(if (descending) "Name Z–A" else "Name A–Z") }
+            TextButton(onClick = onSort) { Text(sort.label) }
         }
-        key(query, active, descending) {
+        key(query, active, sort) {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = 24.dp),
@@ -170,7 +174,21 @@ private fun CatalogList(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(row.module.name, style = MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(row.module.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                if (row.module.hasReleaseMetadata) {
+                                    Text(
+                                        row.module.version.ifBlank { row.module.versionCode.toString() },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                row.module.stars?.let { stars ->
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("★ $stars", style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                             val byline = listOf(row.module.author, row.module.license).filter { it.isNotBlank() }
                             if (byline.isNotEmpty()) Text(byline.joinToString(" · "),
                                 color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
@@ -195,8 +213,25 @@ private fun CatalogList(
                         Text(row.module.description.ifBlank { "No description provided." })
                         Text("Author: ${row.module.author.ifBlank { "Unknown" }}")
                         Text("License: ${row.module.license.ifBlank { "Unspecified" }}")
+                        Text(
+                            "Version: " + if (row.module.hasReleaseMetadata) {
+                                row.module.version.ifBlank { "code ${row.module.versionCode}" } +
+                                    if (row.module.versionCode > 0 && row.module.version.isNotBlank()) " (${row.module.versionCode})" else ""
+                            } else "Not provided by this source",
+                        )
+                        Text("Stars: ${row.module.stars?.toString() ?: "Not provided by this source"}")
+                        Text(
+                            if (row.module.changelog.isBlank()) "Changelog: not provided by this source"
+                            else "Changelog:\n${row.module.changelog}",
+                        )
                         Text("Source: ${row.source.label}")
-                        Text("Catalog listing only. Compatibility with the S20+ has not been verified.",
+                        PromptLink("Project page", row.module.project) { uriHandler.openUri(it) }
+                        row.module.homepage?.let { url -> PromptLink("Homepage", url) { uriHandler.openUri(it) } }
+                        row.module.donation?.let { url -> PromptLink("Donation page", url) { uriHandler.openUri(it) } }
+                        row.module.downloadUrl?.let { url ->
+                            PromptLink("Open download page (review package before install)", url) { uriHandler.openUri(it) }
+                        }
+                        Text("Catalog listing only. Compatibility with the S20+ has not been verified; update state needs an installed version comparison.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -204,6 +239,11 @@ private fun CatalogList(
             confirmButton = { TextButton(onClick = { inspecting = null }) { Text("Close") } },
         )
     }
+}
+
+@Composable
+private fun PromptLink(label: String, url: String, onOpen: (String) -> Unit) {
+    TextButton(onClick = { onOpen(url) }) { Text(label) }
 }
 
 @Composable

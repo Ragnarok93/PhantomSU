@@ -4,6 +4,7 @@ import com.srm.manager.data.CommandResult
 import com.srm.manager.data.ManagerRepository
 import com.srm.manager.data.ManagerSnapshot
 import com.srm.manager.data.ModuleDetail
+import com.srm.manager.data.ModuleZipValidator
 import com.srm.manager.data.ServiceClassifier
 import com.srm.manager.data.ServiceState
 import com.srm.manager.data.ServiceText
@@ -16,6 +17,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +36,7 @@ data class UiState(
     val webUiHtml: String? = null,
     val webUiError: String? = null,
     val webUiFullScreen: Boolean = false,
+    val webUiInsets: Boolean = true,
     val actionModule: String? = null,
     val actionOutput: String? = null,
     val actionExit: Int? = null,
@@ -260,6 +264,10 @@ class ManagerController(
         _state.value = _state.value.copy(webUiFullScreen = enabled)
     }
 
+    fun setModuleWebUiInsets(enabled: Boolean) {
+        _state.value = _state.value.copy(webUiInsets = enabled)
+    }
+
     /** Reads one module's metadata for the WebUI bridge's `moduleInfo()` call. */
     suspend fun moduleDetail(id: String): ModuleDetail? {
         val session = _state.value.sessionId ?: return null
@@ -300,14 +308,50 @@ class ManagerController(
         return repository.moduleWebrootBytes(session, id, path)
     }
 
-    fun installModule(openStream: () -> InputStream?) {
+    fun installModule(openStream: () -> InputStream?) = installModules(listOf(openStream))
+
+    /**
+     * Installs selected packages one at a time in selection order. Each stream
+     * is reopened for validation and upload so large archives stay bounded and a
+     * failed item does not stop later items; installed configuration is only
+     * replaced by the existing installer after a successful item.
+     */
+    fun installModules(openStreams: List<() -> InputStream?>) {
+        if (openStreams.isEmpty()) return
         val session = packageSession() ?: return
-        act("Install package") {
-            withContext(Dispatchers.IO) {
-                checkNotNull(openStream()) { "Could not open the selected file." }.use { input ->
-                    repository.installModuleZip(session, input)
+        runOperation {
+            val outcomes = mutableListOf<String>()
+            for ((index, open) in openStreams.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                val label = "Package ${index + 1}"
+                val result = try {
+                    withContext(Dispatchers.IO) {
+                        val validationError = checkNotNull(open()) { "Could not open the selected file." }.use { input ->
+                            ModuleZipValidator.validate(input)
+                        }
+                        if (validationError != null) {
+                            CommandResult(1, "", validationError)
+                        } else {
+                            checkNotNull(open()) { "Could not reopen the selected file." }.use { input ->
+                                repository.installModuleZip(session, input)
+                            }
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    CommandResult(1, "", failure.message ?: "Could not read the selected file.")
                 }
+                outcomes += if (result.exit == 0) {
+                    "$label: installed"
+                } else {
+                    "$label failed: " + result.stderr.trim().ifBlank { result.stdout.trim().ifBlank { describe(result) } }
+                }
+                if (!_state.value.snapshot.serviceDown) refreshSnapshot()
             }
+            val summary = outcomes.joinToString(" · ")
+            val failed = outcomes.count { it.contains(" failed: ") }
+            showMessage(if (failed == 0) summary else "$failed failed · $summary")
         }
     }
 

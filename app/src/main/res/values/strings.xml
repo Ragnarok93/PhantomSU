@@ -267,4 +267,8 @@
     <string name="fallback_label">Fallback route</string>
     <string name="fallback_none">None</string>
     <string name="field_fallback_to">fallback_to</string>
+    <plurals name="pending_requests">
+        <item quantity="one">%1$d pending request</item>
+        <item quantity="other">%1$d pending requests</item>
+    </plurals>
 </resources>

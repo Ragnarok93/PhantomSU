@@ -14,11 +14,13 @@ import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import android.webkit.ConsoleMessage
-import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,12 +36,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -83,6 +87,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,7 +97,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -108,7 +115,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.ghostlock.app.BuildConfig
 import com.ghostlock.app.ui.LocalNavigate
 import com.ghostlock.app.ui.LocalPhantomPage
+import com.ghostlock.app.R
+import com.ghostlock.app.data.AppearancePreferences
 import com.ghostlock.app.ui.PhantomGroup
+import com.srm.manager.data.DiagnosticsArchive
+import com.srm.manager.data.UpdateChecker
+import com.srm.manager.data.UpdateResult
+import com.srm.manager.data.supportsCatalog
 import com.ghostlock.app.ui.PhantomPage
 import com.ghostlock.app.ui.PhantomSuTheme
 import com.srm.manager.ManagerController
@@ -126,6 +139,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
@@ -300,7 +315,7 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
                 it.pkg == state.sessionPkg && it.uid == snapshot.actorUid
             }
             val pending = snapshot.requests.size
-            val requests = if (pending == 1) "1 pending request" else "$pending pending requests"
+            val requests = pluralStringResource(R.plurals.pending_requests, pending, pending)
             Text(
                 when {
                     snapshot.serviceDown -> ServiceText.detail(snapshot.service, snapshot.serviceDetail)
@@ -487,7 +502,9 @@ private fun InfoRow(label: String, value: String, tone: Color = MaterialTheme.co
 
 @Composable
 private fun ServiceBanner(snapshot: ManagerSnapshot, onRetry: () -> Unit) {
-    if (!snapshot.serviceDown) return
+    val context = LocalContext.current
+    val appearance = remember(context) { AppearancePreferences(context) }
+    if (!snapshot.serviceDown || !appearance.bannersEnabled) return
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -537,8 +554,14 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
     val context = LocalContext.current
     ServiceBanner(snapshot) { controller.refresh() }
+    Text(
+        "Android user 0 only. Work profiles and other Android users are not supported by this backend.",
+        fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 
     var picking by rememberSaveable { mutableStateOf(false) }
+    var detailRule by remember { mutableStateOf<PolicyRule?>(null) }
     val navigate = LocalNavigate.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { picking = true }) { Text("Choose app") }
@@ -664,7 +687,7 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
         Text("Authorized apps (${granted.size})", style = MaterialTheme.typography.titleMedium)
         granted.forEach { rule ->
             key(rule.uid, rule.pkg) {
-                AuthorizedApp(rule, labels[rule.pkg] ?: rule.pkg, state, controller)
+                AuthorizedApp(rule, labels[rule.pkg] ?: rule.pkg, state, controller) { detailRule = it }
             }
         }
     }
@@ -680,6 +703,50 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
                 Text("Revoke rules for UID ${rule.uid}")
             }
         }
+    }
+    detailRule?.let { rule ->
+        val lastSeen = snapshot.audit.lastOrNull {
+            it.detail.contains(rule.pkg) || it.detail.contains("uid=${rule.uid}")
+        }?.timestamp ?: "No loaded audit event"
+        val hidden = rule.pkg in snapshot.zygisk.umountPackages
+        AlertDialog(
+            onDismissRequest = { detailRule = null },
+            title = { Text(labels[rule.pkg] ?: rule.pkg) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Package: ${rule.pkg}")
+                    Text("UID: ${rule.uid}")
+                    Text("Grant: ${rule.durationText()}")
+                    Text("Expiry: " + when {
+                        rule.once -> "after one use"
+                        rule.expiresAt > 0 -> untilText(rule.expiresAt)
+                        else -> "no expiry (revoke manually)"
+                    })
+                    Text("Module overlay: ${if (hidden) "hidden from this app" else "visible"}")
+                    Text("Last access in loaded audit view: $lastSeen")
+                    Text("Permission summary: standard root grant only; app-specific integration is not implied.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Umount modules", Modifier.weight(1f))
+                        Switch(
+                            checked = hidden,
+                            enabled = !state.busy && !snapshot.serviceDown,
+                            onCheckedChange = { controller.setZygiskUmount(rule.pkg, it) },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Row {
+                    OutlinedButton(onClick = { controller.deny(rule.uid, rule.pkg); detailRule = null },
+                        enabled = !state.busy) { Text("Deny") }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(onClick = { controller.revoke(rule.uid); detailRule = null },
+                        enabled = !state.busy) { Text("Revoke") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { detailRule = null }) { Text("Close") } },
+        )
     }
     SectionCard("Refused apps (from the audit log)") {
         if (snapshot.serviceDown) {
@@ -744,7 +811,13 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
 }
 
 @Composable
-private fun AuthorizedApp(rule: PolicyRule, label: String, state: UiState, controller: ManagerController) {
+private fun AuthorizedApp(
+    rule: PolicyRule,
+    label: String,
+    state: UiState,
+    controller: ManagerController,
+    onDetails: (PolicyRule) -> Unit = {},
+) {
     SectionCard(null) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             PackageIcon(rule.pkg)
@@ -757,6 +830,7 @@ private fun AuthorizedApp(rule: PolicyRule, label: String, state: UiState, contr
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            TextButton(onClick = { onDetails(rule) }) { Text("Details") }
             OutlinedButton(onClick = { controller.revoke(rule.uid) }, enabled = !state.busy) { Text("Revoke") }
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -784,13 +858,28 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
     val context = LocalContext.current
     ServiceBanner(snapshot) { controller.refresh() }
+    val metamodules = snapshot.modules.filter { it.enabled && it.metamodule }
+    val pendingRemovals = snapshot.modules.filter { it.removePending }
+    if (!snapshot.serviceDown && metamodules.size > 1) {
+        SectionCard("Metamodule conflict") {
+            Text("Multiple metamodules are enabled: ${metamodules.joinToString { it.id }}. Keep one enabled before booting with modules.",
+                color = MaterialTheme.colorScheme.error)
+        }
+    }
+    if (!snapshot.serviceDown && pendingRemovals.isNotEmpty()) {
+        SectionCard("Pending changes") {
+            Text("Removal pending for next service start: ${pendingRemovals.joinToString { it.id }}. Open a module to restore it.")
+        }
+    }
     val sessionId = state.sessionId
     val canEdit = !snapshot.serviceDown && sessionId != null && snapshot.moduleError == null && !state.busy
     var pendingRemoval by remember { mutableStateOf<String?>(null) }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            controller.installModule { context.contentResolver.openInputStream(uri) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            controller.installModules(uris.map { uri ->
+                { context.contentResolver.openInputStream(uri) }
+            })
         }
     }
 
@@ -815,6 +904,10 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         if (title != module.id) {
                             Text(module.id, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        }
+                        if (module.metamodule) {
+                            Text("Metamodule · provides the module mount", fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.primary)
                         }
                         Text(
                             when {
@@ -910,8 +1003,13 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
             enabled = canEdit,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Install session package (.zip)")
+            Text("Install session package(s) (.zip)")
         }
+        Text(
+            "Up to 128 MiB per package. Multiple selected packages install sequentially; each package is validated first.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
             onClick = { if (sessionId == null) controller.openSession() else controller.closeSession(sessionId) },
@@ -982,7 +1080,13 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
     val view = LocalView.current
     val activity = view.context.findActivity()
     val full = state.webUiFullScreen
+    val appearance = remember(view.context) { AppearancePreferences(view.context) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var pendingFiles by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        pendingFiles?.onReceiveValue(uris.toTypedArray())
+        pendingFiles = null
+    }
     val webHistory = remember { mutableListOf(PhantomWebroot.BASE_URL) }
     BackHandler {
         val current = webView
@@ -1019,7 +1123,11 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().then(if (full) Modifier else Modifier.padding(padding))) {
+        Box(
+            Modifier.fillMaxSize()
+                .then(if (full) Modifier else Modifier.padding(padding))
+                .then(if (full && state.webUiInsets) Modifier.safeDrawingPadding() else Modifier),
+        ) {
             val error = state.webUiError
             if (error != null) {
                 Text(error, Modifier.padding(16.dp))
@@ -1031,6 +1139,10 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            settings.allowFileAccessFromFileURLs = false
+                            settings.allowUniversalAccessFromFileURLs = false
+                            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             addJavascriptInterface(
                                 ModuleWebUiBridge(
                                     context = ctx,
@@ -1041,9 +1153,14 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
                                     onFullScreen = { enabled ->
                                         activity?.window?.let { setSystemBarsHidden(it, enabled) }
                                     },
+                                    onInsets = { enabled -> controller.setModuleWebUiInsets(enabled) },
+                                    debugLogging = appearance.webUiDebugLogging,
                                 ),
                                 "ksu",
                             )
+                            setDownloadListener { _, _, _, _, _ ->
+                                Toast.makeText(ctx, "Downloads from module WebUI are not supported; no file was saved.", Toast.LENGTH_LONG).show()
+                            }
                             webViewClient = object : WebViewClient() {
                                 override fun doUpdateVisitedHistory(
                                     view: WebView?,
@@ -1132,12 +1249,30 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
                                 }
                             }
                             webChromeClient = object : WebChromeClient() {
+                                override fun onShowFileChooser(
+                                    view: WebView?,
+                                    filePathCallback: ValueCallback<Array<Uri>>?,
+                                    fileChooserParams: WebChromeClient.FileChooserParams?,
+                                ): Boolean {
+                                    pendingFiles?.onReceiveValue(null)
+                                    pendingFiles = filePathCallback
+                                    return try {
+                                        filePicker.launch(arrayOf("*/*"))
+                                        true
+                                    } catch (_: RuntimeException) {
+                                        pendingFiles = null
+                                        false
+                                    }
+                                }
+
                                 override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                                    Log.i(
-                                        "PhantomWebUI",
-                                        "console $id: ${message.message()} " +
-                                            "(${message.sourceId()}:${message.lineNumber()})",
-                                    )
+                                    if (appearance.webUiDebugLogging) {
+                                        Log.i(
+                                            "PhantomWebUI",
+                                            "console $id: ${message.message()} " +
+                                                "(${message.sourceId()}:${message.lineNumber()})",
+                                        )
+                                    }
                                     return true
                                 }
                             }
@@ -1277,6 +1412,10 @@ fun ModuleActionScreen(state: UiState, controller: ManagerController) {
 @Composable
 private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
+    val context = LocalContext.current
+    val appearance = remember(context) { AppearancePreferences(context) }
+    var webUiDebug by remember { mutableStateOf(appearance.webUiDebugLogging) }
+    var archive by remember { mutableStateOf<String?>(null) }
     ServiceBanner(snapshot) { controller.refresh() }
 
     SectionCard("Live device facts") {
@@ -1311,6 +1450,24 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     Spacer(Modifier.height(12.dp))
 
     DeviceControls(state, controller)
+    Spacer(Modifier.height(12.dp))
+
+    SectionCard("Developer diagnostics") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("WebUI debug logging", fontWeight = FontWeight.Medium)
+                Text("Off by default. Enables console, asset and command logs for module WebUI.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(
+                checked = webUiDebug,
+                onCheckedChange = {
+                    webUiDebug = it
+                    appearance.webUiDebugLogging = it
+                },
+            )
+        }
+    }
     Spacer(Modifier.height(12.dp))
 
     SectionCard("Zygisk injection") {
@@ -1457,11 +1614,58 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
+    SectionCard("Diagnostics archive") {
+        Text(
+            "Redacted preview with build identity, device facts, service state, capabilities, inventory counts and errors. It works while the service is offline.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(onClick = {
+            archive = DiagnosticsArchive.build(
+                appVersion = BuildConfig.VERSION_NAME,
+                appVersionCode = BuildConfig.VERSION_CODE,
+                deviceModel = Build.MODEL,
+                androidRelease = Build.VERSION.RELEASE,
+                sdkInt = Build.VERSION.SDK_INT,
+                snapshot = snapshot,
+                catalogSupported = supportsCatalog(Build.MODEL, snapshot.kernel.release.orEmpty()),
+            )
+        }) { Text("Preview redacted archive") }
+    }
+    archive?.let { text ->
+        AlertDialog(
+            onDismissRequest = { archive = null },
+            title = { Text("Diagnostics preview") },
+            text = {
+                SelectionContainer {
+                    Text(text, Modifier.verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "PhantomSU diagnostics")
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    runCatching { context.startActivity(Intent.createChooser(send, "Share diagnostics")) }
+                }) { Text("Share") }
+            },
+            dismissButton = { TextButton(onClick = { archive = null }) { Text("Close") } },
+        )
+    }
+    Spacer(Modifier.height(12.dp))
+
     AuditLog(snapshot)
 }
 
 @Composable
 private fun AboutScreen(state: UiState) {
+    val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
+    var checking by remember { mutableStateOf(false) }
+    var checkJob by remember { mutableStateOf<Job?>(null) }
+    var updateResult by remember { mutableStateOf<UpdateResult?>(null) }
     SectionCard("Root service") {
         InfoRow("Connection", ServiceText.headline(state.snapshot.service))
         val ttl = state.snapshot.diag?.takeUnless { state.snapshot.serviceDown }?.ttl
@@ -1479,6 +1683,43 @@ private fun AboutScreen(state: UiState) {
             "Enabled packages are visible inside managed SRM sessions. Sessions end at reboot. " +
                 "The audited stock SM-G986U1 firmware requires trusted signatures for kernel modules.",
             style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Spacer(Modifier.height(12.dp))
+    SectionCard("Manager updates") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                enabled = !checking,
+                onClick = {
+                    checking = true
+                    updateResult = null
+                    checkJob = scope.launch {
+                        try {
+                            updateResult = UpdateChecker.check(BuildConfig.VERSION_NAME)
+                        } finally {
+                            checking = false
+                        }
+                    }
+                },
+            ) { Text(if (checking) "Checking…" else "Check for updates") }
+            if (checking) TextButton(onClick = { checkJob?.cancel(); checkJob = null }) { Text("Cancel") }
+        }
+        updateResult?.let { result ->
+            Text(result.message, color = if (result.state == com.srm.manager.data.UpdateState.OFFLINE ||
+                result.state == com.srm.manager.data.UpdateState.MISSING_METADATA)
+                MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            result.latest?.releaseUrl?.let { url ->
+                TextButton(onClick = { uriHandler.openUri(url) }) { Text("Open release page") }
+            }
+            if (!result.latest?.notes.isNullOrBlank()) {
+                Text(result.latest?.notes.orEmpty(), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text(
+            "Temporary test builds are not upgrade-compatible unless the signing certificate matches. " +
+                "The Android installer verifies package identity, version and signer compatibility.",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -1555,6 +1796,8 @@ private fun AppPicker(state: UiState, controller: ManagerController, close: () -
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Search apps, packages or UIDs") })
                 FilterChip(selected = system, onClick = { system = !system }, label = { Text("Show system apps") })
+                Text("Only Android user 0 apps are listed; work profiles are not supported by this backend.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (snapshot.serviceDown || !snapshot.sessionLive) Text("A live root session is required to change access.")
                 val matches = remember(apps, query, system) {

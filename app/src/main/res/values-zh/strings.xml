@@ -267,4 +267,7 @@
     <string name="fallback_label">回退路由</string>
     <string name="fallback_none">无</string>
     <string name="field_fallback_to">回退目标</string>
+    <plurals name="pending_requests">
+        <item quantity="other">%1$d 个待处理请求</item>
+    </plurals>
 </resources>

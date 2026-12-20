@@ -38,7 +38,41 @@ internal data class CatalogModule(
     val description: String,
     val license: String,
     val project: String,
-)
+    val id: String = "",
+    val version: String = "",
+    val versionCode: Long = 0,
+    val changelog: String = "",
+    val stars: Int? = null,
+    val homepage: String? = null,
+    val donation: String? = null,
+    val downloadUrl: String? = null,
+) {
+    val moduleId: String get() = id.ifBlank { name }
+    val hasReleaseMetadata: Boolean get() = version.isNotBlank() || versionCode > 0
+}
+
+internal enum class CatalogSort(val label: String) {
+    NAME_ASC("Name A–Z"), NAME_DESC("Name Z–A"), STARS("Most stars"), VERSION("Newest version")
+}
+
+internal fun compareVersions(left: CatalogModule, right: CatalogModule): Int {
+    if (left.versionCode != right.versionCode) return left.versionCode.compareTo(right.versionCode)
+    return compareVersionNames(left.version, right.version)
+}
+
+internal fun compareVersionNames(left: String, right: String): Int {
+    val a = left.trim().split(Regex("[^0-9A-Za-z]+")).filter { it.isNotEmpty() }
+    val b = right.trim().split(Regex("[^0-9A-Za-z]+")).filter { it.isNotEmpty() }
+    for (i in 0 until maxOf(a.size, b.size)) {
+        val x = a.getOrNull(i) ?: "0"
+        val y = b.getOrNull(i) ?: "0"
+        val xn = x.toLongOrNull()
+        val yn = y.toLongOrNull()
+        val cmp = if (xn != null && yn != null) xn.compareTo(yn) else x.compareTo(y, ignoreCase = true)
+        if (cmp != 0) return cmp
+    }
+    return 0
+}
 
 internal data class CatalogResult(
     val source: CatalogSource,
@@ -137,11 +171,35 @@ internal fun parseIndex(raw: String): List<CatalogModule> {
         if (name.isBlank()) return@mapNotNull null
         recognized = true
         if (fields.containsKey("visibility") && fields["visibility"].toString() != "1") return@mapNotNull null
-        CatalogModule(name, field("author"), field("description", 4096), field("license"), project)
+        val versionCode = fields["versionCode"]?.toString()?.trim()?.toLongOrNull()?.coerceAtLeast(0) ?: 0L
+        val stars = fields["stars"]?.toString()?.trim()?.toIntOrNull()?.takeIf { it >= 0 }
+        val homepage = (fields["homepage"] ?: fields["homePage"])?.asLink()
+        val donation = (fields["donate"] ?: fields["donation"] ?: fields["donationUrl"])?.asLink()
+        val download = (fields["downloadUrl"] ?: fields["zipUrl"] ?: fields["download"])?.asLink()
+        CatalogModule(
+            name = name,
+            author = field("author"),
+            description = field("description", 4096),
+            license = field("license"),
+            project = project,
+            id = field("id", 64),
+            version = field("version", 64),
+            versionCode = versionCode,
+            changelog = field("changelog", 4096),
+            stars = stars,
+            homepage = homepage,
+            donation = donation,
+            downloadUrl = download,
+        )
     }
     require(recognized || entries.isEmpty()) { "No entries with a name and HTTPS repoUrl." }
-    return modules.distinctBy { it.name to it.project }
+    val deduped = modules.distinctBy { it.moduleId.lowercase(Locale.ROOT) }
+    val ids = HashSet<String>()
+    return deduped.filter { ids.add(it.moduleId.lowercase(Locale.ROOT)) }
 }
+
+private fun Any?.asLink(): String? =
+    (this as? String)?.let { indexUrl(it) }
 
 /** Never replace a known-good index with an error page or a malformed response. */
 internal fun loadCatalog(
@@ -183,17 +241,36 @@ internal fun catalogRows(
     selected: String?,
     query: String,
     descending: Boolean,
+): List<CatalogRow> = catalogRows(
+    results, selected, query,
+    if (descending) CatalogSort.NAME_DESC else CatalogSort.NAME_ASC,
+)
+
+internal fun catalogRows(
+    results: List<CatalogResult>,
+    selected: String?,
+    query: String,
+    sort: CatalogSort,
 ): List<CatalogRow> {
     val needle = query.trim()
     val rows = results.asSequence()
         .filter { selected == null || it.source.url == selected }
         .flatMap { result -> result.modules.asSequence().map { CatalogRow(it, result.source) } }
-        .distinctBy { it.module.name to it.module.project }
+        .distinctBy { it.module.moduleId.lowercase(Locale.ROOT) }
         .filter { (module, _) ->
-            needle.isEmpty() || listOf(module.name, module.author, module.description, module.license)
-                .any { it.contains(needle, ignoreCase = true) }
+            needle.isEmpty() || listOf(module.name, module.author, module.description, module.license, module.version)
+                .any { it.contains(needle, ignoreCase = true) } ||
+                (needle.toIntOrNull()?.let { module.stars == it || module.versionCode == it.toLong() } == true)
         }
-    val order = compareBy<CatalogRow, String>(String.CASE_INSENSITIVE_ORDER) { it.module.name }
+    val byName = compareBy<CatalogRow, String>(String.CASE_INSENSITIVE_ORDER) { it.module.name }
         .thenBy { it.module.project }
-    return rows.sortedWith(if (descending) order.reversed() else order).toList()
+    val sorted = when (sort) {
+        CatalogSort.NAME_ASC -> rows.sortedWith(byName)
+        CatalogSort.NAME_DESC -> rows.sortedWith(byName.reversed())
+        CatalogSort.STARS -> rows.sortedWith(compareByDescending<CatalogRow> { it.module.stars ?: -1 }.then(byName))
+        CatalogSort.VERSION -> rows.sortedWith(
+            Comparator<CatalogRow> { a, b -> compareVersions(b.module, a.module) }.then(byName),
+        )
+    }
+    return sorted.toList()
 }

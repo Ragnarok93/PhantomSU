@@ -40,6 +40,8 @@ class ModuleWebUiBridge(
     private val moduleId: String,
     private val fallback: ModuleInfo?,
     private val onFullScreen: (Boolean) -> Unit = {},
+    private val onInsets: (Boolean) -> Unit = {},
+    private val debugLogging: Boolean = false,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val iconCache = HashMap<String, String>()
@@ -58,7 +60,7 @@ class ModuleWebUiBridge(
     private fun blockIfUntrusted(label: String): Boolean {
         val url = runBlocking(Dispatchers.Main.immediate) { webView.url }
         if (PhantomWebroot.isTrustedPageUrl(url)) return false
-        Log.w("PhantomWebUI", "blocked $label $moduleId from untrusted page ${url ?: "null"}")
+        if (debugLogging) Log.w("PhantomWebUI", "blocked $label $moduleId from untrusted page ${url ?: "null"}")
         return true
     }
 
@@ -67,10 +69,12 @@ class ModuleWebUiBridge(
         val result = runBlocking(Dispatchers.IO) {
             controller.execModuleWebUi(moduleId, command, options)
         }
-        Log.i(
-            "PhantomWebUI",
-            "$label $moduleId code=${result.exit} out=${result.stdout.length}B err=${result.stderr.length}B",
-        )
+        if (debugLogging) {
+            Log.i(
+                "PhantomWebUI",
+                "$label $moduleId code=${result.exit} out=${result.stdout.length}B err=${result.stderr.length}B",
+            )
+        }
         return result
     }
 
@@ -144,9 +148,11 @@ class ModuleWebUiBridge(
 
     @JavascriptInterface
     fun enableInsets(enable: Boolean) {
-        // The full-screen WebUI keeps the page inside the app's insets; the
-        // Scaffold handles system bars, so this is accepted as a no-op.
-        blockIfUntrusted("enableInsets")
+        if (blockIfUntrusted("enableInsets")) return
+        // Route the request to the host so the WebView layout can apply
+        // safe-drawing padding; pages that rely on CSS env() still need the
+        // webroot to expose those values themselves.
+        mainHandler.post { onInsets(enable) }
     }
 
     @JavascriptInterface
