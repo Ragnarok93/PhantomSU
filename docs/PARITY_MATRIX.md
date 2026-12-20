@@ -16,7 +16,12 @@ Implementation commits on `Release-Candidate`:
   WebUI file chooser/insets/opt-in debug logging, compact app details, templates
   and backup core, diagnostics archive, audit filters/export, Manager lock,
   theme/language/banner settings, update checker, CI workflow.
-Ending commit: the documentation commit that adds this matrix (see `git log`).
+- `63deaa5` — CI: install `libsepol-dev`, `pkg-config` and `zlib1g-dev` on the
+  non-release Manager checks runner before host C tests.
+- `ed6a627` — fix: include `<grp.h>` in `srm/src/srmd.c` so a clean Linux host
+  build declares `setgroups`; the previous local binary had hidden the omission.
+Ending commit: the documentation commit that updates this matrix after `ed6a627`
+(see `git log`; reported in the delivery note).
 
 Status meanings: **source** = code exists; **tested** = automated JVM/host test
 passed; **device verified** = observed on the target device; **partial** = some
@@ -103,11 +108,15 @@ required behavior is still missing; **missing** = not implemented;
 
 ## Verification summary
 
-- Host C/integration tests: `make -C srm test-c` passed at `3d29933` (`test_srm`: 161 checks, `test_ksud`: 67, `test_selinux_stage`: 100, `test_bpf_diag`: 29, `test_zygisk`: 124, 0 failures, `integration ok`).
+- Host C/integration tests: clean rebuild and `make -C srm test-c` passed at `ed6a627` (`test_srm`: 161 checks, `test_ksud`: 67, `test_selinux_stage`: 100, `test_bpf_diag`: 29, `test_zygisk`: 124, 0 failures, `integration ok`).
 - JVM/Robolectric unit tests: `:app:testDebugUnitTest` passed at `3d29933` with 214 tests, 0 failures, 0 errors, 0 skipped (1m41s). This includes the new `CatalogMetadataTest`, `ModuleZipValidatorTest`, `PermissionTemplateBackupTest`, `ReliabilityStateTest`, `ModuleInstallStreamTest`, `HarnessDeployerTest`, `ServiceStateTest`, `UpdateCheckerTest`, `DiagnosticsArchiveTest` and existing suites.
-- CI: new `.github/workflows/manager-checks.yml` runs checksums, `make -C srm test-c` and
-  `:app:testDebugUnitTest` for `Release-Candidate` without signing credentials. Existing
-  release workflow remains restricted to `main`/PRs to `main`.
+- CI: non-release `.github/workflows/manager-checks.yml` passed for `Release-Candidate` at
+  `ed6a627` in run [50582904495](https://github.com/Ragnarok93/PhantomSU/actions/runs/50582904495)
+  (checksums, `make -C srm test-c`, `:app:testDebugUnitTest`; no signing credentials).
+  Two earlier runs of the new workflow failed and were fixed without weakening checks:
+  missing host C test dependencies (`libsepol-dev`, `pkg-config`, `zlib1g-dev`) and the
+  missing `<grp.h>` include in `srmd.c`. Existing release workflow remains restricted to
+  `main`/PRs to `main`.
 - No device-side privileged operation, install, reboot or provider test was run for this batch.
 - Release-variant assembly/lint/Compose screenshot checks were not run in this environment; see
   remaining prerequisites.
@@ -128,7 +137,7 @@ required behavior is still missing; **missing** = not implemented;
    full localization, and installer handoff for Manager updates.
 6. **Release checks** — release signing, release-variant assembly/signing compatibility and
    lint were not run locally; production signing must stay on `main`.
-7. **CI** — workflow added but no Actions run was available or assumed; monitor the run after push.
+7. **Release CI** — the non-release Manager checks pass, but no release build/signing run was triggered for this branch (production signing stays restricted to `main`).
 
 ## Out of scope / excluded
 
