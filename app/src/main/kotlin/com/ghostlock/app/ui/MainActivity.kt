@@ -27,6 +27,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ghostlock.app.GhostlockApplication
 import com.ghostlock.app.R
 import com.srm.manager.ManagerController
+import com.srm.manager.data.AndroidHarnessSource
+import com.srm.manager.data.HarnessDeployer
 import com.srm.manager.data.ManagerRepository
 import com.srm.manager.data.ShizukuGateway
 import com.srm.manager.ui.ManagerApp
@@ -45,7 +47,12 @@ class MainActivity : ComponentActivity() {
     /** `available` is checked per call, so a Shizuku server that starts after
      * this controller was built is picked up without restarting the app. */
     private val managerController: ManagerController by lazy {
-        ManagerController(ManagerRepository(ShizukuGateway()))
+        ManagerController(
+            ManagerRepository(
+                ShizukuGateway(),
+                harness = HarnessDeployer(AndroidHarnessSource(applicationContext.assets)),
+            ),
+        )
     }
     private val documentPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         val request = pendingDocumentRequest

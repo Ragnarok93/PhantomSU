@@ -76,6 +76,20 @@ class ManagerRepositoryStartTest {
         assertTrue(snapshot.serviceDetail.contains("srmd did not start"))
     }
 
+    @Test
+    fun harnessDeploymentFailureStopsBeforeServiceStart() = runBlocking {
+        val gateway = FakeGateway(startSucceeds = true)
+        val harness = object : HarnessInstaller {
+            override suspend fun ensureDeployed(gateway: SrmGateway): CommandResult =
+                CommandResult(1, "", "harness deploy failed: disk full")
+        }
+        val snapshot = ManagerRepository(gateway, harness = harness).refresh()
+
+        assertEquals(ServiceState.GATEWAY_UNAVAILABLE, snapshot.service)
+        assertTrue(snapshot.serviceDetail.contains("disk full"))
+        assertTrue(gateway.commands.none { it.contains("./srmd --root-exec") })
+    }
+
     /** The start line is the one proven on the device, not a second code path. */
     @Test
     fun startCommandIsTheProvenColdStartLine() = runBlocking {
@@ -86,8 +100,8 @@ class ManagerRepositoryStartTest {
         assertTrue(script.contains("cd /data/local/tmp/srm"))
         assertTrue(script.contains("setsid /system/bin/env -i /system/bin/sh -c"))
         assertTrue(script.contains("--root-exec /data/local/tmp/gl/a55_root_client"))
-        assertTrue(script.contains("--boot-hook /data/local/tmp/rm/boot_hook.sh"))
-        assertTrue(script.contains("--boot-pfd /data/local/tmp/rm/pfd"))
+        assertTrue(script.contains("--boot-hook /data/local/tmp/srm/boot_hook.sh"))
+        assertTrue(script.contains("--boot-pfd /data/local/tmp/srm/pfd"))
         assertTrue("the start waits for a ping before it reports", script.contains("./srm ping"))
         assertTrue(script.contains("pgrep -x srmd"))
         assertFalse("no duplicate daemon is started", script.contains("pkill"))

@@ -181,7 +181,10 @@ data class ZygiskProvider(
     val removePending: Boolean = false,
 )
 
-enum class ZygiskPhase { UNSUPPORTED, LEGACY_ONLY, CONFLICT, DISABLED, NEEDS_PERMISSIVE, READY, ACTIVE }
+enum class ZygiskPhase {
+    UNSUPPORTED, LEGACY_ONLY, CONFLICT, DISABLED, NEEDS_PERMISSIVE, READY,
+    STARTING, ACTIVE, DEGRADED, STOPPING,
+}
 
 /**
  * Real Zygisk injection state: selected late-load provider, SELinux effective
@@ -198,6 +201,10 @@ data class ZygiskState(
     val selinuxEffectivePermissive: Boolean = false,
     val status: ZygiskStatus = ZygiskStatus(),
     val detail: String = "",
+    val providerName: String = "",
+    val adapter: String = "",
+    val umountPackages: List<String> = emptyList(),
+    val rootExecAvailable: Boolean = true,
 ) {
     val injected: Boolean get() = status.injected
     val running: Boolean get() = status.running
@@ -205,13 +212,20 @@ data class ZygiskState(
     /** True only when one enabled late-load provider can be driven. */
     val canInject: Boolean
         get() = phase == ZygiskPhase.READY || phase == ZygiskPhase.NEEDS_PERMISSIVE ||
-            phase == ZygiskPhase.ACTIVE
+            phase == ZygiskPhase.ACTIVE || phase == ZygiskPhase.DEGRADED
+
+    /** Stop is meaningful only while the supervisor reports an active or degraded provider. */
+    val canStop: Boolean
+        get() = phase == ZygiskPhase.ACTIVE || phase == ZygiskPhase.DEGRADED
 
     val headline: String
         get() = when (phase) {
             ZygiskPhase.ACTIVE -> if (status.running) "Injected · monitor and daemon running" else "Injected"
             ZygiskPhase.READY -> "Ready · late-load provider selected"
             ZygiskPhase.NEEDS_PERMISSIVE -> "Needs SELinux effective permission"
+            ZygiskPhase.STARTING -> "Starting · provider transaction in progress"
+            ZygiskPhase.DEGRADED -> "Degraded · provider needs attention"
+            ZygiskPhase.STOPPING -> "Stopping · provider teardown in progress"
             ZygiskPhase.CONFLICT -> "Conflict · more than one provider"
             ZygiskPhase.LEGACY_ONLY -> "Skipped · legacy provider only"
             ZygiskPhase.DISABLED -> "Disabled · late-load provider"
@@ -274,6 +288,9 @@ data class ZygiskState(
                 ZygiskPhase.ACTIVE ->
                     "Provider $providerId reported zygote_64_status=injected" +
                         (if (effectiveStatus.running) " with monitor/daemon running." else ".")
+                ZygiskPhase.STARTING -> "srmd is running the start transaction for provider $providerId."
+                ZygiskPhase.DEGRADED -> "Provider $providerId is degraded; check the monitor, daemon, Zygote and root session."
+                ZygiskPhase.STOPPING -> "srmd is stopping provider $providerId."
             }
             return ZygiskState(
                 phase = phase,
@@ -306,10 +323,24 @@ data class ZygiskStatus(
     val rootImplementation: String = "",
     val modules: String = "",
     val zygoteMaps: Int = 0,
+    val zygote64Pid: String = "",
+    val zygote32Pid: String = "",
+    val zygote32Status: String = "",
+    val daemon32Status: String = "",
+    val monitorAlive: Boolean = false,
+    val daemonAlive: Boolean = false,
+    val normalized: Boolean = false,
+    val confirmedInjected: Boolean = false,
+    val zygote32Injected: Boolean = false,
 ) {
     val running: Boolean
-        get() = daemon64Status.equals("running", true) || monitorStatus.equals("tracing", true)
-    val injected: Boolean get() = zygote64Status.equals("injected", true)
+        get() = if (normalized) {
+            monitorAlive && daemonAlive
+        } else {
+            daemon64Status.equals("running", true) || monitorStatus.equals("tracing", true)
+        }
+    val injected: Boolean
+        get() = if (normalized) confirmedInjected else zygote64Status.equals("injected", true)
 
     /** Names from the provider's modules_list JSON, for status display. */
     val moduleNames: List<String>

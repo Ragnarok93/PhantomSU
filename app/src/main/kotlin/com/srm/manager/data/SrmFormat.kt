@@ -464,10 +464,95 @@ object SrmFormat {
      *  daemon_64_status=running init_agent=0 modules_count=1
      *  root_implementation=KernelSU`.
      */
+    private fun decodeField(value: String): String {
+        if (value.isEmpty() || value == "-") return ""
+        return runCatching { java.net.URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
+    }
+
+    private fun csvField(value: String): List<String> =
+        value.split(',').map { it.trim() }.filter { it.isNotEmpty() && it != "-" }
+
+    /**
+     * Parses the normalized one-line `srm zygisk status` reply from srmd.
+     * srmd selects the provider adapter, performs the transaction and computes
+     * the phase; the manager only decodes fields and shows them.
+     */
+    fun parseZygiskState(text: String): ZygiskState? {
+        val fields = keyValues(text)
+        if (!fields.containsKey("phase")) return null
+        fun value(key: String): String = fields[key]?.takeUnless { it == "-" } ?: ""
+        fun decoded(key: String): String = decodeField(value(key))
+        fun flag(key: String): Boolean = value(key) == "1"
+        val phase = when (value("phase").lowercase()) {
+            "active" -> ZygiskPhase.ACTIVE
+            "ready" -> ZygiskPhase.READY
+            "starting" -> ZygiskPhase.STARTING
+            "degraded" -> ZygiskPhase.DEGRADED
+            "stopping" -> ZygiskPhase.STOPPING
+            "needs-permissive" -> ZygiskPhase.NEEDS_PERMISSIVE
+            "conflict" -> ZygiskPhase.CONFLICT
+            "legacy-only" -> ZygiskPhase.LEGACY_ONLY
+            "disabled" -> ZygiskPhase.DISABLED
+            else -> ZygiskPhase.UNSUPPORTED
+        }
+        val providerId = decoded("provider")
+        val providerVersion = decoded("provider_version")
+        val providerName = decoded("provider_name")
+        val adapter = decoded("adapter")
+        val legacy = csvField(decoded("legacy_ids")).ifEmpty { csvField(decoded("legacy")) }
+        val unsupported = csvField(decoded("unsupported_ids")).ifEmpty { csvField(decoded("unsupported")) }
+        val probeOk = flag("probe_ok")
+        val status = ZygiskStatus(
+            available = probeOk,
+            providerPath = decoded("provider_bin"),
+            monitorSocket = value("monitor_socket"),
+            monitorStatus = value("monitor_status"),
+            zygote64Status = value("zygote64_status"),
+            daemon64Status = value("daemon64_status"),
+            zygote32Status = value("zygote32_status"),
+            daemon32Status = value("daemon32_status"),
+            initAgent = value("init_agent"),
+            initTracerPid = value("init_tracer_pid"),
+            version = providerVersion,
+            description = decoded("detail"),
+            modulesCount = value("modules_count"),
+            rootImplementation = value("root_implementation"),
+            modules = decoded("modules_list"),
+            zygote64Pid = value("zygote64_pid"),
+            zygote32Pid = value("zygote32_pid"),
+            monitorAlive = flag("monitor_alive"),
+            daemonAlive = flag("daemon_alive"),
+            normalized = true,
+            confirmedInjected = flag("injected"),
+            zygote32Injected = flag("zygote32_injected"),
+        )
+        val providers = buildList {
+            if (providerId.isNotEmpty()) {
+                add(ZygiskProvider(providerId, providerVersion, lateLoad = true, enabled = true))
+            }
+        }
+        return ZygiskState(
+            phase = phase,
+            providerId = providerId,
+            providerVersion = providerVersion,
+            providers = providers,
+            legacyProviders = legacy,
+            conflict = flag("conflict") || phase == ZygiskPhase.CONFLICT,
+            selinuxEffectivePermissive = value("selinux_effective") == "permissive",
+            status = status,
+            detail = decoded("detail"),
+            providerName = providerName,
+            adapter = adapter,
+            umountPackages = csvField(decoded("umount")),
+            rootExecAvailable = flag("root_exec"),
+        )
+    }
+
     fun parseZygiskStatus(text: String): ZygiskStatus? {
         val fields = keyValues(text)
         val statusKeys = setOf(
             "monitor_socket", "monitor_status", "zygote_64_status", "daemon_64_status",
+            "zygote_32_status", "daemon_32_status",
             "init_agent", "init_tracer_pid", "root_implementation", "modules_count",
             "modules_list", "modules", "provider_bin", "version",
         )
@@ -483,6 +568,8 @@ object SrmFormat {
             monitorStatus = value("monitor_status"),
             zygote64Status = value("zygote_64_status"),
             daemon64Status = value("daemon_64_status"),
+            zygote32Status = value("zygote_32_status"),
+            daemon32Status = value("daemon_32_status"),
             initAgent = value("init_agent"),
             initTracerPid = value("init_tracer_pid"),
             version = value("version"),

@@ -78,7 +78,8 @@ internal fun ManagerSnapshot.providerSummary(): String {
     return when (zygisk.phase) {
         ZygiskPhase.ACTIVE -> when {
             !report.available || !report.injected -> "Unconfirmed"
-            report.monitorStatus.equals("tracing", true) && report.daemon64Status.equals("running", true) ->
+            (report.monitorAlive && report.daemonAlive) ||
+                (report.monitorStatus.equals("tracing", true) && report.daemon64Status.equals("running", true)) ->
                 "Injected · monitor and daemon running"
             else -> "Injected"
         }

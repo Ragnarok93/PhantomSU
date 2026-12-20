@@ -433,13 +433,17 @@ private fun ProviderStatus(snapshot: ManagerSnapshot, detailed: Boolean = false)
     val tone = when {
         snapshot.serviceDown -> colors.onSurfaceVariant
         zygisk.phase == ZygiskPhase.ACTIVE && zygisk.status.available && zygisk.injected -> colors.primary
-        zygisk.phase == ZygiskPhase.CONFLICT -> colors.error
+        zygisk.phase == ZygiskPhase.CONFLICT || zygisk.phase == ZygiskPhase.DEGRADED -> colors.error
         else -> colors.onSurface
     }
-    InfoRow(if (detailed) "State" else "Zygisk", snapshot.providerSummary(), tone)
+        InfoRow(if (detailed) "State" else "Zygisk", snapshot.providerSummary(), tone)
     if (snapshot.serviceDown) return
     if (zygisk.providerId.isNotBlank() && !zygisk.conflict) {
         InfoRow("Provider", listOf(zygisk.providerId, zygisk.providerVersion)
+            .filter { it.isNotBlank() }.joinToString(" · "))
+    }
+    if (detailed && zygisk.providerName.isNotBlank()) {
+        InfoRow("Provider name", listOf(zygisk.providerName, zygisk.adapter.takeIf { it.isNotBlank() }?.let { "adapter $it" }.orEmpty())
             .filter { it.isNotBlank() }.joinToString(" · "))
     }
     if (detailed && zygisk.phase in setOf(ZygiskPhase.DISABLED, ZygiskPhase.LEGACY_ONLY)) {
@@ -746,6 +750,21 @@ private fun AuthorizedApp(rule: PolicyRule, label: String, state: UiState, contr
                 )
             }
             OutlinedButton(onClick = { controller.revoke(rule.uid) }, enabled = !state.busy) { Text("Revoke") }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Umount modules", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                Text(
+                    "Hide the module overlay from this app (provider deny-list)",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = rule.pkg in state.snapshot.zygisk.umountPackages,
+                enabled = !state.busy && !state.snapshot.serviceDown,
+                onCheckedChange = { controller.setZygiskUmount(rule.pkg, it) },
+            )
         }
     }
 }
@@ -1300,6 +1319,16 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                 if (zygisk.selinuxEffectivePermissive) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.onSurface,
             )
+            if (!zygisk.rootExecAvailable) {
+                InfoRow(
+                    "Root executor",
+                    "Unavailable — srmd needs the root executor to start or stop Zygisk",
+                    MaterialTheme.colorScheme.error,
+                )
+            }
+            if (zygisk.detail.isNotBlank()) {
+                InfoRow("Detail", zygisk.detail, MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (zygisk.legacyProviders.isNotEmpty()) {
                 InfoRow(
                     "Legacy providers",
@@ -1309,7 +1338,8 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
             }
             if (zs.available) {
                 InfoRow("Monitor", "${zs.monitorStatus.ifEmpty { "-" }} · socket ${zs.monitorSocket.ifEmpty { "-" }}")
-                InfoRow("Zygote 64", zs.zygote64Status.ifEmpty { "-" })
+                InfoRow("Zygote 64", zs.zygote64Status.ifEmpty { "-" } + zs.zygote64Pid.takeIf { it.isNotEmpty() }?.let { " · pid $it" }.orEmpty())
+                if (zs.zygote32Pid.isNotEmpty()) InfoRow("Zygote 32", "pid ${zs.zygote32Pid}")
                 InfoRow("Daemon 64", zs.daemon64Status.ifEmpty { "-" })
                 if (zs.initTracerPid.isNotEmpty()) InfoRow("Init tracer pid", zs.initTracerPid)
                 if (zs.initAgent.isNotEmpty()) InfoRow("Init agent", zs.initAgent)
@@ -1325,20 +1355,39 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                     )
                 }
             }
+            if (zygisk.umountPackages.isNotEmpty()) {
+                InfoRow(
+                    "Umount modules for",
+                    zygisk.umountPackages.joinToString(", "),
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(8.dp))
-            Button(
-                enabled = !state.busy && zygisk.canInject,
-                onClick = { controller.startZygiskInjection() },
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(if (zygisk.injected) "Re-run Zygisk injection" else "Start Zygisk injection")
+                Button(
+                    enabled = !state.busy && zygisk.canInject && zygisk.rootExecAvailable,
+                    onClick = { controller.startZygiskInjection() },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(if (zygisk.injected) "Re-run Zygisk" else "Start Zygisk")
+                }
+                OutlinedButton(
+                    enabled = !state.busy && zygisk.canStop && zygisk.rootExecAvailable,
+                    onClick = { controller.stopZygiskInjection() },
+                ) {
+                    Text("Stop Zygisk")
+                }
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "Start runs the KernelSU-Next late-load path through srmd: load the effective-permissive policy " +
-                    "(enforce=1, zygote and system_server domains permissive) with the provider sepolicy.rule, " +
-                    "mount the module overlay, and run the provider's late-load.sh so its daemon injects zygote. " +
-                    "Success is shown only after srm su reads zygote_64_status=injected from the provider.",
+                "Start runs one srmd transaction (srm zygisk start): validate firmware and the root session, " +
+                    "select one compatible provider adapter, merge and validate its sepolicy.rule, apply the " +
+                    "effective-permissive policy, mount the module overlay, start the provider and wait for bounded " +
+                    "confirmation. Failure rolls back the provider and overlay. The supervisor tracks monitor, daemon, " +
+                    "Zygote PID and SELinux state. Set Umount modules on an app to hide the overlay from that app.",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -1,5 +1,7 @@
 @file:Suppress("UnstableApiUsage")
 
+import java.io.File
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -23,6 +25,56 @@ val gitVersionCode = runCatching {
 }.getOrElse {
     logger.warn("git rev-list failed (${it.message}); versionCode falls back to 1")
     1
+}
+
+val srmVersion = runCatching {
+    Regex("""#define\s+SRM_VERSION\s+"([^"]+)"""").find(rootProject.file("srm/src/srm.h").readText())?.groupValues?.get(1)
+}.getOrNull() ?: "0.0.0"
+
+val srmHarnessAssetsDir = layout.buildDirectory.dir("generated/srmHarnessAssets")
+val prepareSrmHarnessAssets = tasks.register("prepareSrmHarnessAssets") {
+    description = "Stage packaged SRM harness artifacts and a version/hash manifest."
+    val outDir = srmHarnessAssetsDir.get().asFile.resolve("srm")
+    val prebuilt = rootProject.file("srm/prebuilt/android")
+    val tools = rootProject.file("srm/tools")
+    val binaries = listOf("srmd", "srm", "ksud", "su", "bpf_diag", "libjailbreak.so", "libexecshim.so")
+    val scripts = listOf("gateway.sh", "boot_hook.sh", "module_install.sh")
+    val version = srmVersion
+    val managerVersion = appVersionName
+    val code = gitVersionCode
+    inputs.property("srmVersion", version)
+    inputs.property("managerVersion", managerVersion)
+    inputs.property("managerVersionCode", code)
+    inputs.files(binaries.map { File(prebuilt, it) } + scripts.map { File(tools, it) })
+    outputs.dir(srmHarnessAssetsDir)
+    doLast {
+        outDir.deleteRecursively()
+        outDir.mkdirs()
+        val names = binaries + scripts
+        val lines = mutableListOf(
+            "format=1",
+            "srm_version=$version",
+            "manager_version=$managerVersion",
+            "manager_version_code=$code",
+        )
+        for (name in names) {
+            val src = if (name in binaries) File(prebuilt, name) else File(tools, name)
+            check(src.isFile) { "missing SRM harness artifact: ${src.absolutePath}" }
+            val dest = File(outDir, name)
+            if (name in scripts) {
+                // Android's /system/bin/sh rejects CRLF scripts; always package LF.
+                dest.writeText(src.readText().replace("\r\n", "\n").replace('\r', '\n'))
+            } else {
+                src.copyTo(dest, overwrite = true)
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(dest.readBytes())
+                .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+            lines += "$name=$digest"
+        }
+        lines += "files=${names.joinToString(",")}"
+        File(outDir, "manifest.txt").writeText(lines.joinToString("\n", postfix = "\n"))
+    }
 }
 
 val buildInfoSrc = layout.buildDirectory.dir("generated/source/buildInfo")
@@ -84,6 +136,7 @@ android {
     sourceSets {
         named("main") {
             kotlin.directories.add(buildInfoSrc.get().asFile.absolutePath)
+            assets.srcDir(srmHarnessAssetsDir.get().asFile.absolutePath)
         }
     }
     val properties = Properties()
@@ -169,6 +222,14 @@ tasks.withType<Test>().configureEach {
 
 tasks.named("preBuild") {
     dependsOn(generateBuildInfo)
+}
+
+/* The packaged SRM harness assets only need pinned prebuilt artifacts, so this
+ * stays off preBuild and never requires the NDK for JVM unit tests. */
+tasks.matching { task ->
+    task.name.startsWith("merge") && task.name.endsWith("Assets")
+}.configureEach {
+    dependsOn(prepareSrmHarnessAssets)
 }
 
 /* The arm64 native payload is only needed by the tasks that merge/package the

@@ -1,0 +1,480 @@
+/* Host unit tests for the SRM backend pieces that do not need uid 0. */
+#include "srm.h"
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static int failures;
+static int checks;
+
+#define CHECK(cond, what) do { \
+    checks++; \
+    if (!(cond)) { failures++; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, what); } \
+} while (0)
+
+static void test_token(void) {
+    char a[SRM_TOKEN_LEN + 1], b[SRM_TOKEN_LEN + 1];
+    CHECK(srm_token_generate(a) == 0, "token generate");
+    CHECK(strlen(a) == SRM_TOKEN_LEN, "token length");
+    CHECK(srm_token_equal(a, a) == 1, "token equal self");
+    snprintf(b, sizeof(b), "%s", a);
+    b[0] = (b[0] == 'a') ? 'b' : 'a';
+    CHECK(srm_token_equal(a, b) == 0, "token mismatch detected");
+    CHECK(srm_token_equal(a, "short") == 0, "short token rejected");
+    CHECK(srm_token_equal(a, "") == 0, "empty token rejected");
+    char tok2[SRM_TOKEN_LEN + 1];
+    CHECK(srm_token_generate(tok2) == 0 && !srm_token_equal(a, tok2), "tokens differ");
+}
+
+static void test_policy(void) {
+    struct srm_policy p;
+    srm_policy_init(&p);
+    CHECK(srm_policy_lookup(&p, 10001, "com.example.app") == SRM_DENY, "default deny");
+    CHECK(srm_policy_parse_line(&p, "uid 10001 pkg com.example.app allow") == 0, "parse allow");
+    CHECK(srm_policy_lookup(&p, 10001, "com.example.app") == SRM_ALLOW, "lookup allow");
+    CHECK(srm_policy_lookup(&p, 10002, "com.example.app") == SRM_DENY, "other uid denied");
+    CHECK(srm_policy_parse_line(&p, "uid 10001 pkg com.example.app deny") == 0, "parse deny");
+    CHECK(srm_policy_lookup(&p, 10001, "com.example.app") == SRM_DENY, "deny overrides");
+    CHECK(srm_policy_parse_line(&p, "uid xx pkg a.b allow") == -1, "bad uid rejected");
+    CHECK(srm_policy_parse_line(&p, "uid 5 pkg bad/pkg allow") == -1, "bad pkg rejected");
+    CHECK(srm_policy_parse_line(&p, "uid 5 pkg a.b maybe") == -1, "bad decision rejected");
+    CHECK(srm_policy_parse_line(&p, "# comment") == 0, "comment skipped");
+
+    /* Duration: `until` and `once` parse, an expired grant reads as deny, and a
+     * one-shot rule is gone after the first successful use. */
+    CHECK(srm_policy_parse_line(&p, "uid 5 pkg a.timed allow until 1000") == 0, "parse until");
+    CHECK(srm_policy_lookup_at(&p, 5, "a.timed", 999) == SRM_ALLOW, "honoured before expiry");
+    CHECK(srm_policy_lookup_at(&p, 5, "a.timed", 1000) == SRM_DENY, "refused at expiry");
+    CHECK(srm_policy_parse_line(&p, "uid 5 pkg a.once allow once") == 0, "parse once");
+    CHECK(srm_policy_lookup(&p, 5, "a.once") == SRM_ALLOW, "once allows until used");
+    CHECK(srm_policy_consume(&p, 5, "a.once") == 1, "consume finds the rule");
+    CHECK(srm_policy_lookup(&p, 5, "a.once") == SRM_DENY, "consumed grant denies");
+    CHECK(srm_policy_parse_line(&p, "uid 5 pkg a.deny deny once") == -1, "duration on deny rejected");
+    /* Deny + timed grant + once grant on the same package: deny wins, and neither
+     * grant is spent, expired or otherwise consumed while it does. */
+    CHECK(srm_policy_parse_line(&p, "uid 9 pkg a.both allow until 2000") == 0, "timed grant");
+    CHECK(srm_policy_lookup_at(&p, 9, "a.both", 1500) == SRM_ALLOW, "grant honoured alone");
+    CHECK(srm_policy_parse_line(&p, "uid 9 pkg a.both deny") == 0, "veto written last");
+    CHECK(srm_policy_lookup_at(&p, 9, "a.both", 1500) == SRM_DENY, "veto outranks the timed grant");
+    CHECK(srm_policy_veto(&p, 9, "a.both") == 1, "a.both vetoed");
+    CHECK(srm_policy_clear_deny(&p, 9, "a.both") == 1, "veto removed");
+    CHECK(srm_policy_lookup_at(&p, 9, "a.both", 1500) == SRM_ALLOW, "unexpired grant restored");
+    CHECK(srm_policy_parse_line(&p, "uid 5 pkg a.bad allow until soon") == -1, "bad expiry rejected");
+    CHECK(srm_policy_parse_line(&p, "uid 7 pkg a.long allow until 4000000000") == 0, "long grant");
+
+    char path[256];
+    snprintf(path, sizeof(path), "/tmp/srm-test-policy-%d.conf", (int)getpid());
+    CHECK(srm_policy_save(&p, path) == 0, "policy save");
+    struct srm_policy q;
+    srm_policy_init(&q);
+    CHECK(srm_policy_load(&q, path) == 0, "policy load");
+    CHECK(q.count == p.count, "roundtrip count");
+    CHECK(srm_policy_lookup(&q, 10001, "com.example.app") == SRM_DENY, "roundtrip value");
+    struct srm_rule rr;
+    CHECK(srm_policy_rule(&q, 7, "a.long", &rr) == 0 && rr.expires_at == (time_t)4000000000,
+          "duration roundtrips");
+
+    /* A deny is a veto that lives beside a grant: writing the grant does not
+     * lift it, and only removing the deny rule does. */
+    CHECK(srm_policy_veto(&p, 10001, "com.example.app") == 1, "deny veto is in force");
+    CHECK(srm_policy_set_full(&p, 10001, "com.example.app", SRM_ALLOW, 0, 0) == 0,
+          "grant written beside the veto");
+    CHECK(srm_policy_lookup(&p, 10001, "com.example.app") == SRM_DENY, "veto outranks the grant");
+    CHECK(srm_policy_rule(&p, 10001, "com.example.app", NULL) == 0, "the grant is still stored");
+    CHECK(srm_policy_clear_deny(&p, 10001, "com.example.app") == 1, "clear_deny count");
+    CHECK(srm_policy_lookup(&p, 10001, "com.example.app") == SRM_ALLOW, "grant restored");
+    CHECK(srm_policy_veto(&p, 10001, "com.example.app") == 0, "veto gone");
+    CHECK(srm_policy_revoke(&p, 10001) == 1, "revoke count");
+    CHECK(srm_policy_lookup(&p, 10001, "com.example.app") == SRM_DENY, "revoked");
+    CHECK(srm_policy_rule(&p, 10001, "com.example.app", NULL) == -1, "revoke removed the grant");
+    uid_t pu[4];
+    char pp[4][SRM_PKG_MAX];
+    CHECK(srm_policy_purge_expired(&p, 2000, pu, pp, 4) == 2, "purge drops the expired grants");
+    CHECK(strcmp(pp[0], "a.timed") == 0, "purge names the grant");
+    CHECK(srm_policy_lookup(&p, 5, "a.timed") == SRM_DENY, "purged grant is gone");
+    unlink(path);
+    srm_policy_free(&p);
+    srm_policy_free(&q);
+}
+
+static void test_module_meta(void) {
+    CHECK(srm_module_id_valid("example-module") == 1, "valid id");
+    CHECK(srm_module_id_valid("../evil") == 0, "traversal rejected");
+    CHECK(srm_module_id_valid("") == 0, "empty rejected");
+    CHECK(srm_module_id_valid("bad/id") == 0, "slash rejected");
+
+    const char *prop =
+        "#MAGISK\nid=demo_module\nname=Demo Module\nversion=v1.2\n"
+        "versionCode=3\nauthor=tester\ndescription=\"A demo module\"\n";
+    struct srm_module_prop p;
+    CHECK(srm_module_prop_parse(prop, &p) == 0, "prop parse");
+    CHECK(!strcmp(p.id, "demo_module"), "prop id");
+    CHECK(!strcmp(p.name, "Demo Module"), "prop name");
+    CHECK(!strcmp(p.version, "v1.2"), "prop version");
+    CHECK(!strcmp(p.version_code, "3"), "prop versionCode");
+    CHECK(!strcmp(p.description, "A demo module"), "prop quoted description");
+    struct srm_module_prop bad;
+    CHECK(srm_module_prop_parse("name=NoId\n", &bad) == -1, "missing id rejected");
+    CHECK(srm_module_prop_parse("id=../x\n", &bad) == -1, "bad id rejected");
+
+    /* Every field Magisk requires must be present and well formed. */
+    CHECK(srm_module_prop_parse("id=a1\nversion=1\nversionCode=1\n", &bad) == -1,
+          "missing name rejected");
+    CHECK(srm_module_prop_parse("id=a1\nname=A\nversionCode=1\n", &bad) == -1,
+          "missing version rejected");
+    CHECK(srm_module_prop_parse("id=a1\nname=A\nversion=1\n", &bad) == -1,
+          "missing versionCode rejected");
+    CHECK(srm_module_prop_parse("id=a1\nname=A\nversion=1\nversionCode=v2\n", &bad) == -1,
+          "non-numeric versionCode rejected");
+    CHECK(srm_module_prop_parse("id=a1\nname=A\nversion=1\nversionCode=7\n", &bad) == 0,
+          "minimal valid module accepted");
+    CHECK(!strcmp(bad.version_code, "7"), "versionCode kept as text");
+}
+
+static void test_module_lifecycle(void) {
+    char root[256], src[256];
+    snprintf(root, sizeof(root), "/tmp/srm-mods-%d", (int)getpid());
+    snprintf(src, sizeof(src), "/tmp/srm-src-%d", (int)getpid());
+    char cmd[512];
+    snprintf(cmd, sizeof(cmd), "rm -rf %s %s && mkdir -p %s/system/bin %s", root, src, src, root);
+    if (system(cmd) != 0) { CHECK(0, "fixture setup"); return; }
+    char prop_path[512];
+    snprintf(prop_path, sizeof(prop_path), "%s/module.prop", src);
+    FILE *f = fopen(prop_path, "we");
+    if (f) {
+        fputs("id=fixture\nname=Fixture\nversion=1.0\nversionCode=1\n", f);
+        fclose(f);
+    }
+    snprintf(cmd, sizeof(cmd), "printf '#!/bin/sh\\necho fixture\\n' > %s/system/bin/fixture.sh", src);
+    if (system(cmd) != 0) { CHECK(0, "fixture script"); return; }
+
+    char err[128] = {0};
+    CHECK(srm_module_install(root, src, "uid=2000", err, sizeof(err)) == 0, "install");
+    char ids[8][SRM_ID_MAX];
+    int n = srm_module_list(root, ids, 8);
+    CHECK(n == 1 && !strcmp(ids[0], "fixture"), "list after install");
+
+    char dir[512], flag[512];
+    snprintf(dir, sizeof(dir), "%s/fixture", root);
+    struct srm_module_prop p;
+    CHECK(srm_module_prop_read(dir, &p) == 0 && !strcmp(p.id, "fixture"), "read installed prop");
+    snprintf(cmd, sizeof(cmd), "test -f %s/system/bin/fixture.sh", dir);
+    CHECK(system(cmd) == 0, "payload copied");
+
+    CHECK(srm_module_enable(root, "fixture", 0, err, sizeof(err)) == 0, "disable");
+    snprintf(flag, sizeof(flag), "%s/disable", dir);
+    CHECK(access(flag, F_OK) == 0, "disable flag present");
+    CHECK(srm_module_enable(root, "fixture", 1, err, sizeof(err)) == 0, "enable");
+    CHECK(access(flag, F_OK) != 0, "disable flag removed");
+
+    CHECK(srm_module_remove(root, "fixture", 0, err, sizeof(err)) == 0, "mark removal");
+    snprintf(flag, sizeof(flag), "%s/remove", dir);
+    CHECK(access(flag, F_OK) == 0, "remove flag present");
+    CHECK(srm_module_restore(root, "fixture", err, sizeof(err)) == 0, "restore pending removal");
+    CHECK(access(flag, F_OK) != 0, "remove flag cleared by restore");
+    CHECK(srm_module_restore(root, "fixture", err, sizeof(err)) == -1, "restore without marker refused");
+    CHECK(srm_module_remove(root, "fixture", 0, err, sizeof(err)) == 0, "mark removal again");
+    CHECK(srm_module_remove(root, "fixture", 1, err, sizeof(err)) == 0, "remove now");
+    CHECK(access(dir, F_OK) != 0, "module dir gone");
+
+    /* Duplicate id: blocked when it would downgrade, allowed as an upgrade. */
+    snprintf(cmd, sizeof(cmd),
+             "printf 'id=fixture\\nname=Fixture\\nversion=1.0\\nversionCode=1\\n' > %s/module.prop", src);
+    if (system(cmd) != 0) CHECK(0, "reinstall fixture");
+    CHECK(srm_module_install(root, src, "uid=2000", err, sizeof(err)) == 0,
+          "reinstall for duplicate test");
+    snprintf(cmd, sizeof(cmd),
+             "printf 'id=fixture\\nname=Fixture\\nversion=0.5\\nversionCode=0\\n' > %s/module.prop", src);
+    if (system(cmd) != 0) CHECK(0, "downgrade fixture");
+    CHECK(srm_module_install(root, src, "uid=2000", err, sizeof(err)) == -1,
+          "downgrade refused");
+    CHECK(strstr(err, "downgrade") != NULL, "downgrade reason reported");
+    snprintf(cmd, sizeof(cmd),
+             "printf 'id=fixture\\nname=Fixture\\nversion=1.1\\nversionCode=2\\n' > %s/module.prop", src);
+    if (system(cmd) != 0) CHECK(0, "upgrade fixture");
+    CHECK(srm_module_install(root, src, "uid=2000", err, sizeof(err)) == 0,
+          "upgrade accepted");
+    CHECK(srm_module_prop_read(dir, &p) == 0 && !strcmp(p.version, "1.1"), "upgrade applied");
+
+    CHECK(srm_module_remove(root, "../etc", 1, err, sizeof(err)) == -1, "traversal remove rejected");
+    CHECK(srm_module_install(root, "/tmp/does-not-exist", "x", err, sizeof(err)) == -1,
+          "missing source rejected");
+    snprintf(cmd, sizeof(cmd), "rm -rf %s %s", root, src);
+    if (system(cmd) != 0) CHECK(0, "fixture cleanup");
+}
+
+static void test_proto(void) {
+    struct srm_request r;
+    char line[512];
+    snprintf(line, sizeof(line), "SRM1 %s 10001 auth com.example.app\n",
+             "0123456789abcdef0123456789abcdef");
+    CHECK(srm_request_parse(line, &r) == 0, "parse request");
+    CHECK(r.uid == 10001, "uid parsed");
+    CHECK(!strcmp(r.op, "auth"), "op parsed");
+    CHECK(!strcmp(r.arg1, "com.example.app"), "arg parsed");
+
+    /* The wire always ends with a session token; "S0" means "no session" and
+     * must not end up inside arg2 (it would corrupt a written package name). */
+    snprintf(line, sizeof(line), "SRM1 %s 2000 grant 10123 com.example.other S0\n",
+             "0123456789abcdef0123456789abcdef");
+    CHECK(srm_request_parse(line, &r) == 0, "parse grant request");
+    CHECK(!strcmp(r.arg2, "com.example.other"), "package arg has no session tail");
+    CHECK(r.arg3[0] == 0, "no session id for S0");
+    snprintf(line, sizeof(line), "SRM1 %s 2000 modules - - S7\n",
+             "0123456789abcdef0123456789abcdef");
+    CHECK(srm_request_parse(line, &r) == 0, "parse module request");
+    CHECK(!strcmp(r.arg3, "7"), "session id parsed from S7");
+    /* The caller's pid rides in a trailing P<pid> token (the TCP transport
+     * cannot read it from the socket) and must not leak into a package name. */
+    snprintf(line, sizeof(line), "SRM1 %s 2000 open com.example.app - S0 P4242\n",
+             "0123456789abcdef0123456789abcdef");
+    CHECK(srm_request_parse(line, &r) == 0, "parse request with pid");
+    CHECK(r.pid == 4242, "caller pid parsed");
+    CHECK(!strcmp(r.arg2, "com.example.app") || r.arg2[0] == 0, "pid not kept in arg2");
+    CHECK(!strcmp(r.arg1, "com.example.app"), "package arg intact with pid present");
+
+    /* A shell command keeps its full length: arg2 is SRM_PKG_MAX (128) and used
+     * to cut every `su -c '<long script>'` at 127 bytes without an error. */
+    char longline[1024];
+    char longcmd[700];
+    memset(longcmd, 'x', sizeof(longcmd));
+    longcmd[0] = 'e';
+    longcmd[sizeof(longcmd) - 1] = 0;
+    snprintf(longline, sizeof(longline), "SRM1 %s 2000 shell 5 %s\n",
+             "0123456789abcdef0123456789abcdef", longcmd);
+    CHECK(srm_request_parse(longline, &r) == 0, "parse long shell command");
+    CHECK(strlen(r.cmd) == strlen(longcmd), "shell command is not truncated");
+    CHECK(!strcmp(r.cmd, longcmd), "shell command kept whole");
+    CHECK(strlen(r.arg2) == 127, "arg2 stays bounded for old readers");
+
+    CHECK(srm_request_parse("SRM2 0123 5 ping", &r) == -1, "wrong version rejected");
+    CHECK(srm_request_parse("SRM1 short 5 ping", &r) == -1, "short token rejected");
+    CHECK(srm_request_parse("SRM1 0123456789abcdef0123456789abcdef abc ping", &r) == -1,
+          "bad uid rejected");
+    CHECK(srm_request_parse("", &r) == -1, "empty rejected");
+}
+
+/* TCP has no SO_PEERCRED; the uid must come from the kernel's socket table.
+ * This exercises the real parser over a real loopback connection, with the
+ * table path redirected through SRM_PROC. */
+static void test_tcp_peer_uid(void) {
+    int ls = socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(ls >= 0, "tcp test listener");
+    if (ls < 0) return;
+    struct sockaddr_in a = {0};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(0x7f000001u);
+    CHECK(bind(ls, (struct sockaddr *)&a, sizeof(a)) == 0, "tcp test bind");
+    CHECK(listen(ls, 4) == 0, "tcp test listen");
+    socklen_t al = sizeof(a);
+    CHECK(getsockname(ls, (struct sockaddr *)&a, &al) == 0, "tcp test port");
+    int cf = socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(connect(cf, (struct sockaddr *)&a, sizeof(a)) == 0, "tcp test connect");
+    int sf = accept(ls, NULL, NULL);
+    CHECK(sf >= 0, "tcp test accept");
+    struct sockaddr_in ca = {0};
+    socklen_t cl = sizeof(ca);
+    CHECK(getsockname(cf, (struct sockaddr *)&ca, &cl) == 0, "tcp client port");
+
+    char root[256], dir[300], path[340];
+    snprintf(root, sizeof(root), "/tmp/srm-tcp-%d", (int)getpid());
+    snprintf(dir, sizeof(dir), "%s/net", root);
+    char cmd[420];
+    snprintf(cmd, sizeof(cmd), "rm -rf %s && mkdir -p %s", root, dir);
+    if (system(cmd) != 0) { CHECK(0, "tcp fixture setup"); return; }
+    snprintf(path, sizeof(path), "%s/tcp", dir);
+    FILE *f = fopen(path, "we");
+    if (f) {
+        fprintf(f, "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n");
+        fprintf(f, "   0: 0100007F:%04X 0100007F:%04X 01 00000000:00000000 00:00000000 00000000 10123 0 1 1\n",
+                (unsigned)ntohs(ca.sin_port), (unsigned)ntohs(a.sin_port));
+        fprintf(f, "   1: 0100007F:0001 0100007F:%04X 01 00000000:00000000 00:00000000 00000000 10099 0 2 1\n",
+                (unsigned)ntohs(a.sin_port));
+        fclose(f);
+    }
+    setenv("SRM_PROC", root, 1);
+    uid_t u = (uid_t)-1;
+    CHECK(srm_tcp_peer_uid(sf, &u) == 0 && u == 10123, "tcp uid from socket table");
+
+    /* No row for this connection: refuse rather than fall back to the claim. */
+    snprintf(cmd, sizeof(cmd), "rm -f %s", path);
+    if (system(cmd) != 0) { /* best effort */ }
+    u = (uid_t)-1;
+    CHECK(srm_tcp_peer_uid(sf, &u) != 0, "tcp uid missing when table has no row");
+    unsetenv("SRM_PROC");
+    snprintf(cmd, sizeof(cmd), "rm -rf %s", root);
+    if (system(cmd) != 0) { /* best effort */ }
+    close(sf); close(cf); close(ls);
+}
+
+/* The package a caller is authorized as comes from its own process, never from
+ * the request. These checks pin that resolution against a fake /proc tree. */
+static void write_file_bytes(const char *path, const void *data, size_t n) {
+    FILE *f = fopen(path, "we");
+    if (!f) return;
+    fwrite(data, 1, n, f);
+    fclose(f);
+}
+
+static void test_peer_identity(void) {
+    char root[256], cmdline[300], status[300], cmd[600];
+    snprintf(root, sizeof(root), "/tmp/srm-proc-%d", (int)getpid());
+    snprintf(cmd, sizeof(cmd), "rm -rf %s && mkdir -p %s/4242 %s/4243 %s/4244 %s/4245",
+             root, root, root, root, root);
+    if (system(cmd) != 0) { CHECK(0, "peer fixture setup"); return; }
+
+    snprintf(cmdline, sizeof(cmdline), "%s/4242/cmdline", root);
+    snprintf(status, sizeof(status), "%s/4242/status", root);
+    write_file_bytes(cmdline, "com.example.app\0", 16);
+    write_file_bytes(status, "Name:\tcom.example.app\nUid:\t10123\t10123\t10123\t10123\n", 57);
+
+    snprintf(cmdline, sizeof(cmdline), "%s/4243/cmdline", root);
+    snprintf(status, sizeof(status), "%s/4243/status", root);
+    write_file_bytes(cmdline, "/system/bin/sh\0", 14);
+    write_file_bytes(status, "Uid:\t10123\t10123\t10123\t10123\n", 34);
+
+    snprintf(cmdline, sizeof(cmdline), "%s/4244/cmdline", root);
+    snprintf(status, sizeof(status), "%s/4244/status", root);
+    write_file_bytes(cmdline, "/data/local/tmp/gl/a55_root_client\0", 34);
+    write_file_bytes(status, "Uid:\t2000\t2000\t2000\t2000\n", 30);
+
+    snprintf(cmdline, sizeof(cmdline), "%s/4245/cmdline", root);
+    snprintf(status, sizeof(status), "%s/4245/status", root);
+    write_file_bytes(cmdline, "/data/app/~~x/com.example.other-y/base.apk\0", 44);
+    write_file_bytes(status, "Uid:\t10124\t10124\t10124\t10124\n", 34);
+
+    setenv("SRM_PROC", root, 1);
+    char pkg[SRM_PKG_MAX];
+    CHECK(srm_peer_package(4242, 10123, pkg, sizeof(pkg)) == 0 &&
+          !strcmp(pkg, "com.example.app"), "package resolves from peer cmdline");
+    CHECK(srm_peer_package(4242, 10124, pkg, sizeof(pkg)) == -1,
+          "pid whose status uid differs is refused");
+    CHECK(srm_peer_package(4243, 10123, pkg, sizeof(pkg)) == -1,
+          "a shell cmdline is not a package");
+    CHECK(srm_peer_package(4244, 2000, pkg, sizeof(pkg)) == -1,
+          "a binary path is not a package");
+    CHECK(srm_peer_package(4245, 10124, pkg, sizeof(pkg)) == -1,
+          "an apk path is not a package");
+    CHECK(srm_peer_package(9999, 10123, pkg, sizeof(pkg)) == -1,
+          "unknown pid is refused");
+    unsetenv("SRM_PROC");
+
+    CHECK(srm_package_valid("com.example.app") == 1, "package accepted");
+    CHECK(srm_package_valid("shell") == 0, "dotless name rejected");
+    CHECK(srm_package_valid("com..example") == 0, "double dot rejected");
+    CHECK(srm_package_valid("com.example/bad") == 0, "slash rejected");
+    CHECK(srm_package_valid("") == 0, "empty rejected");
+    snprintf(cmd, sizeof(cmd), "rm -rf %s", root);
+    if (system(cmd) != 0) { /* fixture cleanup is best effort */ }
+}
+
+/* The device path (a shell script run by the delegated child) and the test
+ * fallback (in-process C) must produce the same tree. This pins that: same
+ * destination, same files, same modes, same marker text, same downgrade rule. */
+static void test_module_install_parity(void) {
+    char root_c[256], root_s[256], src[256], cmd[1024], err[128] = {0};
+    int pid = (int)getpid();
+    snprintf(root_c, sizeof(root_c), "/tmp/srm-par-c-%d", pid);
+    snprintf(root_s, sizeof(root_s), "/tmp/srm-par-s-%d", pid);
+    snprintf(src, sizeof(src), "/tmp/srm-par-src-%d", pid);
+    snprintf(cmd, sizeof(cmd), "rm -rf %s %s %s && mkdir -p %s/system/bin %s %s",
+             root_c, root_s, src, src, root_c, root_s);
+    if (system(cmd) != 0) { CHECK(0, "parity fixture setup"); return; }
+    snprintf(cmd, sizeof(cmd),
+             "printf 'id=parity\\nname=Parity\\nversion=1.0\\nversionCode=1\\n' > %s/module.prop",
+             src);
+    if (system(cmd) != 0) { CHECK(0, "parity prop"); return; }
+    snprintf(cmd, sizeof(cmd), "printf 'payload\\n' > %s/system/bin/p", src);
+    if (system(cmd) != 0) { CHECK(0, "parity payload"); return; }
+
+    /* Fallback: in-process copy. */
+    CHECK(srm_module_install(root_c, src, "uid=2000", err, sizeof(err)) == 0,
+          "parity: fallback install");
+
+    /* Device path: the exact script srmd runs, executed by a shell. */
+    char script[SRM_MAX_LINE * 3];
+    err[0] = 0;
+    CHECK(srm_module_install_script(root_s, src, "uid=2000", script, sizeof(script), err,
+                                    sizeof(err)) == 0,
+          "parity: script built");
+    CHECK(system(script) == 0, "parity: script install");
+
+    char dir_c[512], dir_s[512];
+    snprintf(dir_c, sizeof(dir_c), "%s/parity", root_c);
+    snprintf(dir_s, sizeof(dir_s), "%s/parity", root_s);
+    struct srm_module_prop pc, ps;
+    CHECK(srm_module_prop_read(dir_c, &pc) == 0, "parity: fallback prop");
+    CHECK(srm_module_prop_read(dir_s, &ps) == 0, "parity: script prop");
+    CHECK(!strcmp(pc.id, ps.id) && !strcmp(pc.version, ps.version), "parity: prop matches");
+
+    char f_c[600], f_s[600];
+    snprintf(f_c, sizeof(f_c), "%s/system/bin/p", dir_c);
+    snprintf(f_s, sizeof(f_s), "%s/system/bin/p", dir_s);
+    struct stat st_c, st_s;
+    CHECK(stat(f_c, &st_c) == 0 && stat(f_s, &st_s) == 0, "parity: payload present both ways");
+    CHECK((st_c.st_mode & 07777) == (st_s.st_mode & 07777), "parity: payload mode matches");
+    snprintf(f_c, sizeof(f_c), "%s/module.prop", dir_c);
+    snprintf(f_s, sizeof(f_s), "%s/module.prop", dir_s);
+    CHECK(stat(f_c, &st_c) == 0 && stat(f_s, &st_s) == 0, "parity: prop present both ways");
+    CHECK((st_c.st_mode & 07777) == (st_s.st_mode & 07777), "parity: prop mode matches");
+
+    char m_c[600], m_s[600], body_c[64] = {0}, body_s[64] = {0};
+    snprintf(m_c, sizeof(m_c), "%s/srm_install.txt", dir_c);
+    snprintf(m_s, sizeof(m_s), "%s/srm_install.txt", dir_s);
+    FILE *fc = fopen(m_c, "re");
+    FILE *fs = fopen(m_s, "re");
+    CHECK(fc && fs, "parity: marker present both ways");
+    if (fc) { if (!fgets(body_c, sizeof(body_c), fc)) body_c[0] = 0; fclose(fc); }
+    if (fs) { if (!fgets(body_s, sizeof(body_s), fs)) body_s[0] = 0; fclose(fs); }
+    CHECK(!strcmp(body_c, body_s), "parity: marker text matches");
+
+    /* Same downgrade rule on both paths. */
+    snprintf(cmd, sizeof(cmd),
+             "printf 'id=parity\\nname=Parity\\nversion=0.5\\nversionCode=0\\n' > %s/module.prop",
+             src);
+    if (system(cmd) != 0) CHECK(0, "parity downgrade fixture");
+    err[0] = 0;
+    CHECK(srm_module_install(root_c, src, "uid=2000", err, sizeof(err)) == -1,
+          "parity: fallback refuses downgrade");
+    CHECK(strstr(err, "downgrade") != NULL, "parity: fallback downgrade reason");
+    err[0] = 0;
+    CHECK(srm_module_install_script(root_s, src, "uid=2000", script, sizeof(script), err,
+                                    sizeof(err)) == -1,
+          "parity: script refuses downgrade");
+    CHECK(strstr(err, "downgrade") != NULL, "parity: script downgrade reason");
+
+    /* Empty id is refused by both before any write. */
+    snprintf(cmd, sizeof(cmd), "printf 'id=bad/../x\\nname=B\\nversion=1\\nversionCode=1\\n' > %s/module.prop",
+             src);
+    if (system(cmd) != 0) CHECK(0, "parity bad-id fixture");
+    err[0] = 0;
+    CHECK(srm_module_install(root_c, src, "uid=2000", err, sizeof(err)) == -1,
+          "parity: fallback refuses bad id");
+    err[0] = 0;
+    CHECK(srm_module_install_script(root_s, src, "uid=2000", script, sizeof(script), err,
+                                    sizeof(err)) == -1,
+          "parity: script refuses bad id");
+
+    snprintf(cmd, sizeof(cmd), "rm -rf %s %s %s", root_c, root_s, src);
+    if (system(cmd) != 0) { /* cleanup is best effort */ }
+}
+
+int main(void) {
+    test_token();
+    test_policy();
+    test_peer_identity();
+    test_tcp_peer_uid();
+    test_module_meta();
+    test_module_lifecycle();
+    test_module_install_parity();
+    test_proto();
+    printf("%s: %d checks, %d failures\n", failures ? "test_srm FAILED" : "test_srm ok",
+           checks, failures);
+    return failures ? 1 : 0;
+}

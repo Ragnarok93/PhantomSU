@@ -104,6 +104,15 @@ tasks.register<Exec>("buildGhostlockNative") {
     outputs.file(file("build/native/ghostlock"))
 }
 
+tasks.register<Exec>("buildSrmHarness") {
+    description = "Rebuild the arm64 SRM harness artifacts from srm/ source (then update srm/prebuilt/android)."
+    workingDir(file("srm"))
+    val ndk = resolveNdkDir()
+    commandLine("make", "NDK_ROOT=$ndk", "android")
+    environment("ANDROID_NDK_HOME", ndk)
+    environment("ANDROID_NDK_ROOT", ndk)
+}
+
 tasks.register<Copy>("prepareGhostlockJniLibs") {
     description = "prepareGhostlockJniLibs"
     dependsOn("buildGhostlockNative")

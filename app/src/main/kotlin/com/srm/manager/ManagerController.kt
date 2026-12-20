@@ -137,8 +137,16 @@ class ManagerController(
      * effective-permissive policy (zygote included) + module overlay + provider
      * late-load.sh, then verifies the provider reports zygote64 injected.
      */
-    fun startZygiskInjection() = act("Zygisk injection") {
+    fun startZygiskInjection() = act("Zygisk start") {
         repository.startZygiskInjection(_state.value.sessionId, _state.value.sessionPkg)
+    }
+
+    fun stopZygiskInjection() = act("Zygisk stop") {
+        repository.stopZygiskInjection()
+    }
+
+    fun setZygiskUmount(pkg: String, enabled: Boolean) = act(if (enabled) "Umount $pkg" else "Mount $pkg") {
+        repository.setZygiskUmount(pkg, enabled)
     }
 
     fun setModuleEnabled(id: String, enable: Boolean) {

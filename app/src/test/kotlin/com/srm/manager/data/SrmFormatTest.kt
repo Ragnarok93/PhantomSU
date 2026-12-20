@@ -440,15 +440,70 @@ class SrmFormatTest {
 
         val oneLine = SrmFormat.parseZygiskStatus(
             "monitor_socket=alive monitor_status=tracing zygote_64_status=injected " +
-                "daemon_64_status=running root_implementation=KernelSU modules_count=2",
+                "daemon_64_status=running zygote_32_status=injected daemon_32_status=running " +
+                "root_implementation=KernelSU modules_count=2",
         )!!
         assertEquals("injected", oneLine.zygote64Status)
         assertEquals("running", oneLine.daemon64Status)
+        assertEquals("injected", oneLine.zygote32Status)
+        assertEquals("running", oneLine.daemon32Status)
         assertEquals("KernelSU", oneLine.rootImplementation)
         assertEquals("2", oneLine.modulesCount)
 
         assertNull(SrmFormat.parseZygiskStatus("NyaZygisk: not running (missing /data/system_de/nyazygisk/module.prop)"))
         assertNull(SrmFormat.parseZygiskStatus(""))
+    }
+
+    @Test
+    fun normalizedZygiskStateParsesAdapterFieldsAndUmountPolicy() {
+        val state = SrmFormat.parseZygiskState(
+            "phase=degraded state=DEGRADED provider=zygisksu adapter=nyazygisk " +
+                "provider_name=NyaZygisk provider_version=v2.7%20(439) providers=1 compatible=1 " +
+                "legacy=rezygisk unsupported=other conflict=0 disabled=0 selinux_effective=permissive " +
+                "selinux_mode=Enforcing monitor_alive=1 daemon_alive=0 running=0 injected=0 " +
+                "monitor_socket=alive monitor_status=tracing zygote64_status=injected " +
+                "daemon64_status=stopped zygote32_status=not_injected daemon32_status=stopped " +
+                "zygote32_injected=0 zygote64_pid=931 zygote32_pid=- init_tracer_pid=18881 " +
+                "init_agent=0 root_implementation=KernelSU modules_count=1 " +
+                "modules_list=%5B%7B%22name%22%3A%22zygisk-assistant%22%7D%5D " +
+                "module_names=zygisk-assistant provider_bin=%2Fdata%2Fadb%2Fmodules%2Fzygisksu%2Fbin " +
+                "root_exec=0 probe_ok=1 legacy_ids=rezygisk,oldzygisk unsupported_ids=other " +
+                "umount=com.example.app,com.example.two detail=provider%20daemon%20not%20alive",
+        )!!
+        assertEquals(ZygiskPhase.DEGRADED, state.phase)
+        assertEquals("zygisksu", state.providerId)
+        assertEquals("NyaZygisk", state.providerName)
+        assertEquals("nyazygisk", state.adapter)
+        assertEquals("v2.7 (439)", state.providerVersion)
+        assertEquals(listOf("rezygisk", "oldzygisk"), state.legacyProviders)
+        assertEquals(listOf("com.example.app", "com.example.two"), state.umountPackages)
+        assertTrue(state.selinuxEffectivePermissive)
+        assertTrue(state.canInject)
+        assertTrue(state.canStop)
+        assertTrue(state.status.normalized)
+        assertFalse(state.status.injected)
+        assertFalse(state.status.running)
+        assertEquals("931", state.status.zygote64Pid)
+        assertEquals("not_injected", state.status.zygote32Status)
+        assertEquals("stopped", state.status.daemon32Status)
+        assertEquals(false, state.status.zygote32Injected)
+        assertEquals("provider daemon not alive", state.detail)
+        assertFalse(state.rootExecAvailable)
+        assertTrue(state.status.moduleNames.contains("zygisk-assistant"))
+
+        assertEquals(ZygiskPhase.ACTIVE, SrmFormat.parseZygiskState("phase=active injected=1")!!.phase)
+        val bit64Only = SrmFormat.parseZygiskState(
+            "phase=active injected=1 zygote32_status=- daemon32_status=- " +
+                "zygote32_injected=0",
+        )!!
+        assertEquals(ZygiskPhase.ACTIVE, bit64Only.phase)
+        assertEquals("", bit64Only.status.zygote32Status)
+        assertEquals(false, bit64Only.status.zygote32Injected)
+        assertEquals(ZygiskPhase.STARTING, SrmFormat.parseZygiskState("phase=starting")!!.phase)
+        assertEquals(ZygiskPhase.STOPPING, SrmFormat.parseZygiskState("phase=stopping")!!.phase)
+        assertEquals(ZygiskPhase.NEEDS_PERMISSIVE, SrmFormat.parseZygiskState("phase=needs-permissive")!!.phase)
+        assertNull(SrmFormat.parseZygiskState("ERR zygisk status failed"))
+        assertNull(SrmFormat.parseZygiskState(""))
     }
 
     @Test

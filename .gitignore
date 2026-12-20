@@ -15,6 +15,16 @@ build/
 __pycache__
 /devices
 target/
+
+# SRM harness host build outputs (the pinned android artifacts live in
+# srm/prebuilt/android and are packaged by the app).
+/srm/out/
+/srm/srmd
+/srm/srm
+/srm/ksud
+/srm/su
+/srm/bpf_diag
+/srm/test_*
 *.jks
 *.keystore
 /.codex/

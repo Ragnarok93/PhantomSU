@@ -33,7 +33,7 @@ Device-proven on `SM-G986U1`, kernel `4.19.113-27095354`, build
 | Jailbreak mode: effective-permissive policy, module overlay | Works (`srm jailbreak activate`; overlay covers app processes forked after the mount) |
 | Module ZIP install, `customize.sh`, late-load stages, module ELF helpers | Works (`late-load` and `post-mount` blocking; `service` and `boot-completed` non-blocking; `post-fs-data` is skipped in late-load mode) |
 | `su` for approved apps | Works (test app with a permanent grant: `su -c id` → uid 0, `su -v` → PhantomSU) |
-| Zygisk | Real late-load injection through providers with `late-load.sh` (NyaZygisk v2.7); old post-fs-data-only ReZygisk v1.0.0 is skipped. The manager selects one enabled late-load provider, probes real provider status via `srm su`, and starts `srm jailbreak activate`; there is no built-in kernel injector. |
+| Zygisk | Provider-driven late-load transactions via `srm zygisk start|stop|status`, with a NyaZygisk adapter, supervisor state machine, rollback and per-app `Umount modules` policy. Host-tested; real-provider injection and the supervisor lifecycle still need device validation. Old post-fs-data-only ReZygisk is rejected; there is no built-in kernel injector. |
 
 The exact artifacts, digests, commands and screenshots are in
 [BUILD-CHECKPOINT.md](BUILD-CHECKPOINT.md).
@@ -60,6 +60,13 @@ PhantomSU app (uid 101xx)
 - After a successful arm the app starts the daemon itself with the cold-start
   line, waits for `srm ping`, and refreshes every page. `Retry` does the same from
   the down state.
+- The SRM harness is part of this repository and the APK. `srm/` holds the C
+  sources, tools and tests; pinned arm64 binaries live in `srm/prebuilt/android/`.
+  Gradle stages them with `gateway.sh`, `boot_hook.sh`, `module_install.sh` and a
+  version/hash `manifest.txt` as `assets/srm/`. Before the first gateway call,
+  `HarnessDeployer` verifies the manifest hashes, stages `/data/local/tmp/srm.next`,
+  preserves `db/` and `pfd/`, swaps the directory with rollback, and stops the old
+  `srmd` so the next start runs the new binary.
 
 ## Requirements
 
@@ -69,9 +76,9 @@ PhantomSU app (uid 101xx)
 - Android 12 or later (minSdk 31), arm64-v8a.
 - [Shizuku](https://github.com/RikkaApps/Shizuku) running as shell, with the app's
   permission granted. The transport cannot start itself on this firmware.
-- The device side of the harness at `/data/local/tmp/srm` (`srm`, `srmd`, `ksud`,
-  `gateway.sh`) and the chain at `/data/local/tmp/gl`. Those come from the
-  GhostLock harness tree, not from this repository.
+- The SRM harness is deployed by the manager from the APK to
+  `/data/local/tmp/srm`. The GhostLock chain at `/data/local/tmp/gl` still comes
+  from the GhostLock exploit staging path.
 
 ## Build
 
@@ -97,7 +104,13 @@ printf 'sdk.dir=%s\nndk.dir=%s\n' "$ANDROID_HOME" "$ANDROID_HOME/ndk/27.2.124790
   `libperf_target.so` and `libhybrid_exp32.so` in the same directory. Those
   four helper files are ignored by git and must be present before the build.
   The g49 runner scripts are in `app/src/main/assets/gl/`.
-- `:app:testDebugUnitTest` runs 141 JVM/Robolectric tests and needs no NDK.
+- `:app:testDebugUnitTest` runs JVM/Robolectric tests (including the SRM
+  deployer, Zygisk status parser and repository contract tests) and needs no NDK.
+- The SRM harness source builds on host with `make -C srm test-c` (C unit and
+  daemon integration tests). To rebuild the pinned arm64 artifacts, run
+  `srm/tools/update_prebuilt.sh` with `NDK_ROOT` set; then run
+  `:app:prepareSrmHarnessAssets` or assemble the APK. `srm/prebuilt/android/SHA256SUMS`
+  pins the packaged binaries.
 - A release build (`:app:assembleRelease`) is R8-shrunk and drops resources, so it
   is much smaller than a debug build.
 
@@ -144,14 +157,17 @@ because the chain does not: `srmd` only runs with a live uid-0 client.
   `/system` in the zygote mount namespaces. It affects apps forked after the
   mount. SELinux stays `Enforcing` (`enforce=1`); permissive is per-domain in the
   loaded policy, never an enforce write.
-- **Zygisk injection via late-load provider.** There is no built-in kernel
-  injector; a Zygisk provider that ships `late-load.sh` (such as NyaZygisk
-  v2.7) starts during `srm jailbreak activate` under the effective-permissive
-  policy and injects zygote. The manager selects one enabled late-load
-  provider, runs that activation path, and reports success only after
-  `srm su` reads `zygote_64_status=injected` and SELinux effective permission
-  is still permissive. Old providers with only `post-fs-data.sh` (installed
-  ReZygisk v1.0.0) are skipped, as in KernelSU-Next late-load.
+- **Zygisk is provider-driven late-load only.** `srmd` owns the transaction:
+  firmware/kernel check, root session check, provider detection, adapter
+  selection, `sepolicy.rule` merge and validation, effective-permissive policy,
+  Zygote overlay mount, provider start, bounded status confirmation and
+  rollback. `srm zygisk status` is normalized; `srm zygisk umount <pkg> on|off`
+  writes the per-app unmount policy. The NyaZygisk adapter is implemented; other
+  providers are reported unsupported until their late-load behavior and adapter
+  are verified. Old providers with only `post-fs-data.sh` (installed ReZygisk
+  v1.0.0) are rejected, as in KernelSU-Next late-load. Real injection, Zygote
+  restart reattachment and root-loss behavior require device validation; see
+  [docs/zygisk.md](docs/zygisk.md).
 - **`post-fs-data` is skipped in late-load mode.** ZIP install runs
   `customize.sh`; `system.prop`, `late-load.sh`/`late-load.d`,
   `post-mount.sh`/`post-mount.d`, `service.sh`/`service.d` and
@@ -184,6 +200,7 @@ because the chain does not: `srmd` only runs with a live uid-0 client.
 | Path | Contents |
 | --- | --- |
 | `app/` | Android app: UI, profiles, Shizuku transport, the SRM manager (`com.srm.manager`) |
+| `srm/` | SRM harness C sources (`srmd`, `srm`, `ksud`, `su`, `bpf_diag`, helpers), tools, tests and pinned android artifacts |
 | `src/core/` | Native exploit runtime (`ghostlock`) |
 | `profile-core/` | Kernel profile parsing and export |
 | `tools/extract_rs/` | Rust extractor: boot image or OTA → profile |
@@ -195,6 +212,7 @@ because the chain does not: `srmd` only runs with a live uid-0 client.
 ## Documentation
 
 - [Build checkpoint and device proofs](BUILD-CHECKPOINT.md)
+- [Zygisk provider contract and harness deployment](docs/zygisk.md)
 - [Kernel profiles and porting](docs/kernel_profiles/README.md),
   [profile schema](docs/kernel_profiles/PROFILE_SCHEMA.md)
 - [Supported devices](docs/kernel_profiles/SUPPORTED_DEVICES.md)
