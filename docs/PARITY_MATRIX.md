@@ -29,7 +29,185 @@ passed; **device verified** = observed on the target device; **partial** = some
 required behavior is still missing; **missing** = not implemented;
 **unsupported** = accurately reported as unavailable; **excluded** = out of scope.
 
-## P0-A — Manager UI recovery
+> **Reassessment note (2026-12-21, fifth pass, after `4c8d435`).** The P0–P4
+> tables below describe the audited historical head `4c8d435` and its build-36
+> device evidence. The uncommitted working tree on top of that commit contains
+> the Manager completion work listed below. The fifth-pass debug artifact
+> (sha256 `35ba8858739e491e9eb81cfbcca2549fe192e9d5e04328d38adb24b4f91c7690`,
+> 26,397,441 bytes, signer `c5228023...`) was installed on the SM-G986U1 and
+> checked for the fifth-pass table immediately below: effective-permissive now
+> covers all concrete `untrusted_app` targetSdk domains, the Termux allow rule
+> was written at `05:51:31Z`, and real Termux `su -c id` returns uid 0. The
+> 03:14:52Z historical grant and the Zygisk Next module-install backup remain
+> open. See `FINDINGS-pass5.md`, `FINDINGS-pass4.md`, `FINDINGS-pass3.md` and
+> `FINDINGS-pass2.md` for evidence.
+
+## Ninth-pass verification (uncommitted, 2026-12-21)
+
+| Item | Status | Evidence / gap |
+| --- | --- | --- |
+| Metamodule `metamount` stage SELinux context | verified, device checked | No code or artifact change (`0078f14c...`, `srmd` `14e2cf7a...`). Production `boot_hook.sh metamount` with an isolated probe metamodule in a fake ADB tree printed `STAGE_BEGIN ... uid=0 ctx=u:r:su:s0`, `META_PROBE uid=0 ctx=u:r:su:s0 child=u:r:su:s0` in both zygote mount namespaces (`pid=15748` mnt `4026535149`, `pid=15749` mnt `4026534236`), `META_RESULT ok=2 failed=0`, root marker `0:0`. Probe tree/marker/command file removed; six original modules remain. Policy `56dfe6a8...` and loaded/saved `adc10cc7...` unchanged; no grants, no reboot. Evidence `FINDINGS-pass9.md`, transcript `98`. |
+
+## Eighth-pass stabilization (uncommitted, 2026-12-21)
+
+| Item | Status | Evidence / gap |
+| --- | --- | --- |
+| Boot-stage module script SELinux context | fixed, device verified | Decision: yes. KernelSU-Next injects boot stages as `exec u:r:su:s0 root -- /data/adb/ksud <stage>`. `run_boot_stage()` now uses `spawn_capture_ex(..., as_su=1)` for `late-load`, `metamount`, `post-mount`, `service` and `boot-completed`; `prepare` and admin `srm` shells stay `u:r:shell:s0`. Production `boot_hook.sh` stages with an isolated probe module printed `STAGE_BEGIN`, `BOOT_SCRIPT` parent and child as `uid=0 ctx=u:r:su:s0`; root marker `0:0`. `srmd` startup prepare stayed `u:r:shell:s0` with exit 0. Policy `56dfe6a8...` and loaded/saved `adc10cc7...` unchanged; no grants, no reboot. Full `jailbreak activate` was not run to avoid rerunning real module scripts. Evidence `FINDINGS-pass8.md`, transcript `97`. |
+| Full automated verification | passed | Host `make test-c` passed (`test_srm` 165, `test_ksud` 67, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, policy and integration). Gradle `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL (4m26s, exit 0): **283 tests in 47 suites**, 0 failures/errors/skipped; lint **0 errors, 35 warnings, 8 hints**; payload check passed. No CI run for uncommitted tree. |
+| Final eighth-pass artifact | installed, device verified | Debug APK sha256 `0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e` (26,397,442 bytes) installed; packaged/deployed `srmd` `14e2cf7a...`, `libjailbreak.so` `9d2148e1...`, `su` `b1a6aaf0...`, `busybox` `c8526f58...` match; `srmd` PID 18574 TCP 40821. |
+
+## Seventh-pass stabilization (uncommitted, 2026-12-21)
+
+| Item | Status | Evidence / gap |
+| --- | --- | --- |
+| Module `action.sh` SELinux context | fixed, device verified | `srmd.c` adds `spawn_capture_ex(..., as_su)`; `run_boot_action()` uses `as_su=1`, so the `boot_hook.sh action` stage and `action.sh` run in permissive `u:r:su:s0`. Probe module action printed `STAGE_BEGIN ... ctx=u:r:su:s0`, `ACTION_PARENT ... ctx=u:r:su:s0`, `ACTION_CHILD ctx=u:r:su:s0`, root file `0:0`, exit code 0. Policy file SHA-256 `56dfe6a8...` unchanged before/after; same three grants; loaded/saved policy `adc10cc7...` unchanged; no reboot. Probe module removed. Evidence `FINDINGS-pass7.md`, transcript `96`. |
+| App-facing `su` and boot shells | app su kept; boot/admin remained shell in pass 7 | App-facing `su` keeps `u:r:su:s0` from pass 6. Pass 7 left boot stages and admin `srm` shells in `u:r:shell:s0`; pass 8 moves module boot stages to `u:r:su:s0`. |
+| Full automated verification | passed | Host `make test-c` passed (`test_srm` 165, `test_ksud` 67, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, policy and integration). Gradle `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL (4m19s, exit 0): **283 tests in 47 suites**, 0 failures/errors/skipped; lint **0 errors, 35 warnings, 8 hints**; payload check passed. No CI run for uncommitted tree. |
+| Final seventh-pass artifact | installed, device verified | Debug APK sha256 `915a16b91df26d0be9b9b80d93a19ad21050dac0450a9ca8a62344a87bfbf2d3` (26,397,440 bytes) installed; packaged/deployed `srmd` `e51bdb8b...`, `libjailbreak.so` `9d2148e1...`, `su` `b1a6aaf0...`, `busybox` `09e3d616...` match; `srmd` PID 11112 TCP 59101. |
+
+## Sixth-pass stabilization (uncommitted, 2026-12-21)
+
+| Item | Status | Evidence / gap |
+| --- | --- | --- |
+| App-facing `su` SELinux context | fixed, device verified | `jailbreak_helper.c` adds quiet `JB_OP=su_exec` (setcon `u:r:su:s0`, `adbd` fallback, verify, exec `/system/bin/sh -c`); `srmd.c` applies it only to app-facing `su` session shells. Real Termux `su cat /proc/self/attr/current` and `su -c id` report `u:r:su:s0`; a child shell inherited `u:r:su:s0`; root writes and module listing still work; output is clean. Live policy already had `su` permissive (bit 1420); no policy change or reboot. Evidence `FINDINGS-pass6.md`, screenshots `93`-`95`, transcript `95`. |
+| Termux root access and effective permissive | passes from fifth pass | Termux allow rule unchanged; `untrusted_app_27` permissive. Later passes move module actions and module boot stages to `u:r:su:s0`; the setup-only `prepare` stage and admin `srm` shells remain `u:r:shell:s0`. Fifth-pass results in `FINDINGS-pass5.md`. |
+| Full automated verification | passed | Host `make test-c` passed (`test_srm` 165, `test_ksud` 67, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, policy and integration). Gradle `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL (6m3s, exit 0): **283 tests in 47 suites**, 0 failures/errors/skipped; lint **0 errors, 35 warnings, 8 hints**; payload check passed. No CI run for uncommitted tree. |
+| Final sixth-pass artifact | installed, device verified | Debug APK sha256 `847b24b2c8f03afbf90e7aad7503c9a4d9dbeda18f41d5c09d0672aced944ca7` (26,397,440 bytes) installed; packaged/deployed `srmd` `a5ee7139...` and `libjailbreak.so` `9d2148e1...` match; `srmd` PID 5297 TCP 59313. |
+
+## Fifth-pass stabilization (uncommitted, 2026-12-21)
+
+| Item | Status | Evidence / gap |
+| --- | --- | --- |
+| Termux effective-permissive domain | fixed, device verified | `jailbreak_policy.h/.c` now sets the 10 required domains: `shell`, `untrusted_app`, `untrusted_app_25`, `_27`, `_29`, `_30`, `su`, `adbd`, `zygote`, `system_server`. Host policy hash `82ecf081...`; device saved/live policy hash `adc10cc7...`. Live libsepol check on `/sys/fs/selinux/policy`: `permissive_count=10 ... 1447(untrusted_app_27)` while `getenforce` is `Enforcing`; no reboot. `policy-generate` broadens a live modified policy missing required domains and `activate` regenerates a stale saved policy. |
+| Termux TCP app shell identity and output | fixed, device verified | `su.c` appends `P<pid>` to the `shell` request, sends plain TCP, prints `out=` and returns exit code; `proto.c` strips trailing `P<pid>` from `shell`. This removed `op=shell decision=deny missing_pid` and made `su -c id` print real output. Old Termux process mount namespace held old `su`; force-stop/reopen loaded the new `su`. |
+| Termux authorization and real root result | fixed, device verified | Supported root-delegated grant at `05:51:31Z`: `uid=10414 pkg com.termux allow`; policy has three rules. Real Termux `su -c id` -> `uid=0(root) gid=0(root) groups=0(root),3009(readproc) context=u:r:shell:s0`; `su whoami` -> `root`; `su touch` created a root-owned file; `su ls /data/adb/modules` listed six modules; `su cat` read `policy.conf`. Root commands use permissive `u:r:shell:s0`, not KernelSU-Next `u:r:su:s0`. Evidence `FINDINGS-pass5.md`, screenshots `89`-`91`, transcript `92`. |
+| Full automated verification | passed | Host `make test-c` passed (`test_srm` 165, `test_ksud` 67, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, policy and integration). Gradle `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL (5m56s, exit 0): **283 tests in 47 suites**, 0 failures/errors/skipped; lint **0 errors, 35 warnings, 8 hints**; payload check passed. No CI run for uncommitted tree. |
+
+
+
+## Fourth-pass stabilization (uncommitted, 2026-12-21)
+
+| Item | Status | Evidence / gap |
+| --- | --- | --- |
+| App-facing `su` absent after Zygisk Next restart | fixed, device verified | `srmd.c` remounts overlay after Zygisk start confirmation and on `zygote64` PID change; `device_integration.sh` asserts `overlay=on app_su=on`. Device fresh stop/start: Zygote restarted PID 22466 -> 15748, `overlay=on app_su=on`, real Termux `su -v` worked (`88-zygisk-fresh-start.txt`). First attempt found missing `module.prop.orig` from SRM manual module install; restored from ZIP and added the file. Supervisor path remains host-tested only. |
+| Termux request denied at `srmd` connection | fixed, device verified | Manager starts `srmd` with `--tcp 0`; PID 11070 logged `ready tcp=127.0.0.1:33557`. Termux `su -c id` now creates `op=request decision=pending com.termux id=1 timeout=10s`; previously it failed with `Permission denied` before audit. `86-termux-su-connect-pending.png`. |
+| Real Termux root result | superseded by fifth pass | Fourth pass had no Termux allow rule and the pending request timed out. Fifth pass adds the rule and verifies real Termux uid 0; see the fifth-pass table above. |
+| Full automated verification | passed | `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL, exit 0; **283 tests in 47 suites**, 0 failures/errors/skipped; lint **35 warnings, 0 errors**; payload check passed. No CI run for uncommitted tree. |
+
+## Third-pass stabilization (uncommitted, 2026-12-21)
+
+| Item | Status | Evidence / gap |
+| --- | --- | --- |
+| Termux reports `No su program found on this device` after authorization | **open (blocked), connection fixed in fourth pass** | Third pass: overlay off, no app-facing `su`, wrapper exited before `srmd`. Fourth pass: overlay on (`app_su=on`) and loopback TCP start; Termux finds `PhantomSU su 1.0 (SRM1)` and creates a pending request (`id=1`), but it times out because policy has no Termux allow rule. No grant/policy change was made. Requires a real Termux uid 0 result on the target build; not closed by Manager or connection checks. |
+| Saved policy vs observed app outcome | fixed, device verified | `AuthorizationStatus.kt` separates `Allowed by policy`/`Denied by policy` from `Access unverified` or `Denied for that recorded request` (only matching denial after latest decision); app-facing `su` warning from trusted jailbreak status. Device: Superuser cards and Details dialog show separation (`74`-`76`); no privileged status request added. |
+| Consent integrity and stale confirmation | fixed, tested; historical incident open | `AuthorizationConsent.kt` validates one pending selection, rejects busy/service/session/UID/identity/scope changes before one write; `confirmInFlight` prevents double taps. `AuthorizationConsentTest` fake backend proves zero writes for non-confirming actions and exactly one matching decision for deliberate confirmation (shared-UID and single-package controls). Historical 03:14:52Z grant remains **unattributed**; baseline line 8638 to final 8842 had zero new decision ops on device. |
+| Shared-UID scope disclosure | fixed, device + tests verified | Review dialog/card state provider root checks are per UID and affect every package sharing the UID; saved rule names selected package; no package-isolation claim. Device review `77-picker-review-shared-uid.png` shows `com.termux, com.termux.gui`, UID 10414 and `Allow for UID 10414`; Cancel/close left policy unchanged. |
+| Picker search, discovery and no-side-effect review | pass on final artifact | Label `termux`, exact package `com.termux` and `github` each returned expected rows once; review/Cancel/close unchanged decisions; picker at 2.0 with keyboard open (`78`-`81`). Provider-failure/refresh on real device remains uninduced (unit-tested). |
+| Large-font and landscape navigation | pass (label matrix); accessibility partial | Both styles × portrait/landscape × 1.0/1.15/1.3/1.5/1.75/2.0: 24/24 label checks passed, screenshots `matrix-*`; representative images visually checked. TalkBack, dynamic colors, reduced motion, translated layouts remain not run. |
+| Full automated verification | passed | `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL, exit 0; **283 tests in 47 suites**, 0 failures/errors/skipped; lint **35 warnings, 0 errors**; payload check passed. No CI run for uncommitted tree. |
+
+## Second-pass stabilization (uncommitted, 2026-12-21)
+
+| Item | Status | Evidence / gap |
+| --- | --- | --- |
+| Installed-app picker showed no Termux | fixed, device verified | Old shared-UID filter dropped any package whose UID had more than one package; `com.termux` shares uid 10414 with `com.termux.gui`. New `AppPickerModel` keeps shared-UID packages, stable `0:<package>` identity, exact package confirmation and warning. Device: Termux once by label and exact package search; `github` found GitHub plus two others; review/Cancel left policy at its two original rules. Evidence `45`, `49`-`59`, `73`. |
+| Picker states, refresh and no-side-effect review | implemented, tested, device partially verified | Explicit loading/failure+Retry/no-eligible/no-match, active filters + Reset, shared-UID warning, generic icon/label fallback, resume/package-change refresh. Cancel/close was device-verified with identical policy before and after; provider disconnect/error recovery and process churn were unit-tested only. |
+| Picker regression coverage | tested | `AppPickerModelTest` (8 tests) using a fake package source; `268` tests in `44` suites pass on the final tree. Full discovery/error/refresh fixture scenarios are covered at model level; Compose UI instrumentation is not run. |
+| Update check failed on a working network | fixed, device verified | `fetch` ran blocking DNS/HTTPS on the main dispatcher; now `Dispatchers.IO`. Device reports `No published release was found for this project.` (HTTP 404) instead of `Could not resolve download host.` Failure states are unit-tested; download/installer handoff unavailable because no release exists. Evidence `47`, `60`. |
+| Large fonts clip navigation and wrap Home cards | fixed, device verified (partial matrix) | Adaptive floating/standard bars and full-width Home cards at font scale >= 1.5. Captured floating 1.0/1.15/1.3/1.5/1.75/2.0, standard 2.0, picker 2.0 and landscape 2.0. Not every style/scale/orientation combination captured. Evidence `61`-`70`, `72`, `73`. |
+| Onboarding repeated or lost state | fixed, device verified for upgrade; fresh install tested only | Base `4c8d435` had no onboarding pref, so the first dialog was expected. Versioned `ack_version` keeps legacy `seen=true` as version 1. Final upgrade did not re-prompt; fresh-install and revised-version behavior covered by `OnboardingTest`. |
+| Unexpected Termux grant during validation | reverted; cause open | Audit showed `op=grant ... com.termux via=root-delegation` at 03:14:52Z with no Allow action issued by validation. Restored with `gateway.sh revoke 10414`; policy file matches the original two rules. See `71-termux-revoke.txt`. |
+| Full automated verification | passed | `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL, exit 0; 268 tests, 0 failures/errors/skipped; lint 35 warnings, 0 errors; `:verifyS20Payload` passed. Native rebuild tasks excluded (no Windows NDK). |
+
+### Remaining gaps after the second pass
+
+- Production signing, independent clean native build, and release R8 validation
+  (still missing zstd/xz classes) remain blocked.
+- Manager lock runtime remains blocked without a secure device screen lock.
+- TalkBack, dynamic colors, reduced motion, full style/scale/orientation matrix,
+  provider-failure picker states, fresh-install onboarding, and update download/
+  installer handoff were not run on device.
+- Wider P1/P2 workflow checks (templates, backup UI restore/rollback, repository
+  actions, module/ZIP install, audit export/share, authentication) remain
+  unimplemented in part or unverified as listed below.
+- Cause of the unexpected `com.termux` grant was not identified.
+
+## Final parity pass (uncommitted working tree, after `4c8d435`)
+
+This pass adds the remaining Manager-level items that do not need new privileged
+behavior or device access. Nothing in this pass was installed or observed on the
+SM-G986U1; verification is limited to JVM unit tests, compilation and lint.
+
+| Requirement | Working-tree state | Verification / gap |
+| --- | --- | --- |
+| Navigation pill opacity 90% | Changed floating pill and selected highlight overlay from 80% to 90% opacity. | Source change; not visually checked on device. |
+| Configurable navigation style | Added Floating (default) and Standard Material bottom bar, stored in appearance preferences, included in settings backup, and reflected in diagnostics. | Compiles; backup acceptance tested; device visual check pending. |
+| Floating label clipping at large font scale | Floating items now share available width up to 340 dp instead of fixed 72 dp cells, keeping the 9 sp single-line label. | Source change; needs device check at 1.0/1.15/1.3/1.5/2.0 font scales and landscape. |
+| In-app Manager update workflow | Added release asset parsing (size and SHA-256 digest), arm64-v8a APK selection, bounded public-HTTPS download with redirect checks and progress, cancellation and temp-file cleanup, SHA-256 verification, package name/versionCode/signing-certificate verification before handoff, explicit confirmation dialog, Android package installer handoff through FileProvider, unknown-sources guidance and failure reporting. No silent install. | `ManagerUpdateTest` covers asset selection, digest matches, redirects, progress, size mismatch, digest mismatch and cancellation cleanup; install handoff and live GitHub check are not device-verified. |
+| Audit history date range and structured export | Added From/To `YYYY-MM-DD` inclusive date fields with validation, retention-window filter chip linked to the Settings retention setting, text and JSON export through SAF, and explicit text that the Manager keeps no local history and cannot clear device audit records. | `AuditViewTest` covers filtering, date parsing, JSON escaping/origin and invalid input; UI not device-verified. |
+| Audit retention preference UI | Added 7/30/90-day retention setting to Settings (already included in settings backup). It filters the Manager audit view only; native log rotation is still unavailable. | Compiles; not device-verified. |
+| Repository reordering and configuration import/export | Added Up/Down ordering, config export through SAF and validated import with duplicate/URL checks, confirmation and cache cleanup for removed sources. Saved order is now preserved by `decodeSources`. | `AuditViewTest` and `ReleaseReadinessTest` cover import validation and order; UI not device-verified. |
+| Permission templates search, sorting and edit differences | Added search by name/id/rule, Name/Version sort, result count, and per-field change summary while editing. | Compiles; existing codec tests pass; UI not device-verified. |
+| Module storage size and metadata | `moduleinfo` parser now accepts optional backend `size` and `updatedAt` fields and displays storage size, update time and total storage. The current srmd backend does not report module size, so cards state that size is not reported by this backend and total storage is unavailable. | `SrmFormat` parsing compiles; not device-verified; per-module size requires a backend change and prebuilt verification. |
+| Settings organization | Added Navigation, Audit history and Developer options groups; backup, templates, repositories, diagnostics and About entries remain grouped. Strings are still mostly English. | Compiles; not device-verified. |
+| Update/install safety boundaries | Update download requires an explicit SHA-256 digest and matching signer; non-matching package, older version or wrong package ID is rejected; the installer is opened only after user confirmation. | Unit-tested pure logic; Android installer path not device-verified. |
+
+### Remaining gaps after the final parity pass
+
+- No current-build device screenshots, visual confirmation or before/after baseline.
+- No Compose UI, Robolectric screenshot or automated visual regression suite.
+- Manager lock runtime cannot be verified until the test device has a secure screen lock.
+- Clear device audit records and native audit retention remain unavailable; the
+  Manager cannot honestly present those as Manager-local deletion.
+- Per-module storage size needs backend support in `srmd`; the Manager shows an
+  explicit unavailable state until the backend reports it.
+- User-created shortcuts to Manager screens are not implemented.
+- Templates are local only and not applied to device grants.
+- Full localization (all hardcoded Manager strings, plurals, long translated
+  labels) remains incomplete.
+- Release-variant R8/resource-shrinking output and release APK install/upgrade
+  are not verified on device; production signing credentials and external
+  ignored native helper libraries are still absent.
+
+## Current working tree reassessment (uncommitted, after `4c8d435`)
+
+| Finding / requirement | Working-tree state | Verification |
+| --- | --- | --- |
+| Release build could silently use debug signing | Fixed: release build requires complete release credentials; temporary CI test builds must pass `-PallowDebugSignedRelease=true`; debug builds always use debug key. The guard now applies to actual APK/AAB packaging tasks so non-packaging release tasks such as `compileReleaseKotlin` are not blocked. | Source review, Gradle configuration and release Kotlin compile check; release assembly intentionally not produced without credentials. |
+| Shizuku shell reads stdout/stderr serially with no timeout | Fixed: concurrent stream drain, 180 s bounded wait, process destroy on timeout/cancel, exit 124 timeout result. | Compiled; not exercised on device. |
+| Busy Manager actions were silently ignored; no operation cancel | Fixed: busy feedback message; active operation job can be cancelled; cancellation reports a state. | Compiled; unit tests cover controller behavior where existing; device untested. |
+| Manager lock lacked Recent Apps protection and prompt cancellation | Fixed in source: `FLAG_SECURE` while enabled with existing flags restored; prompt cancelled on stop/dispose; `USE_BIOMETRIC` added. | Compiles; runtime remains blocked by the device's missing secure screen lock. |
+| Ungated WebUI asset/navigation logs while debug is off | Fixed in source: asset, blocked request, external navigation and navigation-block logs are gated by `webUiDebugLogging`. | Compiled; needs logcat retest on device. |
+| Floating nav `Superuser` label truncates at font scale 1.3/landscape | Changed item width to 72 dp and label to 9 sp with single line. | Compiled; needs visual device retest at font scale 1.3 and landscape. |
+| Home shows contradictory root status and enabled Start | Fixed in source: Manager session state passed to Root access; shows `Root session active` and disables Start while active. | Compiled; needs device retest. |
+| System status bar remained blue in dark/AMOLED/dynamic themes | Changed: theme applies status and navigation bar colors and icon appearance; removed post-composition `setupSystemBars` clobber. | Compiled; needs visual device retest. |
+| Catalog had no offline/cached marker, last sync, connection test or update badge | Fixed in source: persisted last sync time, offline cache label, Test button with connection result, persistent search/source filter, update-date sort, installed-version comparison badge, built-in/custom source labels, external-link confirmation. | Core parts covered by `ReleaseReadinessTest`, `ModuleCatalogTest` and `CatalogMetadataTest`; UI and network behavior need device retest. |
+| Update check failed on working network | Changed to pinned public HTTPS transport with validated address, bounded body, clear rate-limit handling, stable/pre-release channel, last successful timestamp, cancellation. | Unit tests cover parsing/comparison; live network check needs device retest. |
+| Settings backup UI was missing | Added Backup and restore screen: SAF export/import, schema/integrity checks, preview, differences, selective settings/appearance/sources/templates, confirmation, cancellation, transactional rollback; authorizations/modules excluded. | Backup codec and new source-config/secret rejection tests pass; SAF UI not device exercised. |
+| Template management UI was missing | Added local template screen: create, edit, duplicate, delete, import, export, validation, preview. Templates are not applied to device grants. | Codec tests pass; UI not device exercised. |
+| Audit timestamps raw UTC; no pagination; no SAF save | Changed: localized timestamps, 50-entry pages, seven-day window, SAF save plus copy/share; clear-history and native retention remain explicitly unavailable. | Compiled; UI not device exercised. |
+| Diagnostics redaction/preview/export | Added broader redaction (bearer, secret assignments, identifiers), Manager configuration/dependencies sections, preview, SAF save and share. | `ReleaseReadinessTest` and `PermissionTemplateBackupTest` pass; export UI not device exercised. |
+| First-run onboarding | Added mandatory onboarding dialog covering support, dependencies, temporary sessions, security, data loss, limitations, recovery and diagnostics. | Compiled; UI not device exercised. |
+| CI lacked lint and unconditional report retention | Added `:app:lintDebug` and artifact upload on `always()` for test and lint reports. | Workflow edited; verify on next CI run. |
+| Docs for release, security, issues, recovery and devices | Added `CHANGELOG.md`, `SECURITY.md`, `KNOWN_ISSUES.md`, `RECOVERY.md`, `SUPPORTED_DEVICES.md`; updated README/README_ZH/checkpoint/matrix. | Reviewed. |
+| Historical device findings 1–9 | Addressed in source where listed above; current build has no device retest. | Historical evidence remains build 36 only. |
+
+### Remaining gaps in the working tree
+
+- No current-build device screenshots or visual confirmation; before/after baseline
+  images for the new build are still missing.
+- Manager lock runtime cannot be verified until the test device has a secure
+  Android screen lock.
+- Clear device audit history, native audit retention, per-module size from the
+  backend, user-created shortcuts and full localization are not implemented.
+- Alternate navigation style and in-app APK download/installer handoff are now
+  implemented in source but not device-verified.
+- Templates are local only and not synchronized to device grants.
+- No Compose screenshot tests or automated visual regression suite.
+- Release signing credentials and external ignored native helper libraries are
+  still prerequisites for an independent production release.
+
+## Historical P0-A — Manager UI recovery (build 36 at `4c8d435`)
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |

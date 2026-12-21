@@ -15,6 +15,16 @@ ZIPFILE=$1
 INSTALLER=${2:-unknown}
 [ -n "$ZIPFILE" ] && [ -r "$ZIPFILE" ] || { echo "module zip not readable: $ZIPFILE" >&2; exit 1; }
 
+SCRIPT_DIR=${0%/*}
+[ "$SCRIPT_DIR" = "$0" ] && SCRIPT_DIR=.
+BUSYBOX=${SRM_BUSYBOX:-$SCRIPT_DIR/busybox}
+# KernelSU module scripts run in BusyBox ash (process substitution, standalone
+# applets). Re-exec the whole installer there when the bundled BusyBox exists.
+if [ -z "${SRM_BUSYBOX_REEXEC:-}" ] && [ -x "$BUSYBOX" ]; then
+    export SRM_BUSYBOX="$BUSYBOX" SRM_BUSYBOX_REEXEC=1 ASH_STANDALONE=1
+    exec "$BUSYBOX" sh "$0" "$@"
+fi
+
 DB=${SRM_DB:-/data/local/tmp/srm/db}
 MODULES_ROOT=${SRM_MODULES:-/data/local/tmp/srm/db/modules}
 HELPER=${SRM_HELPER:-/data/local/tmp/srm/libjailbreak.so}
@@ -38,7 +48,7 @@ export ASH_STANDALONE=1
 export MAGISK_VER=25.2
 export MAGISK_VER_CODE=25200
 export NVBASE=/data/adb
-export PATH="$PATH:/data/adb/ksu/bin"
+export PATH="$SCRIPT_DIR:$PATH:/data/adb/ksu/bin"
 unset KSU_MODULE MODPATH
 
 TMPDIR=/data/adb/ksu/tmp/install-$$

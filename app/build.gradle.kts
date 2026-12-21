@@ -38,7 +38,7 @@ val prepareSrmHarnessAssets = tasks.register("prepareSrmHarnessAssets") {
     val prebuilt = rootProject.file("srm/prebuilt/android")
     val tools = rootProject.file("srm/tools")
     val checksumsFile = File(prebuilt, "SHA256SUMS")
-    val binaries = listOf("srmd", "srm", "ksud", "su", "bpf_diag", "libjailbreak.so", "libexecshim.so")
+    val binaries = listOf("srmd", "srm", "ksud", "su", "bpf_diag", "libjailbreak.so", "libexecshim.so", "busybox")
     val scripts = listOf("gateway.sh", "boot_hook.sh", "module_install.sh")
     val version = srmVersion
     val managerVersion = appVersionName
@@ -107,6 +107,18 @@ val prepareSrmHarnessAssets = tasks.register("prepareSrmHarnessAssets") {
     }
 }
 
+val signingProperties = Properties()
+runCatching { signingProperties.load(project.rootProject.file("local.properties").inputStream()) }
+val signingKeystorePath = (signingProperties.getProperty("KEYSTORE_PATH") ?: System.getenv("KEYSTORE_PATH"))?.trim()?.takeIf { it.isNotEmpty() }
+val signingKeystorePwd = signingProperties.getProperty("KEYSTORE_PASS") ?: System.getenv("KEYSTORE_PASS")
+val signingAlias = signingProperties.getProperty("KEY_ALIAS") ?: System.getenv("KEY_ALIAS")
+val signingPwd = signingProperties.getProperty("KEY_PASSWORD") ?: System.getenv("KEY_PASSWORD")
+val signingKeystoreFile = signingKeystorePath?.let(::file)?.takeIf { it.isFile && it.length() > 0L }
+val releaseSigningReady = signingKeystoreFile != null &&
+    !signingKeystorePwd.isNullOrBlank() && !signingAlias.isNullOrBlank() && !signingPwd.isNullOrBlank()
+val allowDebugSignedRelease = providers.gradleProperty("allowDebugSignedRelease")
+    .orNull?.toBooleanStrictOrNull() == true
+
 val buildInfoSrc = layout.buildDirectory.dir("generated/source/buildInfo")
 
 val generateBuildInfo = tasks.register("generateBuildInfo") {
@@ -169,20 +181,16 @@ android {
             assets.srcDir(srmHarnessAssetsDir.get().asFile.absolutePath)
         }
     }
-    val properties = Properties()
-    runCatching { properties.load(project.rootProject.file("local.properties").inputStream()) }
-    val keystorePath = (properties.getProperty("KEYSTORE_PATH") ?: System.getenv("KEYSTORE_PATH"))?.trim()?.takeIf { it.isNotEmpty() }
-    val keystorePwd = properties.getProperty("KEYSTORE_PASS") ?: System.getenv("KEYSTORE_PASS")
-    val alias = properties.getProperty("KEY_ALIAS") ?: System.getenv("KEY_ALIAS")
-    val pwd = properties.getProperty("KEY_PASSWORD") ?: System.getenv("KEY_PASSWORD")
-    val keystoreFile = keystorePath?.let(::file)?.takeIf { it.isFile && it.length() > 0L }
-    if (keystoreFile != null) {
+    // Production release builds must use release signing. Non-production CI test
+    // builds can opt in explicitly with -PallowDebugSignedRelease=true; a missing
+    // key can never silently fall back to debug signing.
+    if (releaseSigningReady) {
         signingConfigs {
             create("release") {
-                storeFile = keystoreFile
-                storePassword = keystorePwd
-                keyAlias = alias
-                keyPassword = pwd
+                storeFile = signingKeystoreFile
+                storePassword = signingKeystorePwd
+                keyAlias = signingAlias
+                keyPassword = signingPwd
                 enableV2Signing = true
                 enableV3Signing = true
             }
@@ -193,10 +201,16 @@ android {
             optimization.enable = true
             vcsInfo.include = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName(if (keystoreFile != null) "release" else "debug")
+            signingConfig = when {
+                releaseSigningReady -> signingConfigs.getByName("release")
+                allowDebugSignedRelease -> signingConfigs.getByName("debug")
+                else -> null
+            }
         }
         debug {
-            signingConfig = signingConfigs.getByName(if (keystoreFile != null) "release" else "debug")
+            // Debug installs always use the debug key so they cannot replace a
+            // production-signed release install by accident.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     buildFeatures {
@@ -237,6 +251,32 @@ androidComponents {
     }
 }
 
+val validateReleaseSigning = tasks.register("validateReleaseSigning") {
+    description = "Reject release packaging unless release signing is configured."
+    val signingReady = releaseSigningReady
+    val allowDebug = allowDebugSignedRelease
+    doLast {
+        if (!signingReady && !allowDebug) {
+            throw org.gradle.api.GradleException(
+                "Release signing is not configured. Set KEYSTORE_PATH, KEYSTORE_PASS, " +
+                    "KEY_ALIAS and KEY_PASSWORD for a production release, or pass " +
+                    "-PallowDebugSignedRelease=true for a non-production test build.",
+            )
+        }
+        if (!signingReady && allowDebug) {
+            logger.warn("Building a temporary debug-signed release APK; this is not a production artifact.")
+        }
+    }
+}
+
+val signingGuardedReleaseTasks = setOf(
+    "assembleRelease", "bundleRelease", "packageRelease",
+    "packageReleaseBundle", "packageReleaseUniversalApk",
+)
+tasks.matching { it.name in signingGuardedReleaseTasks }.configureEach {
+    dependsOn(validateReleaseSigning)
+}
+
 base {
     archivesName.set("$appName-v$appVersionName($gitVersionCode)")
 }
@@ -258,6 +298,15 @@ tasks.named("preBuild") {
  * stays off preBuild and never requires the NDK for JVM unit tests. */
 tasks.matching { task ->
     task.name.startsWith("merge") && task.name.endsWith("Assets")
+}.configureEach {
+    dependsOn(prepareSrmHarnessAssets)
+}
+
+/* Lint reads the generated SRM asset directory too; declare the dependency so
+ * Gradle task validation does not report an implicit input dependency. */
+tasks.matching { task ->
+    task.name.startsWith("lintAnalyze") ||
+        (task.name.startsWith("generate") && task.name.endsWith("LintReportModel"))
 }.configureEach {
     dependsOn(prepareSrmHarnessAssets)
 }

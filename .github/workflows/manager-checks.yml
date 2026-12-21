@@ -58,10 +58,24 @@ jobs:
       - name: Run Manager JVM and Robolectric unit tests
         run: ./gradlew :app:testDebugUnitTest --console=plain
 
-      - name: Upload unit test report on failure
-        if: failure()
+      - name: Run Android lint
+        run: ./gradlew :app:lintDebug --console=plain
+
+      - name: Compile release variant (no signing or packaging)
+        run: ./gradlew :app:compileReleaseKotlin --console=plain
+
+      - name: Upload unit test report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: manager-unit-test-report
           path: build/app/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-lint-report
+          path: build/app/reports/lint-results-debug.html
           if-no-files-found: ignore

@@ -6,6 +6,7 @@ import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.ModuleInfo
 import com.srm.manager.data.PolicyRule
 import com.srm.manager.data.ZygiskPhase
+import com.srm.manager.data.auditLine
 
 internal enum class ModuleOrder(val label: String) {
     ORIGINAL("Default"),
@@ -53,9 +54,6 @@ internal fun List<PolicyRule>.matchingRules(query: String, labels: Map<String, S
             labels[rule.pkg]?.contains(needle, ignoreCase = true) == true
     }
 }
-
-internal fun AuditEntry.auditLine(): String =
-    "$timestamp uid=$uid pid=$pid op=$op decision=$decision $detail".trimEnd()
 
 internal fun visibleEvents(
     audit: List<AuditEntry>,

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.ModuleInfo
+import com.srm.manager.data.formatByteSize
 
 @Composable
 internal fun ModuleBrowser(
@@ -102,6 +103,20 @@ internal fun ModuleBrowser(
                 }
             }
         }
+    }
+    if (metadata != null) {
+        val sizes = modules.map { metadata[it.id]?.sizeBytes }
+        val total = when {
+            modules.isEmpty() -> null
+            sizes.all { it != null } -> sizes.filterNotNull().sum()
+            else -> null
+        }
+        Text(
+            if (total != null) "Total module storage: ${formatByteSize(total)}"
+            else "Total module storage unavailable: this backend does not report per-module size for all modules.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     if (metadata != null && rows.isEmpty()) Text("No matching modules")
     rows.forEach { row -> key(row.module.id) { card(row) } }

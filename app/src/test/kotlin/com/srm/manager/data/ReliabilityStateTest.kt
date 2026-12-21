@@ -93,6 +93,7 @@ class ReliabilityStateTest {
         "ksud" to "#!/bin/elf ksud".toByteArray(),
         "su" to "#!/bin/elf su".toByteArray(),
         "bpf_diag" to "#!/bin/elf bpf_diag".toByteArray(),
+        "busybox" to "#!/bin/elf busybox".toByteArray(),
         "libjailbreak.so" to byteArrayOf(0x7f, 69, 76, 70),
         "libexecshim.so" to byteArrayOf(0x7f, 69, 76, 70, 1),
         "gateway.sh" to "#!/system/bin/sh\n".toByteArray(),

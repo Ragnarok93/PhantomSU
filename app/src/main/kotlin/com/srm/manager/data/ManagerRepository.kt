@@ -194,7 +194,7 @@ class ManagerRepository(
             append("cd /data/local/tmp/srm || { echo 'missing /data/local/tmp/srm' >&2; exit 2; }; ")
             append("[ -x ./srmd ] || { echo 'srmd binary is missing' >&2; exit 2; }; ")
             append("setsid /system/bin/env -i /system/bin/sh -c ")
-            append("'./srmd --root-exec /data/local/tmp/gl/a55_root_client")
+            append("'./srmd --root-exec /data/local/tmp/gl/a55_root_client --tcp 0")
             append(" --boot-hook /data/local/tmp/srm/boot_hook.sh --boot-pfd /data/local/tmp/srm/pfd'")
             append(" >> \"\$log\" 2>&1 & ")
             append("i=0; while [ \$i -lt 20 ]; do ./srm ping >/dev/null 2>&1 && break; ")

@@ -26,10 +26,10 @@ manifest=$(shell "cat $DIR/manifest.txt 2>/dev/null" | tr -d '\r')
 [ -n "$manifest" ] || bad "missing $DIR/manifest.txt (harness not deployed)"
 srm_version=$(gw version | tr -d '\r')
 echo "$srm_version" | grep -q '^srm 0\.4\.0' || bad "unexpected srm version: $srm_version"
-for f in srmd srm ksud su bpf_diag libjailbreak.so libexecshim.so gateway.sh boot_hook.sh module_install.sh; do
+for f in srmd srm ksud su bpf_diag busybox libjailbreak.so libexecshim.so gateway.sh boot_hook.sh module_install.sh; do
     shell "test -f $DIR/$f" || bad "missing deployed file $f"
 done
-for f in srmd srm ksud su bpf_diag; do
+for f in srmd srm ksud su bpf_diag busybox; do
     shell "test -x $DIR/$f" || bad "deployed file is not executable: $f"
 done
 shell "test -d $DIR/db" || bad "runtime db directory missing"
@@ -75,6 +75,12 @@ if [ "${DEVICE_TEST_ZYGISK_START:-0}" = "1" ]; then
     echo "$start_out" | grep -q 'injected=1' || bad "zygisk start did not confirm injection"
     sleep 1
     gw zygisk status | grep -q 'phase=active' || bad "zygisk status is not active after start"
+    jb_status=$(gw jailbreak status 2>&1 | tr -d '\r' || true)
+    echo "$jb_status"
+    # Zygisk Next restarts Zygote after start; the overlay and app-facing su
+    # must still be present in the new Zygote mount namespace.
+    echo "$jb_status" | grep -q 'overlay=on' || bad "module overlay is not mounted after zygisk start"
+    echo "$jb_status" | grep -q 'app_su=on' || bad "app-facing su is not visible after zygisk start"
     stop_out=$(gw zygisk stop 2>&1 | tr -d '\r' || true)
     echo "$stop_out"
     stop_out2=$(gw zygisk status | tr -d '\r' || true)

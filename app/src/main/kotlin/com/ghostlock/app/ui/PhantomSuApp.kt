@@ -1,10 +1,15 @@
 package com.ghostlock.app.ui
 
+import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.KeyguardManager
 import android.app.LocaleManager
+import android.content.ContextWrapper
 import android.os.Build
 import android.os.LocaleList
+import android.view.WindowInsetsController
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,7 +38,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -41,6 +51,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,14 +59,19 @@ import com.ghostlock.app.R
 import com.ghostlock.app.data.AppearancePreferences
 import com.ghostlock.app.data.ManagerLockPreferences
 import com.ghostlock.app.domain.model.ShizukuStatus
+import com.srm.manager.ManagerController
+import com.srm.manager.data.ManagerSettingsStore
 import com.srm.manager.data.supportsCatalog
+import com.srm.manager.ui.BackupSettingsScreen
 import com.srm.manager.ui.RepositoryScreen
+import com.srm.manager.ui.TemplateSettingsScreen
 
 // Feature routes, not embedded applications. The host owns navigation and insets.
 internal enum class PhantomPage(val title: String) {
     Home("PhantomSU"), Apps("Superuser"), Modules("Modules"), Settings("Settings"),
     Repositories("Module repositories"), Audit("SU log"), Diagnostics("Diagnostics"),
-    About("About"), Profile("Advanced profile"), RunLogs("Run logs"),
+    About("About"), Profile("Advanced profile"), RunLogs("Run logs"), Backup("Backup and restore"),
+    Templates("Permission templates"),
 }
 
 internal val LocalNavigate = compositionLocalOf<(PhantomPage) -> Unit> { {} }
@@ -73,16 +89,34 @@ private val primaryPages = listOf(
 fun PhantomSuApp(
     state: GhostlockUiState,
     actions: GhostlockActions,
+    managerController: ManagerController,
     manager: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val appearance = remember(context) { AppearancePreferences(context) }
     val lockPreferences = remember(context) { ManagerLockPreferences(context) }
+    val onboardingPrefs = remember(context) {
+        context.applicationContext.getSharedPreferences(ONBOARDING_PREFS, android.content.Context.MODE_PRIVATE)
+    }
+    var showOnboarding by rememberSaveable {
+        mutableStateOf(
+            shouldShowOnboarding(
+                onboardingPrefs.getBoolean(ONBOARDING_SEEN_KEY, false),
+                onboardingPrefs.getInt(ONBOARDING_VERSION_KEY, 0),
+            ),
+        )
+    }
+    val managerState by managerController.state.collectAsState()
+    val managerSessionActive = managerState.snapshot.sessionLive && !managerState.snapshot.serviceDown
     var dynamicColors by remember(appearance) { mutableStateOf(appearance.dynamicColors) }
     var blackBackground by remember(appearance) { mutableStateOf(appearance.blackBackground) }
     var themeMode by remember(appearance) { mutableStateOf(appearance.themeMode) }
     var bannersEnabled by remember(appearance) { mutableStateOf(appearance.bannersEnabled) }
     var language by remember(appearance) { mutableStateOf(appearance.language) }
+    var navigationStyle by remember(appearance) { mutableStateOf(appearance.navigationStyle) }
+    val settingsStore = remember(context) { ManagerSettingsStore(context) }
+    var auditRetentionDays by remember(settingsStore) { mutableStateOf(settingsStore.settings.auditRetentionDays) }
+    var webUiDebug by remember(appearance) { mutableStateOf(appearance.webUiDebugLogging) }
     var lockEnabled by remember(lockPreferences) { mutableStateOf(lockPreferences.enabled) }
     var relockSeconds by remember(lockPreferences) { mutableStateOf(lockPreferences.relockSeconds) }
     val credentialAvailable = remember(context) {
@@ -113,250 +147,465 @@ fun PhantomSuApp(
             !state.overwriteDialogVisible && state.userProfileDeleteTarget == null &&
             !state.managerPickerVisible, onBack = navigateBack)
 
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            if (page == PhantomPage.Profile) profileTitle(profileScreen) else page.title,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    actions = {
-                        if (page == PhantomPage.Home) SoftReboot(state.running)
-                        if (hasCatalog && page == PhantomPage.Modules) {
-                            IconButton(onClick = { navigate(PhantomPage.Repositories) }) {
-                                Icon(Icons.Outlined.Storefront, "Module repositories")
+        Box(Modifier.fillMaxSize()) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                if (page == PhantomPage.Profile) profileTitle(profileScreen) else page.title,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        actions = {
+                            if (page == PhantomPage.Home) SoftReboot(state.running)
+                            if (hasCatalog && page == PhantomPage.Modules) {
+                                IconButton(onClick = { navigate(PhantomPage.Repositories) }) {
+                                    Icon(Icons.Outlined.Storefront, "Module repositories")
+                                }
+                            }
+                        },
+                        navigationIcon = {
+                            if (detail) IconButton(onClick = navigateBack) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                        ),
+                    )
+                },
+            ) { padding ->
+                CompositionLocalProvider(LocalPhantomPage provides page, LocalNavigate provides navigate) {
+                    // Detail lists own their scroll state; the host owns bars and insets.
+                    if (page == PhantomPage.Profile) {
+                        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                            key(profileScreen) { ProfileDetail(profileScreen, state, actions) }
+                        }
+                    } else if (page == PhantomPage.Repositories) {
+                        val body = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+                        savedPages.SaveableStateProvider(PhantomPage.Repositories.name) {
+                            if (hasCatalog) {
+                                RepositoryScreen(managerController, body)
+                            } else {
+                                Box(body.padding(16.dp), contentAlignment = Alignment.Center) {
+                                    Text("Repositories are available on the SM-G986U1 with kernel 4.19.113-27095354.")
+                                }
                             }
                         }
-                    },
-                    navigationIcon = {
-                        if (detail) IconButton(onClick = navigateBack) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                )
-            },
-            bottomBar = {
-                if (!detail) {
-                    // Floating rounded navigation from the earlier PhantomSU surface. It stays
-                    // inset from the gesture bar and keeps the selected tab compact.
-                    Box(
-                        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(26.dp),
-                            shadowElevation = 8.dp,
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                    } else if (page == PhantomPage.RunLogs) {
+                        RunLogsPage(state, actions, Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding))
+                    } else savedPages.SaveableStateProvider(page.name) {
+                        Column(
+                            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Row(
-                                Modifier.padding(7.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                primaryPages.forEach { (route, label, icon) ->
-                                    val active = route == page
-                                    Surface(
-                                        selected = active,
-                                        onClick = { navigate(route) },
-                                        modifier = Modifier.size(64.dp),
-                                        shape = RoundedCornerShape(17.dp),
-                                        color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                    ) {
-                                        Column(
-                                            Modifier.fillMaxSize().padding(vertical = 6.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center,
-                                        ) {
-                                            Icon(
-                                                icon,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(22.dp),
-                                                tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer
-                                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(
-                                                label,
-                                                fontSize = 10.sp,
-                                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                                color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
-                                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
+                            when (page) {
+                                PhantomPage.Home -> {
+                                    manager()
+                                    RootStatus(state, managerSessionActive, actions::onRun) { navigate(PhantomPage.RunLogs) }
                                 }
-                            }
-                        }
-                    }
-                }
-            },
-        ) { padding ->
-            CompositionLocalProvider(LocalPhantomPage provides page, LocalNavigate provides navigate) {
-                // Detail lists own their scroll state; the host owns bars and insets.
-                if (page == PhantomPage.Profile) {
-                    Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                        key(profileScreen) { ProfileDetail(profileScreen, state, actions) }
-                    }
-                } else if (page == PhantomPage.Repositories) {
-                    val body = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
-                    savedPages.SaveableStateProvider(PhantomPage.Repositories.name) {
-                        if (hasCatalog) {
-                            RepositoryScreen(body)
-                        } else {
-                            Box(body.padding(16.dp), contentAlignment = Alignment.Center) {
-                                Text("Repositories are available on the SM-G986U1 with kernel 4.19.113-27095354.")
-                            }
-                        }
-                    }
-                } else if (page == PhantomPage.RunLogs) {
-                    RunLogsPage(state, actions, Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding))
-                } else savedPages.SaveableStateProvider(page.name) {
-                    Column(
-                        Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
-                            .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        when (page) {
-                            PhantomPage.Home -> {
-                                manager()
-                                RootStatus(state, actions::onRun) { navigate(PhantomPage.RunLogs) }
-                            }
-                            PhantomPage.Apps, PhantomPage.Modules, PhantomPage.Audit, PhantomPage.Diagnostics, PhantomPage.About -> manager()
-                            PhantomPage.Settings -> {
-                                PhantomGroup("Appearance") {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
-                                            FilterChip(
-                                                selected = themeMode == key,
-                                                onClick = { themeMode = key; appearance.themeMode = key },
-                                                label = { Text(label) },
-                                            )
-                                        }
-                                    }
-                                    HorizontalDivider()
-                                    AppearanceToggle("Use wallpaper colors", dynamicColors) {
-                                        dynamicColors = it
-                                        appearance.dynamicColors = it
-                                    }
-                                    HorizontalDivider()
-                                    AppearanceToggle("Black background in dark mode", blackBackground) {
-                                        blackBackground = it
-                                        appearance.blackBackground = it
-                                    }
-                                    HorizontalDivider()
-                                    AppearanceToggle("Show service status banners", bannersEnabled) {
-                                        bannersEnabled = it
-                                        appearance.bannersEnabled = it
-                                    }
-                                }
-                                PhantomGroup("Language") {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        listOf("system" to "System", "en" to "English", "zh" to "中文").forEach { (key, label) ->
-                                            FilterChip(
-                                                selected = language == key,
-                                                onClick = {
-                                                    language = key
-                                                    appearance.language = key
-                                                    applyLanguagePreference(context, key)
-                                                },
-                                                label = { Text(label) },
-                                            )
-                                        }
-                                    }
-                                    if (Build.VERSION.SDK_INT < 33) {
-                                        Text("Changing the app language needs Android 13 or later on this device.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                                PhantomGroup("Security") {
-                                    AppearanceToggle(
-                                        "Require unlock to open PhantomSU",
-                                        lockEnabled,
-                                        enabled = credentialAvailable || lockEnabled,
-                                    ) { checked ->
-                                        if (!checked || credentialAvailable) {
-                                            lockEnabled = checked
-                                            lockPreferences.enabled = checked
-                                        }
-                                    }
-                                    if (!credentialAvailable) {
-                                        Text("Set an Android screen lock to enable the Manager lock.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    if (lockEnabled) {
+                                PhantomPage.Apps, PhantomPage.Modules, PhantomPage.Audit, PhantomPage.Diagnostics, PhantomPage.About -> manager()
+                                PhantomPage.Backup -> BackupSettingsScreen()
+                                PhantomPage.Templates -> TemplateSettingsScreen()
+                                PhantomPage.Settings -> {
+                                    PhantomGroup("Appearance") {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            listOf(0 to "Immediately", 60 to "1 minute", 300 to "5 minutes").forEach { (seconds, label) ->
+                                            listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
                                                 FilterChip(
-                                                    selected = relockSeconds == seconds,
+                                                    selected = themeMode == key,
+                                                    onClick = { themeMode = key; appearance.themeMode = key },
+                                                    label = { Text(label) },
+                                                )
+                                            }
+                                        }
+                                        HorizontalDivider()
+                                        AppearanceToggle("Use wallpaper colors", dynamicColors) {
+                                            dynamicColors = it
+                                            appearance.dynamicColors = it
+                                        }
+                                        HorizontalDivider()
+                                        AppearanceToggle("Black background in dark mode", blackBackground) {
+                                            blackBackground = it
+                                            appearance.blackBackground = it
+                                        }
+                                        HorizontalDivider()
+                                        AppearanceToggle("Show service status banners", bannersEnabled) {
+                                            bannersEnabled = it
+                                            appearance.bannersEnabled = it
+                                        }
+                                    }
+                                    PhantomGroup("Language") {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            listOf("system" to "System", "en" to "English", "zh" to "中文").forEach { (key, label) ->
+                                                FilterChip(
+                                                    selected = language == key,
                                                     onClick = {
-                                                        relockSeconds = seconds
-                                                        lockPreferences.relockSeconds = seconds
+                                                        language = key
+                                                        appearance.language = key
+                                                        applyLanguagePreference(context, key)
                                                     },
                                                     label = { Text(label) },
                                                 )
                                             }
                                         }
-                                        Text("Relock delay after leaving PhantomSU.", style = MaterialTheme.typography.bodySmall,
+                                        if (Build.VERSION.SDK_INT < 33) {
+                                            Text("Changing the app language needs Android 13 or later on this device.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    PhantomGroup("Navigation") {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            listOf("floating" to "Floating", "standard" to "Standard").forEach { (key, label) ->
+                                                FilterChip(
+                                                    selected = navigationStyle == key,
+                                                    onClick = { navigationStyle = key; appearance.navigationStyle = key },
+                                                    label = { Text(label) },
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            "Floating uses the rounded pill above the gesture bar. Standard uses the Material bottom bar.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    PhantomGroup("Security") {
+                                        AppearanceToggle(
+                                            "Require unlock to open PhantomSU",
+                                            lockEnabled,
+                                            enabled = credentialAvailable || lockEnabled,
+                                        ) { checked ->
+                                            if (!checked || credentialAvailable) {
+                                                lockEnabled = checked
+                                                lockPreferences.enabled = checked
+                                            }
+                                        }
+                                        if (!credentialAvailable) {
+                                            Text("Set an Android screen lock to enable the Manager lock.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (lockEnabled) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf(0 to "Immediately", 60 to "1 minute", 300 to "5 minutes").forEach { (seconds, label) ->
+                                                    FilterChip(
+                                                        selected = relockSeconds == seconds,
+                                                        onClick = {
+                                                            relockSeconds = seconds
+                                                            lockPreferences.relockSeconds = seconds
+                                                        },
+                                                        label = { Text(label) },
+                                                    )
+                                                }
+                                            }
+                                            Text("Relock delay after leaving PhantomSU.", style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    PhantomGroup("Root configuration") {
+                                        ProfileLink("Shizuku", actions::onStatusClick, shizukuLine(state), enabled = !state.running)
+                                        HorizontalDivider()
+                                        ProfileLink("Advanced profile settings", {
+                                            actions.onOpenAdvanced()
+                                            navigate(PhantomPage.Profile)
+                                        }, "Profile configuration, parameters and log export", enabled = !state.running)
+                                    }
+                                    if (hasCatalog) PhantomGroup("Modules") {
+                                        ProfileLink("Module repositories", { navigate(PhantomPage.Repositories) },
+                                            "Browse the catalog and manage sources")
+                                        HorizontalDivider()
+                                        ProfileLink("Permission templates", { navigate(PhantomPage.Templates) },
+                                            "Manage local reusable permission rules")
+                                    }
+                                    PhantomGroup("Backup") {
+                                        ProfileLink("Backup and restore", { navigate(PhantomPage.Backup) },
+                                            "Export or restore non-sensitive settings")
+                                    }
+                                    PhantomGroup("Audit history") {
+                                        Text(
+                                            "Audit records are read from the device audit log maintained by srmd. " +
+                                                "The Manager keeps no local history; the retention window filters this view.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            listOf(7 to "7 days", 30 to "30 days", 90 to "90 days").forEach { (days, label) ->
+                                                FilterChip(
+                                                    selected = auditRetentionDays == days,
+                                                    onClick = {
+                                                        auditRetentionDays = days
+                                                        settingsStore.settings = settingsStore.settings.copy(auditRetentionDays = days)
+                                                    },
+                                                    label = { Text(label) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                    PhantomGroup("Developer options") {
+                                        AppearanceToggle("WebUI debug logging", webUiDebug) {
+                                            webUiDebug = it
+                                            appearance.webUiDebugLogging = it
+                                        }
+                                        Text(
+                                            "Off by default. Enables module WebUI console, asset and command logs.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    PhantomGroup("System") {
+                                        ProfileLink("Run logs", { navigate(PhantomPage.RunLogs) }, "View and copy operation output")
+                                        HorizontalDivider()
+                                        ProfileLink("Diagnostics and audit log", { navigate(PhantomPage.Diagnostics) })
+                                        HorizontalDivider()
+                                        ProfileLink("About PhantomSU", { navigate(PhantomPage.About) })
+                                    }
+                                    PhantomGroup("Compatibility") {
+                                        Text("Root access on this stock kernel requires explicit application integration. System-wide su interception is unavailable. Standard su support is confirmed only for the single test app used on the proven device; every other app needs separate validation.",
+                                            style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                                PhantomGroup("Root configuration") {
-                                    ProfileLink("Shizuku", actions::onStatusClick, shizukuLine(state), enabled = !state.running)
-                                    HorizontalDivider()
-                                    ProfileLink("Advanced profile settings", {
-                                        actions.onOpenAdvanced()
-                                        navigate(PhantomPage.Profile)
-                                    }, "Profile configuration, parameters and log export", enabled = !state.running)
-                                }
-                                if (hasCatalog) PhantomGroup("Modules") {
-                                    ProfileLink("Module repositories", { navigate(PhantomPage.Repositories) },
-                                        "Browse the catalog and manage sources")
-                                }
-                                PhantomGroup("System") {
-                                    ProfileLink("Run logs", { navigate(PhantomPage.RunLogs) }, "View and copy operation output")
-                                    HorizontalDivider()
-                                    ProfileLink("Diagnostics and audit log", { navigate(PhantomPage.Diagnostics) })
-                                    HorizontalDivider()
-                                    ProfileLink("About PhantomSU", { navigate(PhantomPage.About) })
-                                }
-                                PhantomGroup("Compatibility") {
-                                    Text("Root access on this stock kernel requires explicit application integration. System-wide su interception is unavailable. Standard su support is confirmed only for the single test app used on the proven device; every other app needs separate validation.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                                PhantomPage.Profile, PhantomPage.RunLogs, PhantomPage.Repositories -> Unit
                             }
-                            PhantomPage.Profile, PhantomPage.RunLogs, PhantomPage.Repositories -> Unit
+                            Spacer(Modifier.height(106.dp))
                         }
-                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
+        if (!detail) {
+            if (navigationStyle == "standard") {
+                StandardNavigationBar(
+                    page = page,
+                    onNavigate = navigate,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            } else {
+                FloatingNavigationBar(
+                    page = page,
+                    onNavigate = navigate,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+        }
         }
                                 PhantomProfileDialogs(state, actions)
+        }
+        if (showOnboarding) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Before you use PhantomSU") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Supported configuration: SM-G986U1 with stock kernel 4.19.113-27095354 only. Other devices are unverified.")
+                        Text("External dependencies: Shizuku must be installed, running, and authorized for this app. Root access also needs the matching kernel profile.")
+                        Text("Root sessions are temporary and end at reboot or when the session timeout expires. A matching profile or ready Shizuku status is not proof that root is active.")
+                        Text("Security implications: root access can expose private data and weaken the device security model. Grant access only to apps you trust.")
+                        Text("Data-loss risk: changes to system settings, modules, or software updates can fail or require recovery. Keep backups and know how to remove the app.")
+                        Text("Unsupported features are labeled as unavailable or unverified. Emergency recovery steps and limitations are in RECOVERY.md and KNOWN_ISSUES.md in the project repository.")
+                        Text("Diagnostics are redacted before export. Audit logs are bounded to recent records. Settings backup excludes credentials, sessions, and privileged grants.")
+                        Text("By continuing, you confirm that you understand these limitations and risks.")
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        onboardingPrefs.edit()
+                            .putBoolean(ONBOARDING_SEEN_KEY, true)
+                            .putInt(ONBOARDING_VERSION_KEY, ONBOARDING_VERSION)
+                            .commit()
+                        showOnboarding = false
+                    }) { Text("I understand") }
+                },
+            )
         }
     }
 }
 
 @Composable
-private fun RootStatus(state: GhostlockUiState, onRun: () -> Unit, onLogs: () -> Unit) {
+private fun StandardNavigationBar(
+    page: PhantomPage,
+    onNavigate: (PhantomPage) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fontScale = LocalDensity.current.fontScale
+    val largeFont = fontScale >= 1.5f
+    if (!largeFont) {
+        NavigationBar(modifier = modifier, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+            primaryPages.forEach { (route, label, icon) ->
+                NavigationBarItem(
+                    selected = route == page,
+                    onClick = { onNavigate(route) },
+                    icon = { Icon(icon, contentDescription = null) },
+                    label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                )
+            }
+        }
+        return
+    }
+    val itemHeight = if (fontScale >= 1.9f) 76.dp else 68.dp
+    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            primaryPages.forEach { (route, label, icon) ->
+                val active = route == page
+                Surface(
+                    selected = active,
+                    onClick = { onNavigate(route) },
+                    modifier = Modifier.weight(1f).height(itemHeight),
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                            tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            label,
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingNavigationBar(
+    page: PhantomPage,
+    onNavigate: (PhantomPage) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Detached from Scaffold's bottomBar so page content scrolls behind the pill.
+    val fontScale = LocalDensity.current.fontScale
+    val largeFont = fontScale >= 1.5f
+    val itemHeight = when {
+        fontScale >= 1.9f -> 76.dp
+        largeFont -> 68.dp
+        else -> 64.dp
+    }
+    val pillShape = RoundedCornerShape(26.dp)
+    val itemShape = RoundedCornerShape(17.dp)
+    val pillPadding = if (largeFont) 5.dp else 7.dp
+    val itemSpacing = if (largeFont) 2.dp else 4.dp
+    Box(
+        modifier.fillMaxWidth().navigationBarsPadding()
+            .padding(horizontal = if (largeFont) 4.dp else 8.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.widthIn(max = if (largeFont) 480.dp else 340.dp).fillMaxWidth().clip(pillShape)) {
+            // Paint the pill and selected highlight together, then fade them as one
+            // layer so every part of the navigation background has 90% opacity.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = 0.9f }
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Row(
+                    Modifier.fillMaxSize().padding(pillPadding),
+                    horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+                ) {
+                    primaryPages.forEach { (route, _, _) ->
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(itemHeight)
+                                .clip(itemShape)
+                                .background(
+                                    if (route == page) MaterialTheme.colorScheme.secondaryContainer
+                                    else Color.Transparent,
+                                ),
+                        )
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(pillPadding),
+                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+            ) {
+                primaryPages.forEach { (route, label, icon) ->
+                    val active = route == page
+                    Surface(
+                        selected = active,
+                        onClick = { onNavigate(route) },
+                        modifier = Modifier.weight(1f).height(itemHeight),
+                        shape = itemShape,
+                        color = Color.Transparent,
+                    ) {
+                        Column(
+                            Modifier.fillMaxSize().padding(vertical = 6.dp, horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                label,
+                                fontSize = if (largeFont) 8.sp else 9.sp,
+                                lineHeight = if (largeFont) 10.sp else 11.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RootStatus(
+    state: GhostlockUiState,
+    managerSessionActive: Boolean,
+    onRun: () -> Unit,
+    onLogs: () -> Unit,
+) {
     PhantomGroup("Root access") {
         Text(
             when (val result = state.rootRunResult) {
                 RootRunResult.Running -> "Starting root session"
                 is RootRunResult.Completed -> if (result.exitCode == 0) "Run completed successfully" else "Run failed"
                 RootRunResult.Interrupted -> "Run interrupted"
-                RootRunResult.Idle -> if (state.kernelSupported) "Device profile available" else "No matching device profile"
+                RootRunResult.Idle -> when {
+                    managerSessionActive -> "Root session active"
+                    state.kernelSupported -> "No active root session"
+                    else -> "No matching device profile"
+                }
             },
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
@@ -390,16 +639,21 @@ private fun RootStatus(state: GhostlockUiState, onRun: () -> Unit, onLogs: () ->
             }
             RootRunResult.Idle -> Unit
         }
-        Text("Device-wide root status requires a verified gateway. A supported profile or ready Shizuku connection alone does not mean root is active.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (managerSessionActive) "A root session is already active. Do not start another session."
+            else "Device-wide root status requires a verified gateway. A supported profile or ready Shizuku connection alone does not mean root is active.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         PhantomDetail("Shizuku", shizukuLine(state))
         Button(
             onClick = onRun,
-            enabled = state.kernelSupported && !state.running,
+            enabled = state.kernelSupported && !state.running && !managerSessionActive,
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (state.rootRunResult == RootRunResult.Running) "Starting…" else "Start root session") }
-        Text("Do not start another session if a chain is already active.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!managerSessionActive) {
+            Text("Do not start another session if a chain is already active.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -508,7 +762,40 @@ private fun PhantomSuTheme(
         onErrorContainer = Color(0xFF410002),
     )
     val palette = if (dark && blackBackground) colors.copy(background = Color.Black) else colors
+    val view = LocalView.current
+    val activity = LocalContext.current.findActivity()
+    val lightStatusBar = palette.background.luminance() > 0.5f
+    SideEffect {
+        if (!view.isInEditMode) {
+            activity?.window?.let { window ->
+                applyStatusBarAppearance(window, palette.background.toArgb(), lightStatusBar)
+            }
+        }
+    }
     MaterialTheme(colorScheme = palette, content = content)
+}
+
+@Suppress("DEPRECATION")
+private fun applyStatusBarAppearance(
+    window: android.view.Window,
+    color: Int,
+    lightIcons: Boolean,
+) {
+    window.statusBarColor = color
+    window.navigationBarColor = color
+    window.isNavigationBarContrastEnforced = false
+    val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+    window.decorView.windowInsetsController?.setSystemBarsAppearance(
+        if (lightIcons) mask else 0,
+        mask,
+    )
+}
+
+private tailrec fun android.content.Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 
@@ -581,6 +868,7 @@ private fun RunLogsPage(state: GhostlockUiState, actions: GhostlockActions, modi
 }
 
 @Suppress("DEPRECATION")
+@SuppressLint("MissingPermission") // REBOOT is checked at runtime above; normal installs stay unavailable.
 @Composable
 private fun SoftReboot(running: Boolean) {
     val context = LocalContext.current

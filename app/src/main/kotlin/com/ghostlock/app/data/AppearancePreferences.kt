@@ -33,4 +33,37 @@ internal class AppearancePreferences(context: Context) {
     var webUiDebugLogging: Boolean
         get() = preferences.getBoolean("webui_debug_logging", false)
         set(value) { preferences.edit().putBoolean("webui_debug_logging", value).apply() }
+
+    /** "floating" (default pill) or "standard" bottom navigation bar. */
+    var navigationStyle: String
+        get() = preferences.getString("navigation_style", "floating")
+            ?.takeIf { it in setOf("floating", "standard") } ?: "floating"
+        set(value) { preferences.edit().putString("navigation_style", value.takeIf { it in setOf("floating", "standard") } ?: "floating").apply() }
+
+    /** Non-sensitive display values used by settings backup and restore. */
+    fun backupValues(): Map<String, String> = mapOf(
+        "dynamic_colors" to dynamicColors.toString(),
+        "black_background" to blackBackground.toString(),
+        "theme_mode" to themeMode,
+        "language" to language,
+        "banners_enabled" to bannersEnabled.toString(),
+        "webui_debug_logging" to webUiDebugLogging.toString(),
+        "navigation_style" to navigationStyle,
+    )
+
+    /** Applies validated values atomically with a single commit. */
+    fun restoreBackup(values: Map<String, String>): Boolean {
+        val editor = preferences.edit()
+        values["dynamic_colors"]?.toBooleanStrictOrNull()?.let { editor.putBoolean("dynamic_colors", it) }
+        values["black_background"]?.toBooleanStrictOrNull()?.let { editor.putBoolean("black_background", it) }
+        values["theme_mode"]?.takeIf { it in setOf("system", "light", "dark") }
+            ?.let { editor.putString("theme_mode", it) }
+        values["language"]?.takeIf { it in setOf("system", "en", "zh") }
+            ?.let { editor.putString("language", it) }
+        values["banners_enabled"]?.toBooleanStrictOrNull()?.let { editor.putBoolean("banners_enabled", it) }
+        values["webui_debug_logging"]?.toBooleanStrictOrNull()?.let { editor.putBoolean("webui_debug_logging", it) }
+        values["navigation_style"]?.takeIf { it in setOf("floating", "standard") }
+            ?.let { editor.putString("navigation_style", it) }
+        return editor.commit()
+    }
 }

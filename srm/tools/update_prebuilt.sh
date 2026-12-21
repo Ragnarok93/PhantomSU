@@ -24,7 +24,12 @@ fi
 make -C "$ROOT" NDK_ROOT="$NDK_ROOT" android
 DEST="$ROOT/prebuilt/android"
 mkdir -p "$DEST"
-FILES="srmd srm ksud su bpf_diag libjailbreak.so libexecshim.so"
+# busybox is a dynamic (bionic PIE) arm64 BusyBox 1.36.1 with
+# ASH_BASH_COMPAT and SH_STANDALONE, built by build_busybox_android.sh from the
+# pinned tarball, busybox_android.config and busybox_android.patch. It is
+# dynamic so libexecshim.so's LD_PRELOAD execve() translation also covers
+# commands BusyBox spawns under DEFEX.
+FILES="srmd srm ksud su bpf_diag libjailbreak.so libexecshim.so busybox"
 for f in $FILES; do
     cp -f "$ROOT/out/android/$f" "$DEST/$f"
 done

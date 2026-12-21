@@ -20,8 +20,11 @@
 #define _GNU_SOURCE
 #endif
 #define BIONIC_IOCTL_NO_SIGNEDNESS_OVERLOAD 1
+#include <dlfcn.h>
 #include <errno.h>
+#include <sys/auxv.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <sched.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -287,6 +290,40 @@ static int shim_ksu_ioctl(int fd, unsigned int request, void *arg) {
     }
 }
 
+/* Linux resets cwd to / when setns() joins a mount namespace that does not
+ * contain the cwd's vfsmount. The shim runs module ELFs from a private clone
+ * of init's mount table, so a daemon that switches to /proc/1/ns/mnt and then
+ * keeps opening files relative to its module directory (Zygisk Next's
+ * zygiskd does this for machikado verification) loses its cwd and sees ENOENT.
+ * Preserve cwd across a successful mount-namespace switch for trampolined
+ * module ELFs, matching the real KernelSU post-fs-data environment where no
+ * private mount clone exists. */
+static int shim_setns_preserve(int fd, int nstype) {
+    const char *real = getenv("JB_EXEC_REAL");
+    char saved[PATH_MAX];
+    saved[0] = 0;
+    int preserve = 0;
+    if (real && *real && (nstype == 0 || nstype == CLONE_NEWNS)) {
+        char link[64], target[64];
+        snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
+        long n = shim_raw_syscall(SYS_readlinkat, AT_FDCWD, (long)link,
+                                  (long)target, sizeof(target) - 1, 0, 0);
+        if (n > 0 && (size_t)n < sizeof(target)) {
+            target[n] = 0;
+            if (strncmp(target, "mnt:[", 5) == 0 && getcwd(saved, sizeof(saved)))
+                preserve = 1;
+        }
+    }
+    long rc = shim_raw_syscall(SYS_setns, fd, nstype, 0, 0, 0, 0);
+    if (rc == 0 && preserve && saved[0]) {
+        char now[PATH_MAX];
+        if (!getcwd(now, sizeof(now)) || strcmp(now, saved) != 0)
+            (void)chdir(saved);
+    }
+    if (rc < 0) return -1;
+    return 0;
+}
+
 long syscall(long number, ...) {
     va_list ap;
     va_start(ap, number);
@@ -307,6 +344,7 @@ long syscall(long number, ...) {
         *(int *)(uintptr_t)a3 = fd;
         return 0;
     }
+    if (number == SYS_setns) return shim_setns_preserve((int)a0, (int)a1);
     return shim_raw_syscall(number, a0, a1, a2, a3, a4, a5);
 }
 
@@ -368,17 +406,21 @@ static int shim_is_self_exe(const char *path) {
     return 0;
 }
 
+static int shim_self_exe_matches(const char *real) {
+    if (!real || !*real) return 0;
+    struct stat cur, target;
+    return stat("/proc/self/exe", &cur) == 0 && stat(real, &target) == 0 &&
+           cur.st_dev == target.st_dev && cur.st_ino == target.st_ino;
+}
+
 static ssize_t shim_readlink_common(int dirfd, const char *path, char *buf, size_t bufsiz) {
     const char *real = getenv("JB_EXEC_REAL");
-    if (real && *real && buf && bufsiz > 0 && shim_is_self_exe(path)) {
-        struct stat cur, target;
-        if (stat("/proc/self/exe", &cur) == 0 && stat(real, &target) == 0 &&
-            cur.st_dev == target.st_dev && cur.st_ino == target.st_ino) {
-            size_t len = strlen(real);
-            if (len > bufsiz) len = bufsiz;
-            memcpy(buf, real, len);
-            return (ssize_t)len;
-        }
+    if (real && *real && buf && bufsiz > 0 && shim_is_self_exe(path) &&
+        shim_self_exe_matches(real)) {
+        size_t len = strlen(real);
+        if (len > bufsiz) len = bufsiz;
+        memcpy(buf, real, len);
+        return (ssize_t)len;
     }
     return (ssize_t)syscall(SYS_readlinkat, dirfd, path, buf, bufsiz);
 }
@@ -389,6 +431,57 @@ ssize_t readlink(const char *path, char *buf, size_t bufsiz) {
 
 ssize_t readlinkat(int dirfd, const char *path, char *buf, size_t bufsiz) {
     return shim_readlink_common(dirfd, path, buf, bufsiz);
+}
+
+/* Zygisk Next resolves its module directory with std::fs::canonicalize on
+ * /proc/self/exe (libc realpath) and then opens machikado, mazoku and every
+ * signed file relative to that directory. Under the trampoline the kernel
+ * reports /system/bin/logcat, so realpath yielded /system/bin/logcat and the
+ * daemon looked for /system/machikado, aborted with "Module files corrupted"
+ * and self-disabled. Rewrite realpath for this executable's own /proc exe
+ * magic links to the real module path, with the same inode guard as readlink
+ * so a leaked JB_EXEC_REAL cannot misreport another binary. */
+typedef char *(*shim_realpath_fn)(const char *, char *);
+char *realpath(const char *path, char *resolved) {
+    static shim_realpath_fn next;
+    const char *real = getenv("JB_EXEC_REAL");
+    if (real && *real && path && shim_is_self_exe(path) && shim_self_exe_matches(real)) {
+        size_t len = strlen(real);
+        if (len + 1 > PATH_MAX) {
+            errno = ENAMETOOLONG;
+            return NULL;
+        }
+        if (!resolved) {
+            resolved = malloc(len + 1);
+            if (!resolved) {
+                errno = ENOMEM;
+                return NULL;
+            }
+        }
+        memcpy(resolved, real, len + 1);
+        return resolved;
+    }
+    if (!next) next = (shim_realpath_fn)dlsym(RTLD_NEXT, "realpath");
+    if (next) return next(path, resolved);
+    errno = ENOENT;
+    return NULL;
+}
+
+/* AT_EXECFN is the kernel's exec filename and also points at the trampoline
+ * (/system/bin/logcat) for the same reason as /proc/self/exe. Zygisk Next
+ * reads it while preparing the init payload; report the real module binary. */
+typedef unsigned long (*shim_getauxval_fn)(unsigned long);
+unsigned long getauxval(unsigned long type) {
+    static shim_getauxval_fn next;
+    const char *real = getenv("JB_EXEC_REAL");
+    if (!next) next = (shim_getauxval_fn)dlsym(RTLD_NEXT, "getauxval");
+    if (type == AT_EXECFN && real && *real && shim_self_exe_matches(real))
+        return (unsigned long)(uintptr_t)real;
+    return next ? next(type) : 0;
+}
+
+int setns(int fd, int nstype) {
+    return shim_setns_preserve(fd, nstype);
 }
 
 /* Copies envp, replacing any JB_EXEC_REAL with `real` (or removing it when

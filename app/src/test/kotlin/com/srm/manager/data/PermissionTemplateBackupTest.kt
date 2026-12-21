@@ -120,6 +120,7 @@ class PermissionTemplateBackupTest {
         assertEquals("0.2", release.version)
         assertEquals("Notes", release.notes)
         assertTrue(release.releaseUrl != null)
+        assertTrue(!release.prerelease)
         val update = kotlinx.coroutines.runBlocking {
             UpdateChecker.check("0.1") {
                 """{"tag_name":"v0.2","body":"Notes","html_url":"https://github.com/Ragnarok93/PhantomSU/releases/tag/v0.2"}"""

@@ -43,6 +43,7 @@ internal data class CatalogModule(
     val versionCode: Long = 0,
     val changelog: String = "",
     val stars: Int? = null,
+    val updatedAt: String = "",
     val homepage: String? = null,
     val donation: String? = null,
     val downloadUrl: String? = null,
@@ -52,7 +53,21 @@ internal data class CatalogModule(
 }
 
 internal enum class CatalogSort(val label: String) {
-    NAME_ASC("Name A–Z"), NAME_DESC("Name Z–A"), STARS("Most stars"), VERSION("Newest version")
+    NAME_ASC("Name A–Z"), NAME_DESC("Name Z–A"), STARS("Most stars"),
+    VERSION("Newest version"), UPDATED("Recently updated"),
+}
+
+internal fun installedStatus(module: CatalogModule, installed: List<ModuleInfo>?): String? {
+    if (installed == null) return null
+    val current = installed.firstOrNull {
+        it.id.equals(module.moduleId, ignoreCase = true) || it.id.equals(module.name, ignoreCase = true)
+    } ?: return null
+    if (!module.hasReleaseMetadata || current.version.isBlank()) return "Installed"
+    return when {
+        compareVersionNames(module.version, current.version) > 0 -> "Update available"
+        compareVersionNames(module.version, current.version) < 0 -> "Installed version is newer"
+        else -> "Installed"
+    }
 }
 
 internal fun compareVersions(left: CatalogModule, right: CatalogModule): Int {
@@ -79,6 +94,7 @@ internal data class CatalogResult(
     val modules: List<CatalogModule> = emptyList(),
     val error: String? = null,
     val cached: Boolean = false,
+    val syncedAt: Long? = null,
 )
 
 internal data class CatalogRow(val module: CatalogModule, val source: CatalogSource)
@@ -111,8 +127,29 @@ internal fun decodeSources(raw: String?): List<CatalogSource> {
         if (!line.startsWith('+') && !line.startsWith('-')) return@mapNotNull null
         indexUrl(line.drop(1))?.let { CatalogSource(it, line.first() == '+') }
     }.distinctBy { it.url }.toList()
-    return defaultSources.map { preset -> saved.find { it.url == preset.url } ?: preset } +
-        saved.filter { it.url != DEFAULT_INDEX && it.url != NON_FREE_INDEX }.take(MAX_SOURCES)
+    val ordered = saved.distinctBy { it.url }.take(MAX_SOURCES)
+    val missingDefaults = defaultSources.filter { preset -> ordered.none { it.url == preset.url } }
+    return ordered + missingDefaults
+}
+
+/**
+ * Parses a repository configuration file for import. Unlike [decodeSources], an
+ * empty or malformed file is rejected instead of silently restoring defaults.
+ */
+internal fun importSourceConfig(raw: String): List<CatalogSource> {
+    require(raw.length <= 16 * 1024) { "Repository configuration exceeds 16 KiB." }
+    val lines = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+    require(lines.isNotEmpty()) { "Repository configuration is empty." }
+    require(lines.size <= MAX_SOURCES + 2) { "Repository configuration has too many sources." }
+    val sources = lines.map { line ->
+        require(line.length >= 2 && (line.first() == '+' || line.first() == '-')) {
+            "Each line must start with + or -."
+        }
+        val url = indexUrl(line.drop(1)) ?: throw IllegalArgumentException("Invalid repository URL in configuration.")
+        CatalogSource(url, enabled = line.first() == '+')
+    }
+    require(sources.map { it.url }.distinct().size == sources.size) { "Repository configuration has duplicate sources." }
+    return decodeSources(lines.joinToString("\n"))
 }
 
 internal fun readIndex(input: InputStream): String {
@@ -176,6 +213,8 @@ internal fun parseIndex(raw: String): List<CatalogModule> {
         val homepage = (fields["homepage"] ?: fields["homePage"])?.asLink()
         val donation = (fields["donate"] ?: fields["donation"] ?: fields["donationUrl"])?.asLink()
         val download = (fields["downloadUrl"] ?: fields["zipUrl"] ?: fields["download"])?.asLink()
+        val updatedAt = (fields["updatedAt"] ?: fields["lastUpdated"] ?: fields["updated_at"])
+            ?.toString()?.trim()?.take(64).orEmpty()
         CatalogModule(
             name = name,
             author = field("author"),
@@ -187,6 +226,7 @@ internal fun parseIndex(raw: String): List<CatalogModule> {
             versionCode = versionCode,
             changelog = field("changelog", 4096),
             stars = stars,
+            updatedAt = updatedAt,
             homepage = homepage,
             donation = donation,
             downloadUrl = download,
@@ -207,6 +247,8 @@ internal fun loadCatalog(
     request: () -> String,
     readCache: () -> String,
     writeCache: (String) -> Unit,
+    now: () -> Long = { System.currentTimeMillis() },
+    cacheTime: () -> Long? = { null },
 ): CatalogResult {
     val raw: String
     val modules: List<CatalogModule>
@@ -226,14 +268,17 @@ internal fun loadCatalog(
             is IllegalArgumentException -> error.message ?: "Invalid index."
             else -> "Could not reach repository."
         }
-        return CatalogResult(source, cached.orEmpty(), message, cached != null)
+        return CatalogResult(
+            source, cached.orEmpty(), message, cached != null,
+            syncedAt = if (cached != null) cacheTime() else null,
+        )
     }
     try {
         writeCache(raw)
     } catch (_: IOException) {
         // Cache space is optional. Keep a valid live response.
     }
-    return CatalogResult(source, modules)
+    return CatalogResult(source, modules, syncedAt = now())
 }
 
 internal fun catalogRows(
@@ -270,6 +315,9 @@ internal fun catalogRows(
         CatalogSort.STARS -> rows.sortedWith(compareByDescending<CatalogRow> { it.module.stars ?: -1 }.then(byName))
         CatalogSort.VERSION -> rows.sortedWith(
             Comparator<CatalogRow> { a, b -> compareVersions(b.module, a.module) }.then(byName),
+        )
+        CatalogSort.UPDATED -> rows.sortedWith(
+            compareByDescending<CatalogRow> { it.module.updatedAt }.then(byName),
         )
     }
     return sorted.toList()

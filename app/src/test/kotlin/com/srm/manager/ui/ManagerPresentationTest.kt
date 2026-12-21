@@ -10,6 +10,7 @@ import com.srm.manager.data.SrmFormat
 import com.srm.manager.data.ZygiskPhase
 import com.srm.manager.data.ZygiskState
 import com.srm.manager.data.ZygiskStatus
+import com.srm.manager.data.auditLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -17,6 +17,9 @@ MODULES=${SRM_MODULES:-/data/local/tmp/srm/db/modules}
 PFD=${SRM_PFD_DIR:-/data/adb/post-fs-data.d}
 HELPER=${SRM_HELPER:-/data/local/tmp/srm/libjailbreak.so}
 SU=${SRM_SU:-/data/local/tmp/srm/su}
+HOOK_DIR=${0%/*}
+[ "$HOOK_DIR" = "$0" ] && HOOK_DIR=.
+BUSYBOX=${SRM_BUSYBOX:-$HOOK_DIR/busybox}
 ADB=${SRM_ADB_DIR:-/data/adb}
 MODBASE="$ADB/modules"
 [ -d "$MODBASE" ] || MODBASE="$MODULES"
@@ -161,10 +164,15 @@ exit 1
 KSUD_EOF
     chmod 0755 "$ADB/ksud" 2>/dev/null
     [ -e "$ADB/ksu/bin/ksud" ] || ln -s "$ADB/ksud" "$ADB/ksu/bin/ksud" 2>/dev/null
-    [ -e "$ADB/ksu/bin/busybox" ] || cat > "$ADB/ksu/bin/busybox" <<'BB_EOF'
+    if [ -x "$BUSYBOX" ]; then
+        rm -f "$ADB/ksu/bin/busybox" 2>/dev/null
+        ln -s "$BUSYBOX" "$ADB/ksu/bin/busybox" 2>/dev/null || cp "$BUSYBOX" "$ADB/ksu/bin/busybox" 2>/dev/null
+    elif [ ! -e "$ADB/ksu/bin/busybox" ]; then
+        cat > "$ADB/ksu/bin/busybox" <<'BB_EOF'
 #!/system/bin/sh
 exec /system/bin/toybox "$@"
 BB_EOF
+    fi
     chmod 0755 "$ADB/ksu/bin/busybox" 2>/dev/null
 }
 

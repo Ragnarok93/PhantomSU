@@ -3,7 +3,10 @@ package com.srm.manager.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.net.Uri
 import android.os.PersistableBundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -25,8 +28,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,7 +43,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostlock.app.ui.PhantomGroup
 import com.srm.manager.data.AuditEntry
+import com.srm.manager.data.ManagerSettingsStore
 import com.srm.manager.data.ManagerSnapshot
+import com.srm.manager.data.auditJson
+import com.srm.manager.data.auditLine
+import com.srm.manager.data.auditText
+import com.srm.manager.data.filterAuditEvents
+import com.srm.manager.data.parseAuditDate
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 internal fun AuditLog(snapshot: ManagerSnapshot) {
@@ -54,22 +67,72 @@ internal fun AuditLog(snapshot: ManagerSnapshot) {
 @Composable
 private fun AuditRecords(records: List<AuditEntry>) {
     val context = LocalContext.current
+    val retentionDays = remember(context) { ManagerSettingsStore(context).settings.auditRetentionDays }
     var query by rememberSaveable { mutableStateOf("") }
     var application by rememberSaveable { mutableStateOf("") }
     var timeWindow by rememberSaveable { mutableStateOf(0L) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var newestFirst by rememberSaveable { mutableStateOf(true) }
+    var fromDate by rememberSaveable { mutableStateOf("") }
+    var toDate by rememberSaveable { mutableStateOf("") }
+    var structured by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableIntStateOf(0) }
     var inspecting by remember(records) { mutableStateOf<AuditEntry?>(null) }
-    val operations = remember(records) { records.map { it.op }.distinct().sorted() }
-    val operation = selected?.takeIf { it in operations }
+    var pendingExport by remember { mutableStateOf<String?>(null) }
+    var exportNotice by remember { mutableStateOf<String?>(null) }
     val nowSeconds = remember(records) { System.currentTimeMillis() / 1000L }
-    val events = remember(records, query, application, timeWindow, operation, newestFirst, nowSeconds) {
-        visibleEvents(records, query, operation, newestFirst).filter { entry ->
-            val appNeedle = application.trim()
-            (appNeedle.isEmpty() || entry.detail.contains(appNeedle, ignoreCase = true)) &&
-                (timeWindow == 0L || entry.timestamp.toLongOrNull()?.let { nowSeconds - it <= timeWindow } ?: true)
+
+    fun handleExport(uri: Uri?) {
+        val text = pendingExport
+        pendingExport = null
+        if (uri == null) {
+            exportNotice = "Audit export cancelled."
+        } else if (text != null) {
+            exportNotice = runCatching {
+                context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
+                    output.write(text.toByteArray(Charsets.UTF_8))
+                    output.flush()
+                } ?: error("Could not open the selected file.")
+            }.fold(
+                onSuccess = { "Audit log saved." },
+                onFailure = { error -> "Could not save audit log: ${error.message ?: "write failed."}" },
+            )
         }
     }
+    val textExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> handleExport(uri) }
+    val jsonExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> handleExport(uri) }
+
+    val operations = remember(records) { records.map { it.op }.distinct().sorted() }
+    val operation = selected?.takeIf { it in operations }
+    val fromSeconds = parseAuditDate(fromDate, endOfDay = false)
+    val toSeconds = parseAuditDate(toDate, endOfDay = true)
+    val fromInvalid = fromDate.isNotBlank() && fromSeconds == null
+    val toInvalid = toDate.isNotBlank() && toSeconds == null
+    val rangeInvalid = fromSeconds != null && toSeconds != null && fromSeconds > toSeconds
+    val events = remember(records, query, application, timeWindow, operation, newestFirst, fromDate, toDate, nowSeconds, retentionDays) {
+        if (fromInvalid || toInvalid || rangeInvalid) {
+            emptyList()
+        } else {
+            filterAuditEvents(
+                records, query, application, operation,
+                fromEpochSeconds = fromSeconds,
+                toEpochSeconds = toSeconds,
+                newestFirst = newestFirst,
+            ).filter { entry ->
+                val ageWindow = when (timeWindow) {
+                    -1L -> retentionDays.toLong() * 86_400L
+                    else -> timeWindow
+                }
+                ageWindow == 0L || entry.timestamp.toLongOrNull()?.let { nowSeconds - it <= ageWindow } ?: true
+            }
+        }
+    }
+    val pageSize = 50
+    val pageCount = ((events.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+    val safePage = page.coerceIn(0, pageCount - 1)
+    val pageItems = events.drop(safePage * pageSize).take(pageSize)
+    LaunchedEffect(query, application, timeWindow, operation, newestFirst, fromDate, toDate) { page = 0 }
+
     OutlinedTextField(
         value = query,
         onValueChange = { query = it },
@@ -87,6 +150,31 @@ private fun AuditRecords(records: List<AuditEntry>) {
         singleLine = true,
         label = { Text("Filter by application or detail") },
     )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = fromDate,
+            onValueChange = { fromDate = it.take(10) },
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            isError = fromInvalid,
+            label = { Text("From (YYYY-MM-DD)") },
+        )
+        OutlinedTextField(
+            value = toDate,
+            onValueChange = { toDate = it.take(10) },
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            isError = toInvalid || rangeInvalid,
+            label = { Text("To (YYYY-MM-DD)") },
+        )
+    }
+    if (fromInvalid || toInvalid) {
+        Text("Use the date format YYYY-MM-DD, or leave the field empty.", color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall)
+    } else if (rangeInvalid) {
+        Text("The From date is later than the To date.", color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall)
+    }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = operation == null, onClick = { selected = null }, label = { Text("All") })
         operations.forEach { op ->
@@ -94,15 +182,28 @@ private fun AuditRecords(records: List<AuditEntry>) {
         }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(0L to "Any time", 3600L to "Last hour", 86400L to "Last 24 hours").forEach { (seconds, label) ->
+        listOf(
+            0L to "Any time",
+            3600L to "Last hour",
+            86400L to "Last 24 hours",
+            604800L to "Last 7 days",
+            2592000L to "Last 30 days",
+            7776000L to "Last 90 days",
+            -1L to "Retention (${retentionDays}d)",
+        ).forEach { (seconds, label) ->
             FilterChip(selected = timeWindow == seconds, onClick = { timeWindow = seconds }, label = { Text(label) })
         }
     }
     Text(
-        "Showing the latest 200 lines loaded from audit.log. Older events or dropped lines are not shown; export or native retention may be needed.",
+        "Showing up to the latest 200 lines loaded from the device audit log maintained by srmd, ${pageSize} per page. " +
+            "The Manager keeps no local history and cannot clear device audit records. " +
+            "The retention window (set in Settings) filters this view only.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    exportNotice?.let { notice ->
+        Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(onClick = { newestFirst = !newestFirst }, modifier = Modifier.weight(1f)) {
             Text(if (newestFirst) "Newest first" else "Oldest first")
@@ -111,7 +212,7 @@ private fun AuditRecords(records: List<AuditEntry>) {
             enabled = events.isNotEmpty(),
             modifier = Modifier.weight(1f),
             onClick = {
-                val text = events.joinToString("\n") { it.auditLine() }
+                val text = auditText(events)
                 val clip = ClipData.newPlainText("PhantomSU audit", text)
                 // The literal key also works on Android 12, before the public constant.
                 clip.description.extras = PersistableBundle().apply {
@@ -120,24 +221,55 @@ private fun AuditRecords(records: List<AuditEntry>) {
                 context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
             },
         ) { Text("Copy results (${events.size})") }
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = !structured, onClick = { structured = false }, label = { Text("Text export") })
+        FilterChip(selected = structured, onClick = { structured = true }, label = { Text("JSON export") })
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(
             enabled = events.isNotEmpty(),
             onClick = {
-                val text = events.joinToString("\n") { it.auditLine() }
+                val text = auditText(events)
+                pendingExport = text
+                textExporter.launch("phantomsu-audit.log")
+            },
+        ) { Text("Save text") }
+        TextButton(
+            enabled = events.isNotEmpty(),
+            onClick = {
+                pendingExport = auditJson(events)
+                jsonExporter.launch("phantomsu-audit.json")
+            },
+        ) { Text("Save JSON") }
+        TextButton(
+            enabled = events.isNotEmpty(),
+            onClick = {
+                val text = if (structured) auditJson(events) else auditText(events)
+                val mime = if (structured) "application/json" else "text/plain"
                 val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
+                    type = mime
                     putExtra(Intent.EXTRA_SUBJECT, "PhantomSU audit log")
                     putExtra(Intent.EXTRA_TEXT, text)
                 }
-                runCatching { context.startActivity(Intent.createChooser(send, "Export audit log")) }
+                runCatching { context.startActivity(Intent.createChooser(send, "Share audit log")) }
             },
-        ) { Text("Export") }
+        ) { Text("Share") }
+    }
+    if (pageCount > 1) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            TextButton(enabled = safePage > 0, onClick = { page = safePage - 1 }) { Text("Previous") }
+            Text("Page ${safePage + 1} of $pageCount", Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(enabled = safePage < pageCount - 1, onClick = { page = safePage + 1 }) { Text("Next") }
+        }
     }
     if (events.isEmpty()) {
         Text("No matching events")
-    } else key(query, application, timeWindow, operation, newestFirst) {
+    } else key(query, application, timeWindow, operation, newestFirst, fromDate, toDate, safePage) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-            items(events) { entry ->
+            items(pageItems) { entry ->
                 HorizontalDivider()
                 Column(
                     Modifier.fillMaxWidth().clickable(onClickLabel = "View event details") {
@@ -146,7 +278,7 @@ private fun AuditRecords(records: List<AuditEntry>) {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text("${entry.op} · ${entry.decision}", fontWeight = FontWeight.SemiBold)
-                    Text("${entry.timestamp} · UID ${entry.uid} · PID ${entry.pid}",
+                    Text("${formatAuditTime(entry.timestamp)} · UID ${entry.uid} · PID ${entry.pid}",
                         style = MaterialTheme.typography.bodySmall)
                     if (entry.detail.isNotBlank()) {
                         Text(entry.detail, style = MaterialTheme.typography.bodyMedium,
@@ -169,4 +301,10 @@ private fun AuditRecords(records: List<AuditEntry>) {
             confirmButton = { TextButton(onClick = { inspecting = null }) { Text("Close") } },
         )
     }
+}
+
+internal fun formatAuditTime(timestamp: String): String {
+    val seconds = timestamp.toLongOrNull() ?: return timestamp
+    return DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM)
+        .format(Date(seconds * 1000L))
 }

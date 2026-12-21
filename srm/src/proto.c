@@ -126,6 +126,27 @@ int srm_request_parse(const char *line, struct srm_request *out) {
         size_t n = strlen(rest);
         while (n && (rest[n - 1] == '\n' || rest[n - 1] == '\r' || rest[n - 1] == ' '))
             n--;
+        /* A TCP app shell also carries its pid in a trailing P<pid> token. */
+        if (n > 2) {
+            size_t sp = n;
+            while (sp > 0 && rest[sp - 1] != ' ') sp--;
+            if (sp > 0 && n - sp >= 2 && rest[sp] == 'P') {
+                long pid = 0;
+                int ok = 1;
+                for (size_t k = sp + 1; k < n; k++) {
+                    if (rest[k] < '0' || rest[k] > '9' || pid >= 10000000) {
+                        ok = 0;
+                        break;
+                    }
+                    pid = pid * 10 + (rest[k] - '0');
+                }
+                if (ok && pid > 0) {
+                    out->pid = (pid_t)pid;
+                    n = sp - 1;
+                    while (n > 0 && rest[n - 1] == ' ') n--;
+                }
+            }
+        }
         /* The command keeps its own buffer: arg2 is SRM_PKG_MAX and used to cut
          * every shell command at 127 bytes, so `srm su -c '<long script>'` ran a
          * truncated line with no error. arg2 stays filled for older readers. */

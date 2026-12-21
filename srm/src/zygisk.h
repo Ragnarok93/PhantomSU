@@ -14,6 +14,7 @@
 #include <time.h>
 
 #define ZYGISK_DEFAULT_RUNTIME_DIR "/data/system_de/nyazygisk"
+#define ZYGISK_NEXT_RUNTIME_DIR "/data/adb/zygisksu"
 #define ZYGISK_DEFAULT_FINGERPRINT \
     "samsung/y2quew/y2q:13/TP1A.220624.014/G986U1UESCHXL1:user/release-keys"
 #define ZYGISK_DEFAULT_KERNEL "4.19.113-27095354"

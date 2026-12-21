@@ -2,9 +2,13 @@ package com.srm.manager.data
 
 import android.content.pm.PackageManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 import rikka.shizuku.Shizuku
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 /** Transport boundary for PhantomSU's policy and package manager. */
 interface SrmGateway {
@@ -92,7 +96,7 @@ class ShizukuGateway(
      * "PhantomSU isn't responding".
      */
     private suspend fun execute(script: String, stdin: String? = null): CommandResult =
-        withContext(Dispatchers.IO) { executeBlocking(script, stdin) }
+        runInterruptible(Dispatchers.IO) { executeBlocking(script, stdin) }
 
     private fun executeBlocking(script: String, stdin: String?): CommandResult {
         if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
@@ -100,30 +104,70 @@ class ShizukuGateway(
         }
         return try {
             val process = newProcess(arrayOf("sh", "-c", script))
-            if (stdin != null) {
-                process.outputStream.use { it.write(stdin.toByteArray()) }
-            } else {
-                process.outputStream.close()
-            }
-            val out = process.inputStream.use { readAll(it) }
-            val err = process.errorStream.use { readAll(it) }
-            val exit = process.waitFor()
-            CommandResult(exit, out, err)
+            runProcess(process, stdin, SRM_PROCESS_TIMEOUT_MS)
         } catch (t: Throwable) {
             CommandResult(127, "", "Shizuku: ${t.message ?: t::class.java.simpleName}")
         }
     }
 
-    private fun readAll(stream: java.io.InputStream): String {
-        val buffer = ByteArrayOutputStream()
-        val chunk = ByteArray(4096)
-        while (true) {
-            val read = stream.read(chunk)
-            if (read <= 0) break
-            buffer.write(chunk, 0, read)
-        }
-        return buffer.toString("UTF-8")
+    private companion object {
+        const val SRM_PROCESS_TIMEOUT_MS = 180_000L
     }
+}
+
+/**
+ * Drains stdout and stderr concurrently while waiting for a bounded time. Reading
+ * one pipe before the other can deadlock when a child fills the other pipe, and
+ * an unbounded wait leaves the Manager busy forever. On timeout or coroutine
+ * interruption the process is destroyed and exit 124 is returned.
+ */
+internal fun runProcess(process: Process, stdin: String?, timeoutMs: Long): CommandResult {
+    val out = ByteArrayOutputStream()
+    val err = ByteArrayOutputStream()
+    val outReader = thread(isDaemon = true, name = "srm-stdout") {
+        runCatching { process.inputStream.use { it.copyTo(out) } }
+    }
+    val errReader = thread(isDaemon = true, name = "srm-stderr") {
+        runCatching { process.errorStream.use { it.copyTo(err) } }
+    }
+    runCatching {
+        if (stdin != null) process.outputStream.use { it.write(stdin.toByteArray(Charsets.UTF_8)) }
+        else process.outputStream.close()
+    }
+    // ShizukuRemoteProcess does not override Process.waitFor(timeout, unit). The
+    // JDK default calls exitValue() and only catches IllegalThreadStateException,
+    // but Shizuku throws IllegalArgumentException while the command is running.
+    // Wait with blocking waitFor() on a helper thread and bound it with join().
+    val exitCode = AtomicInteger(-1)
+    val exited = AtomicBoolean(false)
+    val waiter = thread(isDaemon = true, name = "srm-wait") {
+        runCatching { process.waitFor() }
+            .onSuccess { exitCode.set(it) }
+            .onFailure { exitCode.set(-1) }
+        exited.set(true)
+    }
+    var interrupted = false
+    try {
+        waiter.join(timeoutMs)
+    } catch (_: InterruptedException) {
+        interrupted = true
+        Thread.currentThread().interrupt()
+    }
+    val finished = exited.get() && !waiter.isAlive
+    if (!finished) {
+        runCatching { process.destroyForcibly() }
+        runCatching { process.waitFor(2, TimeUnit.SECONDS) }
+        runCatching { waiter.join(2_000) }
+    }
+    outReader.join(2_000)
+    errReader.join(2_000)
+    val stdout = out.toString("UTF-8")
+    val stderr = err.toString("UTF-8")
+    if (!finished) {
+        val timeout = if (interrupted) "Command interrupted." else "Command timed out after ${timeoutMs / 1000}s."
+        return CommandResult(124, stdout, listOf(timeout, stderr.trim()).filter { it.isNotEmpty() }.joinToString(" "))
+    }
+    return CommandResult(exitCode.get(), stdout, stderr)
 }
 
 /**

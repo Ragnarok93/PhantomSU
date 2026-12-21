@@ -1,7 +1,7 @@
 # Zygisk provider contract and SRM harness
 
 PhantomSU does not contain a kernel or userspace injector for Zygisk. The
-injector is a late-load provider such as NyaZygisk. PhantomSU owns the
+injector is a provider such as NyaZygisk or Zygisk Next. PhantomSU owns the
 transaction, the compatibility surface and supervision; the Kotlin manager is
 only a UI and controller for the daemon commands.
 
@@ -57,19 +57,41 @@ limit instead of changing `phase` to `degraded`.
 Adapters live in `srm/src/zygisk.c` and describe:
 
 - Provider id, display name, version and module directory.
-- Required files: `module.prop`, `late-load.sh`, and
-  `bin/zygisk-ptrace64` (or `bin/zygiskd64` as a status fallback).
-- Runtime data directory (`/data/system_de/nyazygisk` for NyaZygisk; override
-  with `SRM_ZYGISK_WORKDIR` for tests).
-- Startup entry point: the `late-load` module stage.
-- Status command: the provider status binary.
-- Shutdown behavior: `ctl exit`, then an exact-name kill fallback.
-- Re-arm behavior on Zygote restart: the provider `post-mount` stage.
+- NyaZygisk (`adapter=nyazygisk`): `module.prop`, `late-load.sh`, and
+  `bin/zygisk-ptrace64` (or `bin/zygiskd64` as a status fallback). Runtime
+  data is under `/data/system_de/nyazygisk`.
+- Zygisk Next (`adapter=zygisknext`): `module.prop`, `post-fs-data.sh`,
+  `machikado` and `bin/zygiskd64` (or `bin/zygiskd`). Runtime data is under
+  `/data/adb/zygisksu`.
+- `SRM_ZYGISK_WORKDIR` overrides the runtime directory for tests.
+- Status command: the provider status binary. NyaZygisk emits `key=value`;
+  Zygisk Next emits `key:value` (`inject_state`, `zygote_state_N`,
+  `modules64`/`modules32`). The parser normalizes both.
+- Startup: NyaZygisk through the module `late-load` stage; Zygisk Next starts
+  `bin/zygiskd daemon` from the module directory after activation, then does
+  one Zygote soft restart so the new daemon injects freshly started Zygotes.
+- Shutdown: NyaZygisk `ctl exit`; Zygisk Next `exit`, both with an exact-name
+  kill fallback.
+- Re-arm: NyaZygisk `post-mount`; Zygisk Next relies on its init patch and
+  auto-injects respawned Zygotes.
 
-Only the NyaZygisk adapter is implemented. A late-load provider without a
-matching adapter is reported as unsupported instead of being guessed at.
-More than one compatible enabled provider, or a disabled/pending-removal
-provider, blocks start. Legacy `post-fs-data.sh`-only providers are rejected.
+Both adapters are implemented. An enabled provider without a matching adapter
+is reported as unsupported instead of being guessed at. More than one
+compatible enabled provider, or a disabled/pending-removal provider, blocks
+start. Legacy `post-fs-data.sh`-only providers are rejected.
+
+The trampoline shim rewrites `readlink` and `realpath` for `/proc/self/exe`
+to the module binary path (`JB_EXEC_REAL`) with an inode guard. Zygisk Next
+resolves its module directory through `realpath("/proc/self/exe")`; without
+this rewrite it opened `/system/machikado`, failed, and marked itself
+corrupted.
+
+Zygisk Next sends its payload fd from the shell domain to `init`. The stock
+Samsung policy has no `allow init shell fd use` rule, so the remote `recvmsg`
+in init ends with `MSG_CTRUNC` and reports `Failed to inject init`. For the
+Zygisk Next adapter, `srmd` writes `<db>/jailbreak/srm.rules` with
+`allow init shell fd use` and the policy merge includes that file. The module
+files stay unchanged, so the provider's integrity check passes.
 
 ## Start transaction
 
@@ -84,10 +106,14 @@ provider, blocks start. Legacy `post-fs-data.sh`-only providers are rejected.
    merge/validation, effective-permissive policy, module overlay mount, then
    provider `late-load`, `metamount`, `post-mount`, `service` and
    `boot-completed` stages.
-5. Wait up to `--zygisk-wait-ms` (default 10000 ms) for the provider probe to
-   report `zygote_64_status=injected`, an alive recorded `zygote64_pid`, and
-   SELinux effective permission.
-6. On failure stop the provider, remove the overlay, clear state and report the
+5. For Zygisk Next, start its daemon from the module directory and, when the
+   daemon is alive but `zygote_state_0` is not injected, trigger one Zygote
+   restart (`zygote_secondary` and `zygote64`; `ctl.restart` with a kill
+   fallback).
+6. Wait up to `--zygisk-wait-ms` (default 10000 ms; at least 20000 ms for
+   Zygisk Next) for the provider probe to report `zygote_64_status=injected`,
+   an alive recorded `zygote64_pid`, and SELinux effective permission.
+7. On failure stop the provider, remove the overlay, clear state and report the
    failure. If the policy was already loaded, the reply says
    `policy-loaded-reboot-required` because the stock policy cannot be reloaded
    in place.

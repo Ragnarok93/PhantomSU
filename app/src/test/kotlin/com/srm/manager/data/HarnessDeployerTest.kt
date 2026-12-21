@@ -30,6 +30,7 @@ class HarnessDeployerTest {
         "srmd" to "#!/bin/elf srmd".toByteArray(),
         "srm" to "#!/bin/elf srm".toByteArray(),
         "ksud" to "#!/bin/elf ksud".toByteArray(),
+        "busybox" to "#!/bin/elf busybox".toByteArray(),
         "gateway.sh" to "#!/system/bin/sh\necho gateway\n".toByteArray(),
         "boot_hook.sh" to "#!/system/bin/sh\necho hook\n".toByteArray(),
         "libjailbreak.so" to byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte(), 0),

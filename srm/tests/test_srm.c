@@ -273,6 +273,14 @@ static void test_proto(void) {
     CHECK(!strcmp(r.cmd, longcmd), "shell command kept whole");
     CHECK(strlen(r.arg2) == 127, "arg2 stays bounded for old readers");
 
+    /* The TCP su shell request appends P<pid>; it must authenticate the caller
+     * without becoming part of the decoded command. */
+    snprintf(line, sizeof(line), "SRM1 - 10414 shell 7 __B64__ aWQ= P4242\n");
+    CHECK(srm_request_parse(line, &r) == 0, "parse tcp app shell request");
+    CHECK(r.pid == 4242, "shell caller pid parsed");
+    CHECK(!strcmp(r.cmd, "__B64__ aWQ="), "shell pid not kept in command");
+    CHECK(!strcmp(r.arg1, "7"), "shell session arg intact");
+
     CHECK(srm_request_parse("SRM2 0123 5 ping", &r) == -1, "wrong version rejected");
     CHECK(srm_request_parse("SRM1 short 5 ping", &r) == -1, "short token rejected");
     CHECK(srm_request_parse("SRM1 0123456789abcdef0123456789abcdef abc ping", &r) == -1,

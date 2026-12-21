@@ -115,6 +115,7 @@ data class JailbreakState(
     val zygoteMaps: String = "na",
     val zygoteNs: String = "na",
     val overlay: Boolean = false,
+    val appSu: Boolean = false,
     val overlayModules: Int = 0,
     val adbRoot: Boolean = false,
     val adbdPid: String = "",
@@ -284,13 +285,13 @@ data class ZygiskState(
                 ZygiskPhase.LEGACY_ONLY ->
                     "Legacy provider (${legacyIds.joinToString(", ")}) has no late-load.sh; KernelSU-Next late-load skips it."
                 ZygiskPhase.UNSUPPORTED ->
-                    "No late-load Zygisk provider is installed (needs late-load.sh and bin/zygisk-ptrace64 or lib64)."
+                    "No supported Zygisk provider is installed (needs NyaZygisk late-load.sh with bin/zygisk-ptrace64/lib64, or Zygisk Next with bin/zygiskd64)."
                 ZygiskPhase.NEEDS_PERMISSIVE ->
                     "Provider $providerId is present, but SELinux effective permission is not permissive for zygote. " +
                         "Start Zygisk injection to load the effective-permissive policy and run the late-load stage."
                 ZygiskPhase.READY ->
                     "Provider $providerId is ready. Start Zygisk injection loads the effective-permissive policy, " +
-                        "mounts the module overlay and runs the provider late-load stage for zygote."
+                        "mounts the module overlay and starts the provider adapter (NyaZygisk late-load, or Zygisk Next daemon with one Zygote restart)."
                 ZygiskPhase.ACTIVE ->
                     "Provider $providerId reported zygote_64_status=injected" +
                         (if (effectiveStatus.running) " with monitor/daemon running." else ".")

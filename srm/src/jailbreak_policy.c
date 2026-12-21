@@ -24,7 +24,9 @@
 #define JB_POLICY_MAX_BYTES (64u * 1024u * 1024u)
 
 static const char *const required_names[] = {
-    "shell", "untrusted_app", "su", "adbd", "zygote", "system_server"
+    "shell", "untrusted_app", "untrusted_app_25", "untrusted_app_27",
+    "untrusted_app_29", "untrusted_app_30", "su", "adbd", "zygote",
+    "system_server"
 };
 #define REQUIRED_COUNT (sizeof(required_names) / sizeof(required_names[0]))
 
@@ -236,7 +238,7 @@ int jb_policy_validate(const char *path, const char *require_csv,
     format_permissive_list(bits, sizeof(bits), p);
 
     int rc = 0;
-    char detail[256];
+    char detail[512];
     detail[0] = 0;
     size_t doff = 0;
     if (require_csv && *require_csv) {
@@ -534,7 +536,7 @@ int jb_policy_prepare(const char *src, const char *dst, char *report, size_t cap
 
     char bits[768];
     format_permissive_list(bits, sizeof(bits), pout);
-    char types[256];
+    char types[512];
     size_t toff = 0;
     types[0] = 0;
     for (size_t i = 0; i < REQUIRED_COUNT; i++)
@@ -1299,7 +1301,7 @@ int jb_policy_apply_rules(const char *src, const char *dst,
         sepol_policydb_free(sp);
         return -1;
     }
-    char detail[256];
+    char detail[512];
     if (ensure_required_bits_set(p, detail, sizeof(detail)) != 0) {
         set_report(report, cap,
                    "JB_POLICY_APPLY result=failed error=base-missing-required detail=%s",

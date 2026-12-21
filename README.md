@@ -19,8 +19,43 @@ drives the root service.
 
 ## Status
 
-Device-proven on `SM-G986U1`, kernel `4.19.113-27095354`, build
-`PhantomSU-v0.1(14)`:
+> **Current `Release-Candidate` branch (2026-12-21, ninth pass):** This
+> tree contains the Manager completion work after `4c8d435`. The current
+> debug artifact (sha256 `0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e`)
+> was installed and device-checked on the SM-G986U1. App-facing `su` session
+> shells, on-demand module `action.sh` shells and module boot-stage scripts in
+> `late-load`, `metamount`, `post-mount`, `service` and `boot-completed` enter
+> the permissive `u:r:su:s0` domain through a quiet helper op. The setup-only
+> `prepare` stage and admin `srm` shells stay in `u:r:shell:s0`. Device checks
+> show real Termux `su -c id` returns `uid=0(root) ... context=u:r:su:s0`, a
+> probe module action reports `u:r:su:s0`, and a probe boot module reports
+> `u:r:su:s0` for `late-load`, `post-mount`, `service` and `boot-completed`. An
+> isolated probe metamodule verified `metamount` in both zygote mount namespaces
+> (`ok=2 failed=0`).
+> The effective-permissive policy covers every concrete `untrusted_app` targetSdk
+> domain. Live SELinux policy validates `untrusted_app_27` as permissive while
+> global mode stays `Enforcing`. The fresh Zygisk Next stop/start path remains
+> verified. The historical 03:14:52Z grant remains unattributed. This is not a
+> public release; keep it internal. Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md) and
+> [CHANGELOG.md](CHANGELOG.md) first.
+
+The Manager now includes settings backup/restore through Android's document
+picker (with preview, differences, selective sections and rollback), local
+permission-template management with search and edit change summaries,
+repository offline/sync/update indicators, connection tests, reordering and
+configuration import/export, pinned-HTTPS update checks with asset selection,
+verified APK download and explicit installer handoff, date-range filters and
+text/JSON export for audit history, broader diagnostics redaction and SAF save,
+configurable floating or standard navigation, first-run onboarding, lock
+`FLAG_SECURE`/prompt cancellation, bounded concurrent shell execution, and a
+release-signing guard that prevents silent debug-signed production builds. The device findings from build 36 (WebUI log
+gating, truncated navigation label, contradictory Home status, status-bar color,
+catalog offline state and update-check failure) have source changes and tests or
+compile checks where applicable, but still need current-build device retest.
+
+Historical device-proven behavior on `SM-G986U1`, kernel
+`4.19.113-27095354`, build
+`PhantomSU-v0.1(36)-arm64-v8a-debug.apk` (commit `4c8d435`):
 
 | Capability | State |
 | --- | --- |
@@ -30,10 +65,11 @@ Device-proven on `SM-G986U1`, kernel `4.19.113-27095354`, build
 | Superuser: requests, one use / 10 min / always / deny, deny veto, revoke | Works |
 | Modules: install from the file picker, enable, disable, remove, list | Works, matches `ksud module list` |
 | Boot hook, audit log, session packages | Works (`BOOT_HOOK rc=0`) |
-| Jailbreak mode: effective-permissive policy, module overlay | Works (`srm jailbreak activate`; overlay covers app processes forked after the mount) |
+| Jailbreak mode: effective-permissive policy, module overlay | Works (`srm jailbreak activate`; policy marks `shell`, all concrete `untrusted_app` targetSdk domains, `su`, `adbd`, `zygote` and `system_server` permissive; overlay covers app processes forked after the mount) |
 | Module ZIP install, `customize.sh`, late-load stages, module ELF helpers | Works (`late-load` and `post-mount` blocking; `service` and `boot-completed` non-blocking; `post-fs-data` is skipped in late-load mode) |
-| `su` for one test app | Confirmed only for the single test app with a permanent grant (`su -c id` → uid 0, `su -v` → PhantomSU). This is not a universal compatibility claim; other apps need separate validation. |
-| Zygisk | Provider-driven late-load transactions via `srm zygisk start|stop|status`, with a NyaZygisk adapter, supervisor state machine, rollback and per-app `Umount modules` policy. Host-tested; real-provider injection and the supervisor lifecycle still need device validation. Old post-fs-data-only ReZygisk is rejected; there is no built-in kernel injector. |
+| `su` for Termux | Device-verified on build 37 (sixth pass) with a permanent grant: overlay `app_su=on`, loopback TCP `srmd`, `untrusted_app_27` permissive. Termux `su -c id` returns `uid=0(root) ... context=u:r:su:s0`; `su cat /proc/self/attr/current` prints `u:r:su:s0`, child shells inherit `u:r:su:s0`, and `su whoami`, `su touch` (root-owned file), `su ls /data/adb/modules` and `su cat` of `policy.conf` succeed. App-facing `su` uses the permissive `u:r:su:s0` domain; the setup-only `prepare` stage and admin `srm` shells stay in `u:r:shell:s0`. Other apps still need separate validation. |
+| Module `action.sh` and boot-stage script context | Device-verified on build 37 (seventh through ninth passes): an on-demand module action runs `boot_hook.sh action` and `action.sh` in permissive `u:r:su:s0`. Boot-stage module scripts in `late-load`, `metamount`, `post-mount`, `service` and `boot-completed` also use `u:r:su:s0`; a probe module reported `u:r:su:s0` for all four blocking/background script stages, and an isolated probe metamodule verified `metamount` in both zygote mount namespaces (`ok=2 failed=0`). `prepare` and admin `srm` shells stay in `u:r:shell:s0`. Probe files were removed; grants and policy were unchanged. |
+| Zygisk | Provider-driven late-load transactions via `srm zygisk start|stop|status`, with a NyaZygisk adapter, supervisor state machine, rollback and per-app `Umount modules` policy. Fresh Zygisk Next stop/start verified on the fourth-pass artifact: Zygote restarted from PID 22466 to 15748 and kept `overlay=on app_su=on`. The supervisor path and module-install `module.prop.orig` backup still need work. Old post-fs-data-only ReZygisk is rejected; there is no built-in kernel injector. |
 
 The exact artifacts, digests, commands and screenshots are in
 [BUILD-CHECKPOINT.md](BUILD-CHECKPOINT.md).
@@ -121,9 +157,18 @@ printf 'sdk.dir=%s\nndk.dir=%s\n' "$ANDROID_HOME" "$ANDROID_HOME/ndk/27.2.124790
   daemon integration tests). To rebuild the pinned arm64 artifacts, run
   `srm/tools/update_prebuilt.sh` with `NDK_ROOT` set; then run
   `:app:prepareSrmHarnessAssets` or assemble the APK. `srm/prebuilt/android/SHA256SUMS`
-  pins the packaged binaries.
+  pins the packaged binaries. The bundled dynamic arm64 BusyBox 1.36.1 is
+  rebuilt from the pinned upstream tarball by
+  `srm/tools/build_busybox_android.sh`; its exact configuration is in
+  `srm/tools/busybox_android.config` and the bionic source fixes are in
+  `srm/tools/busybox_android.patch`.
 - A release build (`:app:assembleRelease`) is R8-shrunk and drops resources, so it
-  is much smaller than a debug build.
+  is much smaller than a debug build. Production release builds require all four
+  signing values (`KEYSTORE_PATH`, `KEYSTORE_PASS`, `KEY_ALIAS`, `KEY_PASSWORD`).
+  Without them, release packaging fails unless the non-production test opt-in
+  `-PallowDebugSignedRelease=true` is passed. Debug builds always use the debug key.
+  Release signing credentials are not present in this checkout, so an independent
+  production release cannot be built here.
 
 ### Continuous integration
 
@@ -132,9 +177,11 @@ printf 'sdk.dir=%s\nndk.dir=%s\n' "$ANDROID_HOME" "$ANDROID_HOME/ndk/27.2.124790
 the APK with `apksigner`, and records the signer SHA-256 in the run summary.
 `.github/workflows/manager-checks.yml` is a non-release workflow for
 `Release-Candidate` and PRs to it: it verifies the checked-in SRM checksums, runs
-`make -C srm test-c` and `:app:testDebugUnitTest`, and receives no signing
-secrets. See [docs/PARITY_MATRIX.md](docs/PARITY_MATRIX.md) for per-feature
-status and remaining device checks.
+`make -C srm test-c`, `:app:testDebugUnitTest`, `:app:lintDebug` and
+`:app:compileReleaseKotlin`, uploads test and lint reports even on failure, and
+receives no signing secrets. See
+[docs/PARITY_MATRIX.md](docs/PARITY_MATRIX.md) for per-feature status and
+remaining device checks.
 Pull requests and unconfigured pushes produce a temporary
 `PhantomSU-test-<run>-<attempt>.apk`. These builds cannot reliably update
 one another. Keep the original signing key backed up privately.
@@ -150,7 +197,7 @@ release signing. A new key cannot restore compatibility with an old signer.
 ## Install and use
 
 ```sh
-adb install -r -t build/app/outputs/apk/debug/PhantomSU-v0.1(14)-arm64-v8a-debug.apk
+adb install -r -t build/app/outputs/apk/debug/PhantomSU-v0.1\(<commit count>\)-arm64-v8a-debug.apk
 ```
 
 1. Start Shizuku (for example through its own ADB starter) and grant PhantomSU
@@ -203,6 +250,7 @@ because the chain does not: `srmd` only runs with a live uid-0 client.
   is not a system app, so this is unavailable in normal installs. KernelSU-Next
   emulated soft restart is not implemented by this backend. No full reboot is
   substituted.
+- **App-facing `su` is not the same as a saved policy rule.** The Superuser screen reports that `/system/bin/su` is not mounted while jailbreak overlay is off; apps that call `su` report that `su` is missing. With overlay on, loopback TCP transport, a permissive app domain and an explicit allow rule, Termux returns a real uid-0 shell on the target build (fifth pass). Without an allow rule the request times out. A saved grant only records policy. Packages sharing an Android UID share provider root checks: the review dialog discloses the whole-UID scope and does not claim package isolation.
 - **Shizuku is a hard dependency.** No Shizuku, no transport, no Manager.
 - **A thawed chain is powerful.** While it is armed, the uid-0 client can run
   commands as root. Revoke access and close sessions when you are done.
@@ -237,16 +285,18 @@ because the chain does not: `srmd` only runs with a live uid-0 client.
 
 ## Documentation
 
+- [Changelog](CHANGELOG.md), [known issues and release blockers](KNOWN_ISSUES.md)
+- [Security policy and model](SECURITY.md), [recovery and removal](RECOVERY.md)
 - [Build checkpoint and device proofs](BUILD-CHECKPOINT.md)
+- [Manager parity matrix](docs/PARITY_MATRIX.md)
 - [Zygisk provider contract and harness deployment](docs/zygisk.md)
 - [Kernel profiles and porting](docs/kernel_profiles/README.md),
   [profile schema](docs/kernel_profiles/PROFILE_SCHEMA.md)
-- [Supported devices](docs/kernel_profiles/SUPPORTED_DEVICES.md)
+- [Supported devices](SUPPORTED_DEVICES.md)
+- [Device validation checklist](docs/DEVICE_VALIDATION_CHECKLIST.md)
 - [Adding a component](docs/development/adding-a-component.md),
   [engineering standards](docs/development/engineering-standards.md)
-
-`README_ZH.md` still documents the upstream GhostLock tool and is not updated for
-PhantomSU.
+- Chinese summary: [README_ZH.md](README_ZH.md)
 
 ## Credits and license
 

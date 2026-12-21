@@ -1,0 +1,248 @@
+# SM-G986U1 device validation checklist
+
+Target: Samsung Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13
+(API 33), stock kernel `4.19.113-27095354`, locked bootloader.
+
+Status for the current `Release-Candidate` working tree: **partially run on
+2026-12-21, ninth pass**. See
+`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass9.md` for the latest
+verification; the pass-8 artifact is still installed. See
+`FINDINGS-pass8.md` for the artifact, device state and remaining gaps; the
+seventh pass is in
+`FINDINGS-pass7.md`; the sixth pass is in
+`FINDINGS-pass6.md`; the fifth pass is in
+`FINDINGS-pass5.md`; the fourth pass is in
+`FINDINGS-pass4.md`, the third pass in `FINDINGS-pass3.md`, the second pass in
+`FINDINGS-pass2.md` and the first pass in `FINDINGS.md`.
+Automated unit tests and lint do not replace these checks. Mark an item passed
+only after observing it on the device. Use inert fixtures for privileged paths
+and never change screen lock, grants, modules, or reboot state unless the test
+plan allows it.
+
+Ninth-pass result (same pass-8 artifact, no code change): the `metamount` boot
+stage was tested with an isolated probe metamodule in a fake ADB tree. The
+stage, probe script and child reported `uid=0 ctx=u:r:su:s0` in both zygote
+mount namespaces (`pid=15748`, `pid=15749`), `ok=2 failed=0`, root marker
+`0:0`. Grants and policy were unchanged; probe files were removed.
+Eighth-pass result: debug APK `PhantomSU-v0.1(37)-arm64-v8a-debug.apk`
+(26,397,442 bytes, SHA-256
+`0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e`, debug signer
+`c5228023...`) installed over the previous build with the same certificate.
+Module boot-stage scripts in `late-load`, `metamount`, `post-mount`, `service`
+and `boot-completed` now enter permissive `u:r:su:s0`; setup-only `prepare` and
+admin `srm` shells stay in `u:r:shell:s0`. A probe module through production
+`boot_hook.sh` stages reported `ctx=u:r:su:s0` for the stage, parent and child,
+and created a `0:0` marker. `srmd` startup prepare reported
+`ctx=u:r:shell:s0` and exit 0. Grants and policy are unchanged (`policy.conf`
+SHA-256 `56dfe6a8...` before/after, same three rules; loaded/saved policy
+`adc10cc7...`); SELinux is `Enforcing` and boot ID is unchanged. Probe files
+were removed. Full `jailbreak activate` was not run to avoid rerunning real
+module scripts. Unit verification: 283 tests in 47 suites, 0 failures; lint
+0 errors, 35 warnings, 8 hints; `:verifyS20Payload` passed. The module-install
+`module.prop.orig` gap and historical 03:14:52Z grant attribution remain open.
+Seventh-pass result (historical): artifact `915a16b9...`; module action
+`action.sh` entered `u:r:su:s0`.
+Sixth-pass result (historical): artifact `847b24b2...`; app-facing `su`
+entered `u:r:su:s0` and real Termux reported `u:r:su:s0`.
+Fifth-pass result (historical): artifact `35ba8858...`; effective-permissive
+covered all 10 required domains including `untrusted_app_27`, Termux allow
+rule `uid 10414 pkg com.termux allow` was written at `05:51:31Z`, and real
+Termux root commands worked in `u:r:shell:s0`.
+Fourth-pass result (historical): artifact `4a765a48...`; loopback TCP start and
+Zygisk fresh start verified, but Termux root stayed blocked by the missing allow
+rule. Third-pass status/consent, shared-UID and navigation/font checks remain
+in `FINDINGS-pass3.md`.
+
+Second-pass result (historical): artifact `87cbf923...`; 268 tests in 44 suites;
+picker discovery/shared-UID, update check and onboarding legacy upgrade verified.
+
+First-pass result (historical): build `9553bb79dda173bc2addca969c9ae2d09ad98d173a5e4f082c0b5ae5248f020e`;
+the `runProcess` wait fix was made during that run. The font scale 2.0 and
+update-check failures recorded there were fixed in the second pass.
+
+## Install and lifecycle
+
+- [ ] Fresh install of the debug APK on a clean app-data state.
+      (Third/second pass: onboarding fresh-install behavior is unit-tested only;
+      app data was not cleared; no emulator/AVD available.)
+- [x] Upgrade install over the previous build with the same signing key; app data
+      and settings survive. (Second pass: `install -r -t` preserved policy,
+      authorized count, modules and preferences; onboarding legacy `seen=true`
+      did not re-prompt.)
+- [x] Reject install/update when the signing certificate differs. (Observed
+      `INSTALL_FAILED_UPDATE_INCOMPATIBLE` with a different debug certificate.)
+- [x] Cold startup reaches Home without crash or ANR. (1080 ms after the fix.)
+- [ ] Process death and recreation restores the current page and filter state.
+      (Page and scroll restored for About; filter state not tested.)
+- [ ] Rotation and background/foreground restore the current page, dialogs and
+      pending form input without losing state.
+- [ ] Baseline startup time and scrolling smoothness recorded. (Cold start
+      recorded; smoothness not measured.)
+
+## Appearance, navigation and accessibility
+
+- [x] Floating navigation at 90% opacity renders correctly above the gesture bar.
+- [x] Floating and Standard navigation styles switch and persist after restart.
+- [x] Labels are not clipped at font scales 1.0, 1.15, 1.3, 1.5 and 2.0.
+      (Third pass: both styles × portrait/landscape × 1.0/1.15/1.3/1.5/1.75/2.0
+      checked, 24/24 label checks passed; picker at 2.0 with keyboard open;
+      representative screenshots visually checked. See `matrix-*` capture 74-81.)
+- [ ] Portrait and landscape layouts have no overlap, cutout or inset problems.
+      (Third pass: 24-combination matrix captured; content scrolls behind nav bars
+      as designed. Left cutout margin remains visible in landscape; TalkBack,
+      dynamic colors, reduced motion and translated layouts not run.)
+- [ ] System, light, dark and AMOLED themes render correctly; dynamic wallpaper
+      colors apply when enabled. (System/Light/Dark/AMOLED rendered; dynamic
+      wallpaper colors not tested.)
+- [x] Status and navigation bar colors and icon contrast follow the theme.
+- [ ] TalkBack reads buttons, switches, labels and dialogs sensibly.
+- [ ] Touch targets meet Android accessibility guidance.
+- [ ] Reduced-motion and large-font settings do not hide actions.
+
+## Manager lock (needs a secure screen lock on a test device)
+
+- [ ] Biometric unlock succeeds; device credential fallback succeeds.
+- [ ] Failed or cancelled authentication does not grant access or lock out the app.
+- [ ] Relock after immediately, 1 minute and 5 minutes behaves as selected.
+- [ ] Background timeout locks on return; process recreation locks again.
+- [ ] Recent Apps preview is protected while the lock is enabled.
+- [ ] Rotation/config change does not bypass the lock.
+- [x] Device without a screen lock shows the lock control disabled with guidance.
+
+## Home, Superuser and diagnostics
+
+- [x] Home shows accurate service, session, kernel, Android, model and provider
+      states; no contradictory Start button while a session is active.
+- [x] Unavailable services show an explicit state, not a success message. (Seen
+      before the `runProcess` fix and in the module storage unavailable text.)
+- [ ] Superuser list, search, expires/revoked states, deny/revoke with inert
+      fixtures, and confirmation dialogs behave as documented. (Third pass:
+      saved rules show `Allowed by policy` separately from `Access unverified`;
+      Details dialog shows the same separation; shared-UID review text names
+      sibling packages and whole-UID provider scope; confirm button text
+      `Allow for UID 10414`; Cancel/close and label/exact-package/GitHub searches
+      left policy unchanged. Deny/revoke/expiry UI states not exercised on device;
+      stale-confirmation and single-write behavior covered by fake-backend tests.)
+- [x] Fresh Zygisk Next start remounts the overlay and keeps app-facing `su`.
+      (Fourth pass: `zygisk stop` then start restarted Zygote PID 22466 ->
+      15748; start detail `overlay restored app_su=on`; jailbreak status
+      `overlay=on app_su=on`; real Termux `su -v` -> `PhantomSU su 1.0
+      (SRM1)`. First attempt failed because `module.prop.orig` was missing from
+      the SRM manual install; restored original `module.prop` from the bundled
+      ZIP and added `module.prop.orig`. Policy stayed at two rules; no grant.
+      Evidence `88-zygisk-fresh-start.txt`.)
+- [ ] Zygisk supervisor reattaches the overlay when `zygote64` changes without
+      `zygisk start`. (Host C tests only; not device-induced.)
+- [x] Termux compatibility acceptance. (Sixth pass: overlay on, loopback TCP,
+      `untrusted_app_27` present in live permissive map (bit 1447), Termux allow
+      rule `uid 10414 pkg com.termux allow` unchanged. Real Termux
+      `su -c id` -> `uid=0(root) gid=0(root) groups=0(root),3009(readproc)
+      context=u:r:su:s0`; `su cat /proc/self/attr/current` -> `u:r:su:s0`;
+      child shell inherited `u:r:su:s0`; root file owned by 0:0; `su ls
+      /data/adb/modules` listed modules; `su cat` read `policy.conf`. Evidence
+      `FINDINGS-pass6.md`, screenshots `93`-`95`, transcript `95`.)
+- [x] App-facing `su` command context. (Sixth pass: `libjailbreak.so` helper
+      `su_exec` enters permissive `u:r:su:s0` and execs `/system/bin/sh -c`;
+      `srmd` applies it to app-facing `su` session shells. Device verified with
+      real Termux and direct helper proof; no policy change or reboot. Boot
+      stages and admin `srm` shells stay in `u:r:shell:s0`.)
+- [x] Module action `action.sh` context. (Seventh pass: `run_boot_action()`
+      uses `spawn_capture_ex(..., as_su=1)` so the `boot_hook.sh action` stage
+      and `action.sh` run in `u:r:su:s0`. A temporary probe module action
+      printed `ctx=u:r:su:s0` for stage, parent and child, created a `0:0` file,
+      and exited 0. Policy and grants were unchanged; probe module and files
+      were removed. Evidence `FINDINGS-pass7.md`, transcript `96`.)
+- [x] Boot-stage module script context. (Eighth pass: `run_boot_stage()` uses
+      `spawn_capture_ex(..., as_su=1)` for `late-load`, `metamount`,
+      `post-mount`, `service` and `boot-completed`; `prepare` and admin `srm`
+      shells stay in `u:r:shell:s0`. Production `boot_hook.sh` stages with an
+      isolated probe module printed `ctx=u:r:su:s0` for stage, parent and child,
+      exited 0, and wrote a `0:0` marker. `srmd` startup prepare stayed
+      `u:r:shell:s0` with exit 0. Policy and grants were unchanged; probe files
+      were removed. Full `jailbreak activate` was not run on real modules.
+      Evidence `FINDINGS-pass8.md`, transcript `97`.)
+- [x] `metamount` stage context. (Ninth pass: production `boot_hook.sh
+      metamount` with an isolated probe metamodule ran in both zygote mount
+      namespaces; stage, probe script and child reported `uid=0
+      ctx=u:r:su:s0`; `META_RESULT ok=2 failed=0`; root marker `0:0`. Grants and
+      policy unchanged; probe tree and files removed. Evidence
+      `FINDINGS-pass9.md`, transcript `98`.)
+- [ ] Historical 03:14:52Z grant attribution (open release blocker). (Audit line
+      8318 `uid=2000 pid=18265 op=grant decision=allow com.termux
+      via=root-delegation`; no matching automation tap; cause/actor/confirmation
+      not established. This pass produced zero new authorization decision audit
+      operations after baseline line 8638.)
+- [ ] Diagnostics preview is redacted; SAF save and share work; offline state
+      still builds the archive.
+- [ ] Audit history filters (search, application, operation, last-hour/day/
+      7/30/90-day, retention window, From/To dates), pagination, text and JSON
+      export, copy and share work. Clearing device records remains unavailable
+      and is labelled so. (Observed: controls present, no-clear statement, 200
+      entries over 4 pages, Page 2 loaded, JSON export saved 33,509 bytes; not
+      every filter, copy or share tested.)
+
+## Settings, backup and templates
+
+- [ ] Settings groups (Appearance, Navigation, Language, Security, Root
+      configuration, Modules, Backup, Audit history, Developer options, System,
+      Compatibility) open and persist choices.
+- [ ] Appearance and settings backup export through SAF; import shows preview,
+      differences and section chooser; restore and rollback work. (Export saved
+      969 bytes; import preview verified schema 1 and integrity and showed four
+      sections; restore and rollback not run.)
+- [ ] Invalid, tampered, oversized and secret-containing backup files are rejected.
+- [ ] Permission template create/edit/duplicate/delete/import/export/search/sort/
+      preview works; templates are not applied to device grants. (Empty state
+      and New template validation observed; full CRUD not run.)
+- [ ] Repository source reorder, enable/disable, add/edit/remove, connection
+      test, config import/export and confirmation work. (Sources screen and
+      controls observed; actions not exercised.)
+
+## Repositories and modules
+
+- [ ] Catalog sync shows live time; offline/cached state and last successful sync
+      are correct; malformed metadata does not replace last good cache. (25
+      modules and live sync time observed; offline/cache paths not tested.)
+- [ ] Search, source filter and sort persist across navigation and restart.
+- [ ] Installed-version and update badges are accurate against current modules.
+- [ ] Repository download validates archive and URLs; cancellation and errors are
+      reported.
+- [ ] Module search/sort, metadata, storage size unavailable state, enable/disable
+      with inert fixture, WEBUI/action/remove/restore dialogs behave as documented.
+      (Search narrowed to 1 of 6; storage unavailable text observed; no module
+      action was pressed.)
+- [ ] Module install of an inert test ZIP succeeds; invalid ZIP is rejected;
+      cancellation leaves no partial state.
+
+## Updates and recovery
+
+- [ ] Update check reaches the service on a working network; offline, rate-limit
+      and cancellation states are correct. (Second pass: reaches the service and
+      shows `No published release was found for this project.` for HTTP 404 on
+      the final artifact. Earlier `Could not resolve download host.` failure was
+      fixed by moving the fetch to `Dispatchers.IO`. Offline, rate-limit, TLS,
+      timeout and cancellation are unit-tested only; no live release existed.)
+- [ ] Release with a valid arm64-v8a APK and SHA-256 digest offers download;
+      progress and cancel work; partial file is removed on cancel/failure.
+- [ ] Digest mismatch, wrong package, older version or signer mismatch is rejected
+      before installer handoff.
+- [ ] Explicit confirmation opens the Android package installer; no silent install
+      occurs; unknown-sources guidance appears when needed.
+- [ ] Interrupted backup, corrupt preferences, failed import and interrupted
+      harness upgrade recovery steps in `RECOVERY.md` behave as written.
+
+## Release variant
+
+- [ ] Build the release variant with authorized signing credentials (never commit
+      keys) and verify APK signature schemes and certificate identity.
+- [ ] Install and launch the R8/resource-shrunk release APK on the SM-G986U1.
+- [ ] Repeat the core screens, WebUI bridge, Shizuku service binding, backup and
+      update flows on the optimized release build.
+
+## Evidence
+
+Record build identity, APK SHA-256, date, device state and screenshots for every
+passing item. Do not mark a check passed from a unit test or an older build.
+
+Related documents: [PARITY_MATRIX.md](PARITY_MATRIX.md),
+[KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [RECOVERY.md](../RECOVERY.md).

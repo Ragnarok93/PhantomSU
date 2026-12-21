@@ -1,0 +1,96 @@
+== binary hashes ==
+14e2cf7a74c7c84c7f5c63ea6c875d7685d48d2d80f8a6d31423b7ff44125991  srmd
+9d2148e18fa8ce76ead409bba36698dd0b7425109208eafdc0ad4472e13030af  libjailbreak.so
+e4d4e00387174ba4531a72891cb26afaac4a6c2a7ce22abc6e3cb9be908f14c4  libexecshim.so
+b1a6aaf04f7c8ec3e830cc8e91af18f344af0b094856bfc7a0b5f51b2db72e9f  su
+c8526f5809ec504e84ae617b8aa7a11c90156a2b533a90601b09852357337b9c  busybox
+== jailbreak status ==
+zygote_pid=15748 zygote_ctx=u:r:zygote:s0 zygote_pids=15748,15749 zygote_maps=ok zygote_ns=ok overlay=on overlay_modules=2 app_su=on adb_root=off adbd_pid=17887 adbd_uid=2000 adbd_ctx=u:r:adbd:s0 ro_debuggable=0 ro_adb_secure=1 service_adb_root=none data_adb=ok jailbreak=active policy=modified policy_saved=yes firmware_match=yes build_hash=da1456c9c4140b5a39107419dc472226f6e9dd7098a6b9849fd9722f0c48c700 policy_sha=adc10cc799a42260e1d01b4be075e49a17cca7fbfca7d41437ba5155f2ff1545 saved_sha=adc10cc799a42260e1d01b4be075e49a17cca7fbfca7d41437ba5155f2ff1545 metamodule=none zygisk_provider=zygisksu zygisk_providers=1 zygisk_legacy=3 zygisk_conflict=0
+== startup prepare stage log (srmd run_boot_stage) ==
+STAGE_BEGIN stage=prepare uid=0 ctx=u:r:shell:s0 modules=/data/local/tmp/srm/db/modules metamodule=none
+STEP data_adb=ok
+STEP helpers_ready
+STEP tools helper=/data/local/tmp/srm/libjailbreak.so su=/data/local/tmp/srm/su
+STAGE_END stage=prepare rc=0
+BOOT_HOOK rc=0
+== policy before probe ==
+56dfe6a89ed426f7c8a3b74d62a7b6939115e4a508908b25f95fb88bf71c235c  /data/local/tmp/srm/db/policy.conf
+# srm policy: generated, one rule per line
+uid 10019 pkg in.hridayan.ashell allow
+uid 2000 pkg com.phantomsu.app allow
+uid 10414 pkg com.termux allow
+== clear probe marker and run module boot stages ==
+== STAGE late-load ==
+STAGE_BEGIN stage=late-load uid=0 ctx=u:r:su:s0 modules=/data/local/tmp/psu-stage-adb/modules metamodule=none
+COMMON_SKIP /data/local/tmp/psu-stage-adb/late-load.d
+SCRIPT_BEGIN /data/local/tmp/psu-stage-adb/modules/zz-boot-probe/late-load.sh
+BOOT_SCRIPT stage=late-load uid=0 ctx=u:r:su:s0 child=u:r:su:s0 module=zz-boot-probe late=1 mode=late-load
+SCRIPT_END /data/local/tmp/psu-stage-adb/modules/zz-boot-probe/late-load.sh rc=0
+STAGE_END stage=late-load rc=0
+root_client_rc=0
+== STAGE post-mount ==
+STAGE_BEGIN stage=post-mount uid=0 ctx=u:r:su:s0 modules=/data/local/tmp/psu-stage-adb/modules metamodule=none
+COMMON_SKIP /data/local/tmp/psu-stage-adb/post-mount.d
+SCRIPT_BEGIN /data/local/tmp/psu-stage-adb/modules/zz-boot-probe/post-mount.sh
+BOOT_SCRIPT stage=post-mount uid=0 ctx=u:r:su:s0 child=u:r:su:s0 module=zz-boot-probe late=1 mode=late-load
+SCRIPT_END /data/local/tmp/psu-stage-adb/modules/zz-boot-probe/post-mount.sh rc=0
+STAGE_END stage=post-mount rc=0
+root_client_rc=0
+== STAGE service ==
+STAGE_BEGIN stage=service uid=0 ctx=u:r:su:s0 modules=/data/local/tmp/psu-stage-adb/modules metamodule=none
+COMMON_SKIP /data/local/tmp/psu-stage-adb/service.d
+SCRIPT_BEGIN /data/local/tmp/psu-stage-adb/modules/zz-boot-probe/service.sh
+SCRIPT_BG /data/local/tmp/psu-stage-adb/modules/zz-boot-probe/service.sh log=/data/local/tmp/psu-stage-adb/ksu/log/service-zz-boot-probe.log
+STAGE_END stage=service rc=0
+root_client_rc=0
+== STAGE boot-completed ==
+STAGE_BEGIN stage=boot-completed uid=0 ctx=u:r:su:s0 modules=/data/local/tmp/psu-stage-adb/modules metamodule=none
+COMMON_SKIP /data/local/tmp/psu-stage-adb/boot-completed.d
+SCRIPT_BEGIN /data/local/tmp/psu-stage-adb/modules/zz-boot-probe/boot-completed.sh
+SCRIPT_BG /data/local/tmp/psu-stage-adb/modules/zz-boot-probe/boot-completed.sh log=/data/local/tmp/psu-stage-adb/ksu/log/boot-completed-zz-boot-probe.log
+STAGE_END stage=boot-completed rc=0
+root_client_rc=0
+== script logs ==
+-- late-load --
+BOOT_SCRIPT stage=late-load uid=0 ctx=u:r:su:s0 child=u:r:su:s0 module=zz-boot-probe late=1 mode=late-load
+-- post-mount --
+BOOT_SCRIPT stage=post-mount uid=0 ctx=u:r:su:s0 child=u:r:su:s0 module=zz-boot-probe late=1 mode=late-load
+-- service --
+BOOT_SCRIPT stage=service uid=0 ctx=u:r:su:s0 child=u:r:su:s0 module=zz-boot-probe late=1 mode=late-load
+-- boot-completed --
+BOOT_SCRIPT stage=boot-completed uid=0 ctx=u:r:su:s0 child=u:r:su:s0 module=zz-boot-probe late=1 mode=late-load
+== root marker ==
+stage=late-load ctx=u:r:su:s0
+stage=post-mount ctx=u:r:su:s0
+stage=service ctx=u:r:su:s0
+stage=boot-completed ctx=u:r:su:s0
+-rw-rw-rw- 1 0 0 124 2026-12-21 01:30 /data/local/tmp/psu-boot-stage-root-file
+== policy after probe ==
+56dfe6a89ed426f7c8a3b74d62a7b6939115e4a508908b25f95fb88bf71c235c  /data/local/tmp/srm/db/policy.conf
+# srm policy: generated, one rule per line
+uid 10019 pkg in.hridayan.ashell allow
+uid 2000 pkg com.phantomsu.app allow
+uid 10414 pkg com.termux allow
+== device state ==
+selinux=Enforcing boot_id=93199902-7e3e-4331-8179-5204ba413113 srmd=18574 port=40821
+== audit tail ==
+2026-12-21T07:02:38Z uid=2000 pid=0 op=session-terminate decision=allow closed tree=none
+2026-12-21T07:02:38Z uid=2000 pid=0 op=close decision=allow 2
+2026-12-21T07:03:45Z uid=2000 pid=0 op=module-list decision=deny no_session
+2026-12-21T07:05:42Z uid=2000 pid=0 op=jailbreak decision=allow status
+2026-12-21T07:13:25Z uid=2000 pid=0 op=session-view-cleanup decision=allow stale_views=0 code=0
+2026-12-21T07:13:25Z uid=2000 pid=0 op=boot-hook-stage decision=allow prepare
+2026-12-21T07:13:25Z uid=2000 pid=0 op=boot-hook decision=allow /data/local/tmp/srm/boot_hook.sh
+2026-12-21T07:30:26Z uid=2000 pid=0 op=jailbreak decision=allow status
+== cleanup ==
+no-psu-probe-files
+56dfe6a89ed426f7c8a3b74d62a7b6939115e4a508908b25f95fb88bf71c235c  /data/local/tmp/srm/db/policy.conf
+== real modules ==
+bindhosts
+privmod
+rezygisk
+webprobe
+zygisk-assistant
+zygisksu
+== state ==
+selinux=Enforcing boot_id=93199902-7e3e-4331-8179-5204ba413113 srmd=18574 port=40821

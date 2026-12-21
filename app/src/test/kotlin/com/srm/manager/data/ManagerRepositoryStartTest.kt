@@ -100,6 +100,9 @@ class ManagerRepositoryStartTest {
         assertTrue(script.contains("cd /data/local/tmp/srm"))
         assertTrue(script.contains("setsid /system/bin/env -i /system/bin/sh -c"))
         assertTrue(script.contains("--root-exec /data/local/tmp/gl/a55_root_client"))
+        // App peers in older targetSdk domains (for example untrusted_app_27)
+        // are denied the unix-socket connect; the device uses loopback TCP.
+        assertTrue(script.contains("--tcp 0"))
         assertTrue(script.contains("--boot-hook /data/local/tmp/srm/boot_hook.sh"))
         assertTrue(script.contains("--boot-pfd /data/local/tmp/srm/pfd"))
         assertTrue("the start waits for a ping before it reports", script.contains("./srm ping"))

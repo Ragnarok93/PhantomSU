@@ -7,6 +7,7 @@
  *              the Android 13 prop_area serial protocol (bypasses the
  *              read-only-property check of property_service, like resetprop)
  *   context_probe  test setcon() transitions into adbd/su and a shell exec
+ *   su_exec     enter the permissive su domain, then exec JB_CMD with sh -c
  *   policy_prepare  build the modified jailbreak policy from a stock policy
  *              with libsepol and validate the result
  *   policy_validate  validate a binary policy with libsepol and check that
@@ -244,6 +245,43 @@ static int op_prop_set(const char *key, const char *val) {
     return ok ? 0 : 1;
 }
 
+static int op_su_exec(void) {
+    const char *cmd = getenv("JB_CMD");
+    if (!cmd || !*cmd) {
+        fprintf(stderr, "JB_SU_EXEC result=failed error=missing-command\n");
+        return 2;
+    }
+    char before[128];
+    read_ctx(before, sizeof(before));
+    int e = 0;
+    int ok = 0;
+    errno = 0;
+    if (set_ctx("u:r:su:s0") == 0) {
+        ok = 1;
+    } else {
+        e = errno;
+        /* Some policies permit the two-step shell->adbd->su route instead. */
+        if (set_ctx("u:r:adbd:s0") == 0) {
+            errno = 0;
+            if (set_ctx("u:r:su:s0") == 0) ok = 1;
+            else e = errno;
+        }
+    }
+    char now[128];
+    read_ctx(now, sizeof(now));
+    if (!ok || strncmp(now, "u:r:su:s0", 9) != 0) {
+        fprintf(stderr,
+                "JB_SU_EXEC result=failed error=setcon errno=%d (%s) start=%s now=%s\n",
+                e, strerror(e), before, now);
+        return 3;
+    }
+    execl("/system/bin/sh", "sh", "-c", cmd, (char *)NULL);
+    execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
+    fprintf(stderr, "JB_SU_EXEC result=failed error=exec errno=%d (%s)\n",
+            errno, strerror(errno));
+    return 127;
+}
+
 static int op_context_probe(void) {
     char ctx[128];
     read_ctx(ctx, sizeof(ctx));
@@ -283,9 +321,11 @@ __attribute__((constructor)) static void jb_helper(void) {
     const char *op = getenv("JB_OP");
     if (!op || !*op) return;
     unsetenv("LD_PRELOAD");
+    const char *quiet_env = getenv("JB_QUIET");
+    int quiet = quiet_env && *quiet_env && strcmp(quiet_env, "0") != 0;
     char ctx[128];
     read_ctx(ctx, sizeof(ctx));
-    say("JB_HELPER op=%s uid=%d ctx=%s\n", op, (int)getuid(), ctx);
+    if (!quiet) say("JB_HELPER op=%s uid=%d ctx=%s\n", op, (int)getuid(), ctx);
     int rc = 0;
     if (!strcmp(op, "prop_show")) {
         const char *keys = getenv("JB_KEYS");
@@ -312,6 +352,8 @@ __attribute__((constructor)) static void jb_helper(void) {
         }
     } else if (!strcmp(op, "context_probe")) {
         rc = op_context_probe();
+    } else if (!strcmp(op, "su_exec")) {
+        rc = op_su_exec();
     } else if (!strcmp(op, "policy_prepare")) {
         const char *src = getenv("JB_POLICY_SRC");
         const char *dst = getenv("JB_POLICY_DST");

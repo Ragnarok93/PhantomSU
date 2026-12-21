@@ -1,10 +1,13 @@
 package com.ghostlock.app.ui
 
+import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
 import android.os.SystemClock
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,26 +48,51 @@ internal fun ManagerLockGate(
         return
     }
     val context = LocalContext.current
-    val activity = context.findLockActivity() ?: context
+    val activity: Activity? = context.findLockActivity()
     val keyguard = context.getSystemService(KeyguardManager::class.java)
     val credentialAvailable = keyguard?.isDeviceSecure == true
     var locked by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var promptActive by remember { mutableStateOf(false) }
+    var promptSignal by remember { mutableStateOf<CancellationSignal?>(null) }
     var backgroundAt by remember { mutableLongStateOf(0L) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    // Keep the locked screen out of Recents thumbnails and screenshots while the
+    // Manager lock is enabled. Existing window flags are preserved on exit.
+    DisposableEffect(activity) {
+        val window = activity?.window
+        if (window == null) {
+            onDispose {}
+        } else {
+            val hadSecure = (window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
+            if (!hadSecure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            onDispose {
+                if (!hadSecure) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            promptSignal?.cancel()
+            promptSignal = null
+        }
+    }
     DisposableEffect(lifecycleOwner, relockSeconds) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
                     backgroundAt = SystemClock.elapsedRealtime()
+                    promptSignal?.cancel()
+                    promptSignal = null
+                    promptActive = false
                     if (relockSeconds == 0) locked = true
                 }
                 Lifecycle.Event.ON_START -> {
                     if (backgroundAt > 0L && SystemClock.elapsedRealtime() - backgroundAt >= relockSeconds * 1000L) {
                         locked = true
                     }
+                    backgroundAt = 0L
                 }
                 else -> Unit
             }
@@ -102,25 +130,33 @@ internal fun ManagerLockGate(
                         error = "Device credential unavailable."
                         return@Button
                     }
+                    val host = activity ?: run {
+                        error = "Authentication requires an active screen."
+                        return@Button
+                    }
                     promptActive = true
                     error = null
                     try {
                         @Suppress("DEPRECATION")
-                        val prompt = BiometricPrompt.Builder(activity)
+                        val prompt = BiometricPrompt.Builder(host)
                             .setTitle("Unlock PhantomSU")
                             .setDeviceCredentialAllowed(true)
                             .build()
+                        val signal = CancellationSignal()
+                        promptSignal = signal
                         prompt.authenticate(
-                            android.os.CancellationSignal(),
+                            signal,
                             context.mainExecutor,
                             object : BiometricPrompt.AuthenticationCallback() {
                                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
                                     locked = false
                                     promptActive = false
+                                    promptSignal = null
                                     error = null
                                 }
                                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
                                     promptActive = false
+                                    promptSignal = null
                                     error = errString?.toString() ?: "Authentication was cancelled."
                                 }
                                 override fun onAuthenticationFailed() {
@@ -130,6 +166,7 @@ internal fun ManagerLockGate(
                         )
                     } catch (failure: RuntimeException) {
                         promptActive = false
+                        promptSignal = null
                         error = failure.message ?: "Authentication unavailable."
                     }
                 },
@@ -138,8 +175,8 @@ internal fun ManagerLockGate(
     }
 }
 
-private tailrec fun Context.findLockActivity(): android.app.Activity? = when (this) {
-    is android.app.Activity -> this
+private tailrec fun Context.findLockActivity(): Activity? = when (this) {
+    is Activity -> this
     is ContextWrapper -> baseContext.findLockActivity()
     else -> null
 }

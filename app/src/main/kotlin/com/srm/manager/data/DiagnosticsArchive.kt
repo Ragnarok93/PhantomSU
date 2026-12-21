@@ -5,9 +5,15 @@ internal object DiagnosticsArchive {
     private val PACKAGE = Regex("\\b[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+){2,}\\b")
     private val EMAIL = Regex("\\b[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}\\b")
     private val LONG_HEX = Regex("\\b[0-9a-fA-F]{24,}\\b")
+    private val BEARER = Regex("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+")
+    private val SECRET_ASSIGNMENT = Regex(
+        "(?i)\\b(token|secret|password|passwd|authorization|session|api[_-]?key|credential|android_id|serial|imei|mac)\\s*[=:]\\s*[^\\s,;]+",
+    )
 
     fun redact(text: String): String = text.lineSequence().joinToString("\n") { line ->
         line
+            .replace(BEARER, "Bearer <redacted-token>")
+            .replace(SECRET_ASSIGNMENT, "$1=<redacted>")
             .replace(EMAIL, "<redacted-email>")
             .replace(LONG_HEX, "<redacted-token>")
             .replace(PACKAGE, "<redacted-package>")
@@ -22,6 +28,8 @@ internal object DiagnosticsArchive {
         snapshot: ManagerSnapshot,
         catalogSupported: Boolean,
         logs: List<String> = emptyList(),
+        managerConfig: Map<String, String> = emptyMap(),
+        dependencies: Map<String, String> = emptyMap(),
     ): String = buildString {
         appendLine("PhantomSU diagnostics archive v1 (redacted by default)")
         appendLine()
@@ -45,6 +53,24 @@ internal object DiagnosticsArchive {
         appendLine("sessionLive=${snapshot.sessionLive}")
         appendLine("sessionPidPresent=${snapshot.sessionPid.isNotBlank()}")
         appendLine("actorUidPresent=${snapshot.actorUid >= 0}")
+        appendLine()
+        appendLine("[Manager configuration]")
+        if (managerConfig.isEmpty()) {
+            appendLine("configuration=unavailable")
+        } else {
+            managerConfig.toSortedMap().forEach { (key, value) ->
+                if (key.length <= 64 && value.length <= 128) appendLine("${redact(key)}=${redact(value)}")
+            }
+        }
+        appendLine()
+        appendLine("[Dependencies]")
+        if (dependencies.isEmpty()) {
+            appendLine("dependencies=not reported")
+        } else {
+            dependencies.toSortedMap().forEach { (key, value) ->
+                if (key.length <= 64 && value.length <= 128) appendLine("${redact(key)}=${redact(value)}")
+            }
+        }
         appendLine()
         appendLine("[Capabilities]")
         appendLine("selinux=${redact(snapshot.selinux)}")

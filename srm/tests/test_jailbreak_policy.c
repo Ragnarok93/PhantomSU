@@ -3,7 +3,7 @@
  * Reads the compressed device stock policy fixture, builds the modified
  * policy with the same libsepol code that runs inside libjailbreak.so, and
  * checks that the output is byte-identical to the host-built policy (SHA-256
- * a668c7f4...). Also checks validation failure on the stock policy and
+ * 82ecf081...). Also checks validation failure on the stock policy and
  * rejection of truncated/corrupt inputs.
  */
 #ifndef _GNU_SOURCE
@@ -20,7 +20,7 @@
 #include <zlib.h>
 
 #define STOCK_SHA "90199d3b5693e11d743b2930d0c209d82528469e6ac4b2d88e9c3861bf66fe3f"
-#define MODIFIED_SHA "a668c7f42be1c4c4fca89670649f4f660aa8a7cd173192348062946495037649"
+#define MODIFIED_SHA "82ecf08107e203cf8125a3767a7929751719753de1531b62e3b475c37e92d61c"
 
 static int failures;
 
@@ -176,11 +176,11 @@ int main(void) {
     CHECK(strstr(report, "JB_POLICY result=ok") != NULL, "missing result=ok: %s", report);
     CHECK(strstr(report, "policyvers=30") != NULL, "policyvers: %s", report);
     CHECK(strstr(report, "stock_permissive=0") != NULL, "stock_permissive: %s", report);
-    CHECK(strstr(report, "permissive_count=6") != NULL, "permissive_count: %s", report);
+    CHECK(strstr(report, "permissive_count=10") != NULL, "permissive_count: %s", report);
     CHECK(strstr(report, "highbit=1536") != NULL, "highbit: %s", report);
-    CHECK(strstr(report, "permissive_bits=173(adbd),1412(shell),1420(su),1425(system_server),1444(untrusted_app),1482(zygote)") != NULL,
+    CHECK(strstr(report, "permissive_bits=173(adbd),1412(shell),1420(su),1425(system_server),1444(untrusted_app),1445(untrusted_app_30),1446(untrusted_app_29),1447(untrusted_app_27),1448(untrusted_app_25),1482(zygote)") != NULL,
           "permissive_bits: %s", report);
-    CHECK(strstr(report, "types=shell=1412,untrusted_app=1444,su=1420,adbd=173,zygote=1482,system_server=1425") != NULL,
+    CHECK(strstr(report, "types=shell=1412,untrusted_app=1444,untrusted_app_25=1448,untrusted_app_27=1447,untrusted_app_29=1446,untrusted_app_30=1445,su=1420,adbd=173,zygote=1482,system_server=1425") != NULL,
           "type values: %s", report);
     CHECK(sha256_file(out1, sha, sizeof(sha)) == 0 && strcmp(sha, MODIFIED_SHA) == 0,
           "modified policy SHA mismatch: %s", sha);
@@ -188,7 +188,7 @@ int main(void) {
     rc = jb_policy_validate(out1, JB_POLICY_REQUIRED_NAMES, report, sizeof(report));
     CHECK(rc == 0, "validate generated policy failed: %s", report);
     CHECK(strstr(report, "JB_POLICY_CHECK result=ok") != NULL, "validate result: %s", report);
-    CHECK(strstr(report, "permissive_count=6") != NULL, "validate count: %s", report);
+    CHECK(strstr(report, "permissive_count=10") != NULL, "validate count: %s", report);
 
     rc = jb_policy_validate(stock, JB_POLICY_REQUIRED_NAMES, report, sizeof(report));
     CHECK(rc != 0, "stock policy should not validate as modified");
@@ -198,8 +198,8 @@ int main(void) {
     /* Rebuilding from an already-modified policy must merge idempotently. */
     rc = jb_policy_prepare(out1, out2, report, sizeof(report));
     CHECK(rc == 0, "prepare modified input failed: %s", report);
-    CHECK(strstr(report, "stock_permissive=6") != NULL, "merge stock_permissive: %s", report);
-    CHECK(strstr(report, "permissive_count=6") != NULL, "merge permissive_count: %s", report);
+    CHECK(strstr(report, "stock_permissive=10") != NULL, "merge stock_permissive: %s", report);
+    CHECK(strstr(report, "permissive_count=10") != NULL, "merge permissive_count: %s", report);
     CHECK(sha256_file(out2, sha, sizeof(sha)) == 0 && strcmp(sha, MODIFIED_SHA) == 0,
           "idempotent policy SHA mismatch: %s", sha);
 
@@ -265,7 +265,7 @@ int main(void) {
     rc = jb_policy_apply_rules(out1, merged, ruleslist, report, sizeof(report));
     CHECK(rc == 0, "policy_apply_rules failed: %s", report);
     CHECK(strstr(report, "JB_POLICY_APPLY result=ok") != NULL, "apply result: %s", report);
-    CHECK(strstr(report, "permissive_count=6") != NULL, "apply permissive count: %s", report);
+    CHECK(strstr(report, "permissive_count=10") != NULL, "apply permissive count: %s", report);
     CHECK(strstr(report, "modules=3") != NULL, "apply modules count: %s", report);
     CHECK(strstr(report, "modules_skipped=1") != NULL, "apply skipped module count: %s", report);
     CHECK(strstr(report, "new_types=1") != NULL, "apply new type count: %s", report);
@@ -280,7 +280,7 @@ int main(void) {
 
     rc = jb_policy_validate(merged, JB_POLICY_REQUIRED_NAMES, report, sizeof(report));
     CHECK(rc == 0, "merged policy validation failed: %s", report);
-    CHECK(strstr(report, "permissive_count=6") != NULL, "merged permissive count: %s", report);
+    CHECK(strstr(report, "permissive_count=10") != NULL, "merged permissive count: %s", report);
     CHECK(strstr(report, "types_nprim=4152") != NULL, "merged new type+attr count: %s", report);
 
     rc = jb_policy_check_rule(merged, "allow zygote zygote_socket sock_file {read write getattr}",

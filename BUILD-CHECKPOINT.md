@@ -1,6 +1,378 @@
 # PhantomSU build checkpoint — installed and verified on SM-G986U1
 
-## Current device artifact: code 14 (2026-12-12, real-reboot proof)
+## Ninth-pass verification note (2026-12-21, same artifact)
+
+- **No rebuild:** the pass-8 artifact remains installed and deployed
+  (`0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e`, 26,397,442
+  bytes; `srmd` `14e2cf7a...`).
+- **Metamount stage verified:** ran production `boot_hook.sh metamount` with an
+  isolated probe metamodule under `/data/local/tmp/psu-meta-adb`, through the
+  same `su_exec` + exec-shim wrapper as `run_boot_stage()`. In both zygote
+  namespaces (`pid=15748`, `pid=15749`), `STAGE_BEGIN`, `META_PROBE` and child
+  reported `uid=0 ctx=u:r:su:s0`; `META_RESULT ok=2 failed=0`; root marker
+  `0:0`. `srm jailbreak status` showed `overlay=on app_su=on
+  jailbreak=active`.
+- **Unchanged state:** `policy.conf` `56dfe6a8...` with same three rules;
+  `policy_sha=saved_sha=adc10cc7...`; no grants, `Enforcing`, boot ID
+  `93199902-...` unchanged. Probe files removed; six original modules remain.
+  Evidence `FINDINGS-pass9.md`, transcript `98`.
+- Host/Gradle checks are unchanged from pass 8 (no code change): `make test-c`
+  passed; 283 tests in 47 suites, lint 0 errors/35 warnings/8 hints,
+  `:verifyS20Payload` passed.
+
+## Eighth-pass checkpoint (2026-12-21, base `4c8d435`)
+
+- **Decision:** boot-stage module scripts should use permissive
+  `u:r:su:s0`, matching KernelSU-Next boot stages (`exec u:r:su:s0 root --
+  /data/adb/ksud ...`). Setup-only `prepare` stays in `u:r:shell:s0` so it
+  works before policy activation.
+- **Final eighth-pass artifact (installed on SM-G986U1):** debug APK
+  `PhantomSU-v0.1(37)-arm64-v8a-debug.apk`, 26,397,442 bytes, sha256
+  `0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e`; installed
+  APK digest matches. Packaged and deployed payload hashes: `srmd`
+  `14e2cf7a74c7c84c7f5c63ea6c875d7685d48d2d80f8a6d31423b7ff44125991`,
+  `libjailbreak.so` `9d2148e1...`, `su` `b1a6aaf0...`, `busybox` `c8526f58...`.
+- **Change:** `run_boot_stage()` uses `spawn_capture_ex(..., as_su=1)` for
+  `late-load`, `metamount`, `post-mount`, `service` and `boot-completed`;
+  `prepare` and admin `srm` shells stay `u:r:shell:s0`.
+- **Device result:** `srmd` startup prepare logged `uid=0
+  ctx=u:r:shell:s0` and `BOOT_HOOK rc=0`. Isolated probe module through
+  production `boot_hook.sh` stages printed `STAGE_BEGIN`, `BOOT_SCRIPT` parent
+  and child as `uid=0 ctx=u:r:su:s0` for all four script stages; root marker
+  was `0:0`. Real modules were not rerun (`jailbreak activate` not invoked).
+  Policy `56dfe6a8...` and `policy_sha=saved_sha=adc10cc7...` unchanged; no
+  grants, no reboot. Probe files removed; six original modules remain.
+  Evidence `FINDINGS-pass8.md`, transcript `97`.
+- **Automated verification:** host `make test-c` passed (`test_srm` 165,
+  `test_ksud` 67, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk`
+  171, policy and integration passed). Final Gradle check `BUILD SUCCESSFUL`
+  (4m26s, exit 0): **283 tests in 47 suites**, 0 failures/errors/skipped;
+  lint **0 errors, 35 warnings, 8 hints**; `:verifyS20Payload` passed.
+- **Device state:** `srmd` PID 18574, TCP port 40821; SELinux `Enforcing`;
+  boot ID unchanged; overlay `on`, `app_su=on`, `jailbreak=active
+  policy=modified`.
+- **Still open:** SRM module install must preserve `module.prop.orig` for Zygisk
+  Next; Zygisk supervisor reattach host-tested only; historical 03:14:52Z grant
+  attribution; production signing, clean native rebuild, R8 zstd/xz, Manager lock
+  runtime, clean-install onboarding and wider workflows.
+
+## Seventh-pass checkpoint (2026-12-21, base `4c8d435`)
+
+- **Final seventh-pass artifact (installed on SM-G986U1):** debug APK
+  `PhantomSU-v0.1(37)-arm64-v8a-debug.apk`, 26,397,440 bytes, sha256
+  `915a16b91df26d0be9b9b80d93a19ad21050dac0450a9ca8a62344a87bfbf2d3`; installed
+  APK digest matches. Packaged and deployed payload hashes: `srmd`
+  `e51bdb8b0538b4693599c6d31fded071d5147ad583b80cc1861dc02cf33ffa3a`,
+  `libjailbreak.so` `9d2148e1...`, `su` `b1a6aaf0...`, `busybox` `09e3d616...`.
+- **Module action context:** `srmd.c` adds `spawn_capture_ex(..., as_su)`;
+  `run_boot_action()` uses `as_su=1` so on-demand `action.sh` runs through
+  `JB_OP=su_exec` in permissive `u:r:su:s0`. Other boot stages and admin `srm`
+  shells stay in `u:r:shell:s0`.
+- **Real device result:** temporary probe module action with the packaged
+  `srmd` printed `STAGE_BEGIN stage=action ... ctx=u:r:su:s0`,
+  `ACTION_PARENT uid=0 ctx=u:r:su:s0`, `ACTION_CHILD ctx=u:r:su:s0`, created a
+  `0:0` file and exited `rc=0`. Grants and policy unchanged: `policy.conf`
+  SHA-256 `56dfe6a8...` before/after/after-cleanup, same three rules,
+  `policy_sha=saved_sha=adc10cc7...`; no grant operation in audit. Probe module
+  and test files removed; six original modules remain. Evidence
+  `FINDINGS-pass7.md`, transcript `96`.
+- **Automated verification:** host `make test-c` passed (`test_srm` 165,
+  `test_ksud` 67, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk`
+  171, policy and integration passed). Final Gradle check `BUILD SUCCESSFUL`
+  (4m19s, exit 0): **283 tests in 47 suites**, 0 failures/errors/skipped;
+  lint **0 errors, 35 warnings, 8 hints**; `:verifyS20Payload` passed.
+- **Device state:** `srmd` PID 11112, TCP port 59101; SELinux `Enforcing`;
+  boot ID unchanged; overlay `on`, `app_su=on`, `jailbreak=active
+  policy=modified`.
+- **Still open:** SRM module install must preserve `module.prop.orig` for Zygisk
+  Next; Zygisk supervisor reattach host-tested only; historical 03:14:52Z grant
+  attribution; production signing, clean native rebuild, R8 zstd/xz, Manager lock
+  runtime, clean-install onboarding and wider workflows.
+
+## Sixth-pass checkpoint (2026-12-21, base `4c8d435`)
+
+- **Final sixth-pass artifact (installed on SM-G986U1):** debug APK
+  `PhantomSU-v0.1(37)-arm64-v8a-debug.apk`, 26,397,440 bytes, sha256
+  `847b24b2c8f03afbf90e7aad7503c9a4d9dbeda18f41d5c09d0672aced944ca7`; installed
+  APK digest matches. Packaged and deployed payload hashes: `srmd`
+  `a5ee7139e0d0b687ab6c2a440d8a21af5ba2a388644d356667452be16a3d3c05`,
+  `libjailbreak.so`
+  `9d2148e18fa8ce76ead409bba36698dd0b7425109208eafdc0ad4472e13030af`,
+  `su` `b1a6aaf0...`, `srm` `41a11958...`, `busybox` `792d0dff...`.
+- **App-facing `su` context:** `jailbreak_helper.c` adds `JB_OP=su_exec`
+  (setcon to `u:r:su:s0` with `adbd` fallback, verify attr/current, exec
+  `/system/bin/sh -c JB_CMD`); `srmd.c` wraps only app-facing `su` session
+  shells through `/system/bin/true` with `LD_PRELOAD=libjailbreak.so` and
+  `JB_QUIET=1`. Boot, module-action and admin `srm` shells stay in
+  `u:r:shell:s0`. Live policy already marks `su` permissive (bit 1420); policy
+  and rules unchanged.
+- **Real Termux result:** `su cat /proc/self/attr/current` -> `u:r:su:s0`;
+  `su -c id` -> `uid=0(root) gid=0(root) groups=0(root),3009(readproc)
+  context=u:r:su:s0`. Script run as root printed parent and child
+  `ctx=u:r:su:s0`, created a `0:0` file, and listed modules. Output stayed
+  clean; audit showed shell allow and normal session close. Evidence
+  `FINDINGS-pass6.md`, screenshots `93`-`95`, transcript `95`.
+- **Automated verification:** host `make test-c` passed (`test_srm` 165,
+  `test_ksud` 67, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk`
+  171, policy and integration passed). Final Gradle check `BUILD SUCCESSFUL`
+  (6m3s, exit 0): **283 tests in 47 suites**, 0 failures/errors/skipped;
+  lint **0 errors, 35 warnings, 8 hints**; `:verifyS20Payload` passed.
+- **Device state:** `srmd` PID 5297, TCP port 59313; policy unchanged (SHA-256
+  `adc10cc7...`); SELinux `Enforcing`; boot ID unchanged; Termux allow rule
+  unchanged. Temporary device test files cleaned.
+- **Still open:** SRM module install must preserve `module.prop.orig` for Zygisk
+  Next; Zygisk supervisor reattach host-tested only; historical 03:14:52Z grant
+  attribution; production signing, clean native rebuild, R8 zstd/xz, Manager lock
+  runtime, clean-install onboarding and wider workflows.
+
+## Fifth-pass checkpoint (2026-12-21, base `4c8d435`)
+
+- **Final fifth-pass artifact (installed on SM-G986U1):** debug APK
+  `PhantomSU-v0.1(37)-arm64-v8a-debug.apk`, 26,397,441 bytes, sha256
+  `35ba8858739e491e9eb81cfbcca2549fe192e9d5e04328d38adb24b4f91c7690`; installed
+  APK digest matches. Packaged `assets/srm/srmd` sha256
+  `ac0216a8b3d3023d1c462e04ab5b13a72cf9d6de7f27e4f31adff59fccef97ad`, `srm`
+  `41a11958...`, `su` `b1a6aaf0...`, `libjailbreak.so` `bdb2f354...`;
+  deployed `/data/local/tmp/srm/` hashes match packaged files. Built with WSL
+  NDK 27.2.12479018 and Windows Gradle 9.7.1 / JDK 21; `:verifyS20Payload`
+  passed; `local.properties` restored.
+- **Effective permissive for Termux:** `jailbreak_policy.h/.c` now requires and
+  sets all concrete `untrusted_app` targetSdk domains (`untrusted_app_25`, `_27`,
+  `_29`, `_30`, plus `untrusted_app`) with `shell`, `su`, `adbd`, `zygote` and
+  `system_server` (10 names). `srmd.c` validates all ten; `policy-generate`
+  broadens a live modified policy missing required domains; `activate`
+  regenerates a stale saved policy. Host policy SHA-256 `82ecf081...`; device
+  generated saved/live policy SHA-256 `adc10cc7...`. Live libsepol check:
+  `JB_POLICY_CHECK result=ok ... permissive_count=10 ... 1447(untrusted_app_27)`,
+  SELinux `Enforcing`, no reboot (boot ID unchanged).
+- **TCP app `su` fix:** `su.c` now appends `P<pid>` to the `shell` request,
+  sends plain TCP data, prints `out=` output and returns the exit code;
+  `proto.c` strips trailing `P<pid>` from `shell` requests. This removed the
+  `op=shell decision=deny missing_pid` failure after grant. A running Termux
+  process had the old `su` in its mount namespace; force-stop/reopen loaded the
+  new `su` (`b1a6aaf0...`).
+- **Authorization and real Termux result:** Termux allow rule
+  `uid 10414 pkg com.termux allow` written at `05:51:31Z` via supported
+  root-delegation gateway (`op=grant decision=allow com.termux
+  via=root-delegation`); policy now has three rules. Real Termux `su -c id` ->
+  `uid=0(root) gid=0(root) groups=0(root),3009(readproc)
+  context=u:r:shell:s0`; `su whoami` -> `root`; `su touch` created a root-owned
+  file; `su ls /data/adb/modules` listed six modules; `su cat` read
+  `policy.conf`. Evidence `FINDINGS-pass5.md`, `89`-`91` screenshots,
+  `92-termux-root-final-state.txt`.
+- **Automated verification:** host `make test-c` passed (`test_srm` 165,
+  `test_ksud` 67, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk`
+  171, policy and integration passed). Final Gradle check `BUILD SUCCESSFUL`
+  (5m56s, exit 0): **283 tests in 47 suites**, 0 failures/errors/skipped;
+  lint **0 errors, 35 warnings, 8 hints**; `:verifyS20Payload` passed.
+- **Device state:** `srmd` PID 32079, TCP port 36863, `overlay=on app_su=on`,
+  `jailbreak=active policy=modified`; `zygote64` PID 15748; Termux PID 32446
+  context `u:r:untrusted_app_27:s0:c158,c257,c512,c768`; boot ID unchanged;
+  SELinux `Enforcing`; lock disabled. Temporary device scripts/files cleaned.
+- **Still open:** SRM module install must preserve `module.prop.orig` for Zygisk
+  Next; Zygisk supervisor reattach host-tested only; historical 03:14:52Z grant
+  attribution; production signing, clean native rebuild, R8 zstd/xz, Manager lock
+  runtime, clean-install onboarding and wider workflows. Root scripts that
+  require `u:r:su:s0` (rather than permissive `u:r:shell:s0`) need a separate
+  context-transition feature.
+
+## Fourth-pass checkpoint (2026-12-21, base `4c8d435`)
+
+- **Final fourth-pass artifact (installed on SM-G986U1):** debug APK
+  `PhantomSU-v0.1(37)-arm64-v8a-debug.apk`, 26,205,432 bytes, sha256
+  `4a765a48aab7595a1bfa385474a7bfb672e7ae1e5e3c1a5c4779658fc7aa367f`; installed
+  APK digest matches. Packaged `assets/srm/srmd` sha256
+  `21679988ac162aa057d18937670d1620885504be4c70508cf19b9d61fb95af1b`. Built with
+  Windows Gradle 9.7.1 / JDK 21, existing `jniLibs`, native rebuild tasks
+  excluded, `:verifyS20Payload` passed, `local.properties` restored.
+- **Fixed app-facing `su` path:** `srmd.c` remounts the jailbreak overlay after
+  Zygisk Next restart confirmation and when `zygote64` changes; Manager starts
+  `srmd` with `--tcp 0` so app peers use loopback TCP instead of the denied
+  `untrusted_app_27` unix-socket path. Host C tests passed (`make test-c`);
+  `ManagerRepositoryStartTest` asserts `--tcp 0`.
+- **Device verification:** after Manager cold start, `srmd` PID 11070 logged
+  `ready tcp=127.0.0.1:33557`; `sock.port` is 0644. Termux `su -v` prints
+  `PhantomSU su 1.0 (SRM1)`. Termux `su -c id` creates
+  `op=request decision=pending com.termux id=1 timeout=10s` and then
+  `op=request-timeout`, printing `su: permission request was denied or timed
+  out`. Policy remains the original two rules; no Termux grant, approval or
+  policy change was made. A real Termux root result was not obtained and
+  Termux acceptance stays open. `86-termux-su-connect-pending.png`,
+  `87-manager-tcp-start.png`.
+- **Fresh Zygisk Next start verified:** `zygisk stop` moved the provider to
+  `ready` (`overlay=off app_su=off`). The first fresh start failed because SRM's
+  manual module install did not create `module.prop.orig`; Zygisk Next's
+  `customize.sh` normally copies it. Restored the original 211-byte
+  `module.prop` from the bundled ZIP and created `module.prop.orig`, then the
+  fresh start succeeded: Zygote restarted from PID 22466 to 15748, start detail
+  `overlay restored app_su=on`, jailbreak `overlay=on app_su=on`, audit
+  `05:27:30Z op=zygisk decision=allow start`. The Zygote restart killed old
+  `srmd`; restarted it with the Manager cold-start line (PID 23224, TCP port
+  42571). Real Termux then printed `PhantomSU su 1.0 (SRM1)` and `su -c id`
+  again reached pending request `id=1` (timeout, no grant). Policy stayed at two
+  rules, boot ID unchanged, screen lock still disabled. Evidence
+  `88-zygisk-fresh-start.txt`, `88-termux-su-after-zygisk-fresh-start.png`.
+- **Automated verification:** `:app:testDebugUnitTest :app:lintDebug
+  :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL, exit 0; **283 tests in
+  47 suites**, 0 failures/errors/skipped; lint **35 warnings, 0 errors**.
+- **Device state:** boot ID, screen lock (disabled), grants and modules
+  unchanged; overlay on, app-facing `su` present; historical 03:14:52Z grant
+  remains unattributed.
+- **Still open:** Termux compatibility acceptance (needs an authorized allow
+  rule and a real Termux uid 0 result), SRM module install must preserve
+  `module.prop.orig` for Zygisk Next so stop/start works without manual
+  recovery, production signing, clean native rebuild, R8 zstd/xz, Manager lock
+  runtime, clean-install onboarding and wider workflows.
+
+## Third-pass checkpoint (2026-12-21, base `4c8d435`)
+
+- **Final third-pass artifact (installed on SM-G986U1):** debug APK
+  `PhantomSU-v0.1(37)-arm64-v8a-debug.apk`, 25,981,838 bytes, sha256
+  `c1730d287002978bb8a1c5f0b85adf5307da24f4501ddb55637e88ee9e781efc`, signer
+  `c5228023...`; installed APK digest matches. Built with Windows Gradle 9.7.1 /
+  JDK 21, existing `jniLibs`, native rebuild excluded (no Windows NDK),
+  `:verifyS20Payload` passed, `local.properties` restored.
+- **Termux P0 remains open:** `com.termux 0.118.3` (uid 10414, shares UID with
+  `com.termux.gui`) reports “No su program found on this device” before
+  contacting `srmd`; device has `jailbreak overlay=off app_su=off`, no candidate
+  app-facing `su` path, and policy/audit has no Termux rule or request. The
+  Manager now warns about the missing app-facing `su`. Acceptance still needs a
+  real Termux successful root result on the target build. The reported later
+  intentional Termux authorization is not present after the 03:20:03Z revoke
+  and was not reapplied.
+- **Status and consent fixes:** `AuthorizationStatus.kt` separates policy from
+  access outcome (`Access unverified` unless a matching recorded denial follows
+  the latest decision) and adds shared-UID scope plus app-facing `su` status;
+  `AuthorizationConsent.kt` validates one pending selection and rejects stale
+  identity/scope changes before a single write. Details dialog layout/label was
+  fixed after device review. `ManagerController` skips redundant reconnect
+  self-grants; `SrmFormat` parses `app_su=on`.
+- **Automated verification:** `:app:testDebugUnitTest :app:lintDebug
+  :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL, exit 0; **283 tests in
+  47 suites**, 0 failures/errors/skipped; lint **35 warnings, 0 errors**. New
+  tests: `AuthorizationStatusTest` (11), `AuthorizationConsentTest` (6),
+  `ManagerSelfGrantTest`; picker/format suites still pass.
+- **Device verification:** Superuser shows the missing app-facing `su` warning
+  and separate `Allowed by policy` / `Access unverified` labels; Details dialog
+  shows the same separation; shared-UID review text and `Allow for UID 10414`;
+  Cancel/close and exact-package/label/GitHub searches unchanged decisions;
+  picker at 2.0 with keyboard open. Both navigation styles × portrait/landscape
+  × font scales 1.0/1.15/1.3/1.5/1.75/2.0 passed label checks (24/24). Evidence
+  `FINDINGS-pass3.md`, screenshots `74`-`81` and 24 `matrix-*` files.
+- **Device state:** policy file remains the original two rules; audit after
+  baseline line 8638 has zero new `grant`/`revoke`/`deny`/`auth`/`request`/
+  `approve` operations; boot ID unchanged; lock disabled; `srmd` PID 20191 and
+  `shizuku_server` PID 28896 unchanged; font 1.3, auto-rotation 1, rotation 0,
+  floating navigation restored.
+- **Still open:** Termux compatibility acceptance, 03:14:52Z grant attribution,
+  production signing, clean native NDK/Rust build, R8 zstd/xz classes, Manager
+  lock runtime, clean-install onboarding (no emulator/AVD), wider P1/P2
+  workflows, accessibility and CI for this uncommitted tree.
+
+## Second-pass checkpoint (2026-12-21, base `4c8d435`)
+
+This section describes the uncommitted `Release-Candidate` working tree. The
+sections below are historical checkpoints and are not evidence for this tree.
+
+- **Base commit:** `4c8d435` (`docs(manager): record SM-G986U1 device verification and findings`).
+- **Second-pass artifact (installed on SM-G986U1):** debug APK
+  `PhantomSU-v0.1(37)-arm64-v8a-debug.apk`, 25,695,319 bytes, sha256
+  `87cbf9237bebb5c97af86a84cf09e0957d39d43bf836b140493ad4de9fe61271`, signer
+  `c5228023...` (same certificate as the previous install; data preserved).
+  Built with Windows Gradle 9.7.1/JDK 21, existing `jniLibs`, native rebuild
+  tasks excluded (no Windows NDK), `:verifyS20Payload` passed.
+- **P0 fixed — Superuser picker:** the old filter dropped every shared-UID
+  package, so Termux (`com.termux`, uid 10414, shared with `com.termux.gui`)
+  disappeared. New `AppPickerModel.kt` uses normal PackageManager visibility,
+  stable user 0 + package identity, shared-UID rows with an explicit warning,
+  disabled/system/self exclusions with counts, label/package/UID search,
+  active-filter reset, loading/error/retry/empty states, refresh on resume and
+  package broadcasts, and generic icon/label fallbacks. Device: `termux` search,
+  exact `com.termux` search, `github` search, review/Cancel and Reset verified;
+  policy file stayed at the original two rules.
+- **P0 fixed — update check:** blocking DNS/HTTPS ran on the main dispatcher and
+  Android rejected it, surfacing as `Could not resolve download host.`
+  `UpdateChecker.fetch` now uses `Dispatchers.IO` and maps DNS, timeout, TLS,
+  invalid endpoint, rate limit, missing release, server error, malformed
+  metadata and offline states. Device now reports `No published release was
+  found for this project.` (HTTP 404 from the configured endpoint).
+- **P0 fixed — large fonts/navigation/Home:** adaptive floating/standard bars
+  and full-width Home count cards at font scale >= 1.5; labels no longer clip at
+  2.0. Device captures cover floating 1.0-2.0, standard 2.0, picker at 2.0 and
+  landscape 2.0; other standard scales were not individually captured.
+- **Onboarding:** base `4c8d435` had no onboarding pref, so the first dialog
+  after the earlier upgrade was expected. Versioned acknowledgment now keeps
+  legacy `seen=true` as version 1 and uses synchronous commit. No dialog appeared
+  on the final upgrade; fresh-install path is unit-tested only.
+- **Termux grant incident:** an unexpected `com.termux` grant appeared in
+  `audit.log` during the pass (03:14:52Z, peer uid 2000 pid 18265,
+  `via=root-delegation`). It was reverted with `gateway.sh revoke 10414`; the
+  policy file again has only `in.hridayan.ashell` and `com.phantomsu.app`.
+- **Automated verification (final tree):**
+  `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload`
+  BUILD SUCCESSFUL, exit 0. 268 tests in 44 suites, 0 failures/errors/skipped;
+  lint 35 warnings, 0 errors. New coverage: `AppPickerModelTest`,
+  `OnboardingTest`, update failure classification and IO dispatch, and
+  `RunProcessTest` timeout/interruption/drain/cleanup/recovery.
+- **Evidence:** `rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass2.md`
+  and screenshots `43`-`73`. Device state after: boot ID and service PIDs
+  unchanged, lock still disabled, Shizuku/INTERNET granted, font 1.3,
+  auto-rotation on / rotation 0, floating navigation restored.
+- **Still open:** production signing, clean native NDK/Rust build, release R8
+  failure (missing zstd/xz classes), Manager lock runtime (no secure lock),
+  complete accessibility/visual matrix, update download/installer handoff
+  (no release exists), and unexpected grant cause.
+
+### Earlier first-pass checkpoint (2026-12-20/21)
+
+- **Base commit:** `4c8d435` (`docs(manager): record SM-G986U1 device verification and findings`).
+- **Device validation:** partial device pass ran on 2026-12-21 with the debug APK
+  `PhantomSU-v0.1(37)-arm64-v8a-debug.apk` (25,945,370 bytes, sha256
+  `9553bb79dda173bc2addca969c9ae2d09ad98d173a5e4f082c0b5ae5248f020e`, signed
+  with the WSL debug certificate matching the previously installed build). It
+  installed over the old build and kept app data, grants, boot ID and service
+  PIDs. Evidence and screenshots are in
+  `rootmgr/evidence/phantom/psu-rc-2026-12-21/` with `FINDINGS.md` there; the
+  checklist has the per-item status. A runtime blocker found on device was fixed:
+  `runProcess` now uses a helper thread with blocking `waitFor()` and `join()` so
+  Shizuku's remote process does not throw from `waitFor(timeout)`;
+  `RunProcessTest` (2 tests) passes. Remaining failures: font scale 2.0 clips
+  navigation labels and wraps the Home card; update check reports `Could not
+  resolve download host.` on a working network. Native build tasks were skipped
+  because the Windows SDK lacks the NDK and WSL did not respond; existing
+  `jniLibs` were packaged after `:verifyS20Payload` passed. Full unit-test and
+  lint reruns after the `runProcess` fix were not done.
+- **Automated tests:** `:app:testDebugUnitTest` passed on Windows JDK 21 after
+  the final parity pass: 246 tests, 0 failures, 0 errors, 0 skipped (41 suites).
+  New suites are `ManagerUpdateTest` and `AuditViewTest`; `ReleaseReadinessTest`
+  adds navigation-backup and source-order/import coverage.
+- **Android lint and release compile:** `:app:lintDebug` and
+  `:app:compileReleaseKotlin` passed after narrowing `validateReleaseSigning` to
+  actual APK/AAB packaging tasks. Lint reported warnings only. The release R8
+  task (`:app:minifyReleaseWithR8`) failed on missing zstd/xz classes from
+  commons-compress (`ZstdInputStream`, `org.tukaani.xz.*`); release assembly is
+  not validated.
+- **Release assembly:** not built as a distributable artifact. Production signing
+  credentials are absent in this checkout. `assembleRelease` fails unless release
+  signing is complete or `-PallowDebugSignedRelease=true` is passed explicitly
+  for a temporary test APK.
+- **Current Manager work:** release signing guard, bounded concurrent process
+  execution with timeout/cancel, Manager busy feedback, lock `FLAG_SECURE` and
+  prompt cancellation, onboarding, Home root-session status consistency, status
+  and navigation bar colors, WebUI log gating, setting backup/restore screen,
+  repository sync/offline/update indicators, connection tests, reordering and
+  config import/export, permission template screen with search/sort/differences,
+  pinned-HTTPS update checks with verified APK download and installer handoff,
+  diagnostics redaction/SAF save, paginated localized audit with date range and
+  text/JSON export, 90% floating navigation opacity plus standard navigation
+  style, and CI lint/release-compile/report retention. See
+  `docs/DEVICE_VALIDATION_CHECKLIST.md` for the device checks still required.
+- **Release blockers:** see `KNOWN_ISSUES.md`. Main blockers are absent production
+  signing credentials, unverified current-build device behavior, missing external
+  native helper libraries for an independent clean APK build, and Manager lock
+  runtime blocked by the test device's lack of a secure screen lock.
+
+## Historical device artifact: code 14 (2026-12-12, real-reboot proof)
 
 Installed now: `build/app/outputs/apk/debug/PhantomSU-v0.1(14)-arm64-v8a-debug.apk`,
 sha256 `352a3c3d40cf9eefffdee76173f0c822cfe03b54bf2990ca02ea4b76d38ef350`,

@@ -220,7 +220,7 @@ class HarnessDeployer(
     private companion object {
         const val VERIFICATION_EXIT = 65
         const val MANIFEST_NAME = "manifest.txt"
-        val REQUIRED_FILES = listOf("srmd", "srm", "ksud", "gateway.sh", "boot_hook.sh")
-        val EXECUTABLE_FILES = setOf("srmd", "srm", "ksud", "su", "bpf_diag")
+        val REQUIRED_FILES = listOf("srmd", "srm", "ksud", "busybox", "gateway.sh", "boot_hook.sh")
+        val EXECUTABLE_FILES = setOf("srmd", "srm", "ksud", "su", "bpf_diag", "busybox")
     }
 }

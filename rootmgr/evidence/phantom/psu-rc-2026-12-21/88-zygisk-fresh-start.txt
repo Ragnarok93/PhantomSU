@@ -1,0 +1,68 @@
+Zygisk Next fresh start test — 2026-12-21, SM-G986U1 (R5CN102RCQZ)
+Artifact srmd: 21679988ac162aa057d18937670d1620885504be4c70508cf19b9d61fb95af1b
+(Zygisk overlay-remount fix in srmd.c)
+
+Baseline (05:20:05Z):
+  zygisk: phase=active injected=1 zygote64_pid=22466
+  jailbreak: overlay=on app_su=on zygote_pid=22466
+  policy: uid 10019 in.hridayan.ashell allow; uid 2000 com.phantomsu.app allow
+  audit count: 8933
+
+Stop (05:20:08Z):
+  gateway.sh zygisk stop -> phase=ready state=READY monitor_alive=0 daemon_alive=0 running=0 injected=0
+  jailbreak: overlay=off app_su=off zygote_pid=22466
+  audit: 2026-12-21T05:20:08Z uid=2000 pid=0 op=zygisk decision=allow stop
+
+First start attempt (05:20:15Z):
+  gateway.sh zygisk start -> START_RC=1
+  srm: ERR zygisknext daemon did not start: ❌ Could not connect to service!;
+       rollback=overlay-off,provider-stop
+  after: phase=ready, overlay=off app_su=off, zygote64_pid=22466
+  audit: 2026-12-21T05:20:33Z uid=2000 pid=0 op=zygisk decision=deny start
+
+Cause found:
+  logcat zn-daemon64: fopen ./module.prop.orig failed with 2
+                      failed to open orig prop failed with 2
+  Zygisk Next customize.sh runs: cp "$MODPATH/module.prop" "$MODPATH/module.prop.orig"
+  SRM's manual module install did not create module.prop.orig. The stop command
+  overwrote module.prop with an exit-status message, so the next start could not
+  restore the original prop and aborted.
+  Manual diagnostic start also found abort/disable state from the failed start.
+
+Recovery (no policy, grant or binary changes):
+  - extracted original module.prop (211 bytes) from /data/local/tmp/zygisk-next-1.5.3.zip
+  - restored module.prop and created module.prop.orig with that content
+  - removed generated disable, /data/adb/zygisksu/.abort_msg and .injecting
+  - srm zygisk status then: phase=ready provider=zygisksu adapter=zygisknext disabled=0
+
+Fresh start retry (05:27:19Z):
+  gateway.sh zygisk start -> START_RC=0
+  phase=active state=ACTIVE provider=zygisksu adapter=zygisknext
+  monitor_alive=1 daemon_alive=1 running=1 injected=1
+  zygote64_status=injected zygote64_pid=15748 zygote32_pid=15749
+  detail=started: provider confirmed zygote64 injected; overlay restored app_su=on
+  jailbreak: zygote_pid=15748 zygote_pids=15748,15749 zygote_maps=ok zygote_ns=ok
+             overlay=on overlay_modules=2 app_su=on jailbreak=active policy=modified
+  audit: 2026-12-21T05:27:30Z uid=2000 pid=0 op=zygisk decision=allow start
+  policy: unchanged, same two rules
+
+Post-start state:
+  The Zygote restart killed old srmd PID 11070 and restarted adbd.
+  srmd restarted with the Manager cold-start line: PID 23224, TCP port 42571.
+  boot_id: 93199902-7e3e-4331-8179-5204ba413113 (unchanged)
+  screen lock disabled: true
+  zygisk: phase=active injected=1 zygote64_pid=15748
+  jailbreak: overlay=on app_su=on
+
+Real Termux check (PID 23455, launched after restart):
+  su -v -> PhantomSU su 1.0 (SRM1)
+  su -c id -> su: permission request was denied or timed out
+  audit:
+    2026-12-21T05:29:34Z uid=10414 pid=23666 op=open decision=deny com.termux
+    2026-12-21T05:29:34Z uid=10414 pid=23666 op=request decision=pending com.termux id=1 timeout=10s want=permanent
+    2026-12-21T05:29:44Z uid=10414 pid=0 op=request-timeout decision=deny com.termux id=1 timeout=10s
+  policy: unchanged, same two rules
+  screenshot: 88-termux-su-after-zygisk-fresh-start.png
+  audit count at end: 9010
+
+No Termux grant, policy change, SELinux change or module binary change was made.

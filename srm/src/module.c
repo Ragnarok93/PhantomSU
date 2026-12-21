@@ -551,11 +551,27 @@ int srm_module_has_webroot(const char *module_dir) {
 
 int srm_module_has_zygisk(const char *module_dir) {
     if (!module_dir) return 0;
+    char p[SRM_PATH_MAX];
+    struct stat st;
+    /* Zygisk Next has no late-load.sh: its post-fs-data.sh starts
+     * bin/zygiskd daemon and the module root carries machikado/mazoku
+     * integrity files. It is a supported provider adapter, not a legacy
+     * post-fs-data-only module. */
+    snprintf(p, sizeof(p), "%s/machikado", module_dir);
+    if (lstat(p, &st) == 0 && S_ISREG(st.st_mode)) {
+        snprintf(p, sizeof(p), "%s/post-fs-data.sh", module_dir);
+        int post_ok = lstat(p, &st) == 0 && S_ISREG(st.st_mode);
+        snprintf(p, sizeof(p), "%s/bin/zygiskd64", module_dir);
+        int bin64_ok = lstat(p, &st) == 0 && S_ISREG(st.st_mode);
+        if (!bin64_ok) {
+            snprintf(p, sizeof(p), "%s/bin/zygiskd", module_dir);
+            bin64_ok = stat(p, &st) == 0 && S_ISREG(st.st_mode);
+        }
+        if (post_ok && bin64_ok) return 1;
+    }
     /* Late-load Zygisk provider: ships a late-load.sh that execs a
      * zygisk-ptrace64 binary (and/or lib64/). Userspace-only; no kernel hook. */
-    char p[SRM_PATH_MAX];
     snprintf(p, sizeof(p), "%s/late-load.sh", module_dir);
-    struct stat st;
     if (lstat(p, &st) != 0 || !S_ISREG(st.st_mode)) return 0;
     snprintf(p, sizeof(p), "%s/bin/zygisk-ptrace64", module_dir);
     if (lstat(p, &st) == 0 && S_ISREG(st.st_mode)) return 1;
@@ -575,6 +591,7 @@ int srm_module_has_zygisk(const char *module_dir) {
 
 int srm_module_has_zygisk_legacy(const char *module_dir) {
     if (!module_dir) return 0;
+    if (srm_module_has_zygisk(module_dir)) return 0;
     /* ReZygisk-style provider that only ships post-fs-data.sh: not started in
      * late-load mode (KernelSU-Next parity), reported as incompatible/skipped.
      * Require a provider payload marker as well, so an ordinary module that

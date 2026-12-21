@@ -1,7 +1,8 @@
 /* On-device builder/validator for the modified jailbreak SELinux policy.
  *
  * The input is the live stock policy read from /sys/fs/selinux/policy. The
- * builder finds the type values for shell, untrusted_app, su, adbd, zygote and
+ * builder finds the type values for shell, every untrusted_app targetSdk
+ * domain, su, adbd, zygote and
  * system_server with libsepol, merges their values into the policy's
  * permissive_map ebitmap and copies every other policy byte unchanged. Both the
  * input and the output are parsed with libsepol; the output must parse cleanly
@@ -23,7 +24,7 @@
 #include <stddef.h>
 
 /* Required permissive type names, in report order. */
-#define JB_POLICY_REQUIRED_NAMES "shell,untrusted_app,su,adbd,zygote,system_server"
+#define JB_POLICY_REQUIRED_NAMES "shell,untrusted_app,untrusted_app_25,untrusted_app_27,untrusted_app_29,untrusted_app_30,su,adbd,zygote,system_server"
 
 /* Build dst from the stock policy at src and validate both with libsepol.
  * Writes one line starting with "JB_POLICY result=ok" or "JB_POLICY result=failed"

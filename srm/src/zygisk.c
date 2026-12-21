@@ -30,6 +30,37 @@ static int path_regular(const char *path) {
     return path && lstat(path, &st) == 0 && S_ISREG(st.st_mode);
 }
 
+static int path_resolves_regular(const char *path) {
+    struct stat st;
+    return path && stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+/* Zygisk Next: post-fs-data.sh starts bin/zygiskd daemon from the module dir
+ * (machikado/mazoku live at module root, no late-load.sh). */
+static int is_zygisk_next(const struct srm_module_prop *prop, const char *module_dir,
+                          char *binary, size_t bincap) {
+    char p[SRM_PATH_MAX], q[SRM_PATH_MAX];
+    snprintf(p, sizeof(p), "%s/bin/zygiskd64", module_dir);
+    int have_bin = path_regular(p);
+    if (!have_bin) {
+        snprintf(p, sizeof(p), "%s/bin/zygiskd", module_dir);
+        have_bin = path_resolves_regular(p);
+    }
+    if (!have_bin) return 0;
+    snprintf(q, sizeof(q), "%s/post-fs-data.sh", module_dir);
+    if (!path_regular(q)) return 0;
+    snprintf(q, sizeof(q), "%s/machikado", module_dir);
+    int have_machikado = path_regular(q);
+    int named = strcasestr(prop->name, "zygisk next") != NULL ||
+                strcasestr(prop->name, "zygisknext") != NULL ||
+                strcasestr(prop->id, "zygisknext") != NULL ||
+                strcasestr(prop->id, "zygisk_next") != NULL ||
+                strcasestr(prop->id, "zygisk-next") != NULL;
+    if (!named && !(have_machikado && !strcmp(prop->id, "zygisksu"))) return 0;
+    if (binary && bincap) snprintf(binary, bincap, "%s", p);
+    return 1;
+}
+
 const char *zygisk_state_name(enum zygisk_state state) {
     switch (state) {
     case ZYG_STATE_READY: return "READY";
@@ -127,6 +158,8 @@ int zygisk_ids_has(const char *list, const char *id) {
 }
 
 static int is_nyazygisk(const struct srm_module_prop *prop) {
+    if (strcasestr(prop->name, "zygisk next") || strcasestr(prop->name, "zygisknext"))
+        return 0;
     if (!strcmp(prop->id, "zygisksu")) return 1;
     if (strcasestr(prop->name, "nyazygisk")) return 1;
     return 0;
@@ -138,9 +171,27 @@ int zygisk_provider_detect(const char *module_id, const char *module_dir,
     memset(out, 0, sizeof(*out));
     struct srm_module_prop prop;
     if (srm_module_prop_read(module_dir, &prop) != 0) return 0;
+    char p[SRM_PATH_MAX];
+    char znext_bin[SRM_PATH_MAX] = {0};
+    if (is_zygisk_next(&prop, module_dir, znext_bin, sizeof(znext_bin))) {
+        snprintf(out->id, sizeof(out->id), "%s",
+                 srm_module_id_valid(prop.id) ? prop.id : (module_id ? module_id : ""));
+        if (!out->id[0]) return 0;
+        snprintf(out->adapter, sizeof(out->adapter), "zygisknext");
+        snprintf(out->name, sizeof(out->name), "%s", prop.name[0] ? prop.name : "Zygisk Next");
+        snprintf(out->version, sizeof(out->version), "%s", prop.version);
+        snprintf(out->dir, sizeof(out->dir), "%s", module_dir);
+        snprintf(out->status_binary, sizeof(out->status_binary), "%s", znext_bin);
+        snprintf(out->runtime_dir, sizeof(out->runtime_dir), "%s", ZYGISK_NEXT_RUNTIME_DIR);
+        const char *override = getenv("SRM_ZYGISK_WORKDIR");
+        if (override && override[0] == '/')
+            snprintf(out->runtime_dir, sizeof(out->runtime_dir), "%s", override);
+        out->supports_running_zygote = 0;
+        out->supports_stop = 1;
+        return 1;
+    }
     if (!is_nyazygisk(&prop)) return 0;
 
-    char p[SRM_PATH_MAX];
     snprintf(p, sizeof(p), "%s/bin/zygisk-ptrace64", module_dir);
     int have_status = path_regular(p);
     char status_bin[SRM_PATH_MAX] = {0};
@@ -220,8 +271,8 @@ int zygisk_detect(const char *modules_root, struct zygisk_detection *out) {
     } else if (out->providers == 1) {
         if (out->compatible == 1) {
             out->result = ZYG_DETECT_OK;
-            snprintf(out->reason, sizeof(out->reason), "provider %s adapter nyazygisk",
-                     out->provider.id);
+            snprintf(out->reason, sizeof(out->reason), "provider %s adapter %s",
+                     out->provider.id, out->provider.adapter);
         } else {
             out->result = ZYG_DETECT_UNSUPPORTED;
             snprintf(out->reason, sizeof(out->reason),
@@ -249,11 +300,93 @@ static void set_field(char *dst, size_t cap, const char *src, size_t len) {
     trim_copy(dst, cap, src, len);
 }
 
+static char *trim_inplace(char *s) {
+    if (!s) return NULL;
+    while (*s && isspace((unsigned char)*s)) s++;
+    size_t n = strlen(s);
+    while (n && isspace((unsigned char)s[n - 1])) s[--n] = 0;
+    return s;
+}
+
+/* Zygisk Next per-zygote record: status,kind,pid,name,... where kind 0 is the
+ * primary 64-bit zygote and 1 (or a secondary/32 name) is the 32-bit one. */
+static int parse_zygote_record(const char *val, char *status, size_t scap,
+                               char *kind, size_t kcap, char *pid, size_t pcap,
+                               char *name, size_t ncap) {
+    char buf[256];
+    trim_copy(buf, sizeof(buf), val, val ? strlen(val) : 0);
+    char *fields[6];
+    int nf = 0;
+    char *cur = buf;
+    while (nf < 6) {
+        fields[nf++] = cur;
+        char *comma = strchr(cur, ',');
+        if (!comma) break;
+        *comma = 0;
+        cur = comma + 1;
+    }
+    if (nf < 3) return -1;
+    snprintf(status, scap, "%s", trim_inplace(fields[0]));
+    snprintf(kind, kcap, "%s", nf > 1 ? trim_inplace(fields[1]) : "0");
+    snprintf(pid, pcap, "%s", trim_inplace(fields[2]));
+    snprintf(name, ncap, "%s", nf > 3 ? trim_inplace(fields[3]) : "");
+    return 0;
+}
+
+static void parse_modules_csv(const char *val, struct zygisk_provider_status *out) {
+    char buf[1024];
+    trim_copy(buf, sizeof(buf), val, val ? strlen(val) : 0);
+    char count[16] = {0};
+    char *names = NULL;
+    char *paren = strchr(buf, '(');
+    if (paren) {
+        *paren = 0;
+        names = paren + 1;
+        char *close = strrchr(names, ')');
+        if (close) *close = 0;
+        snprintf(count, sizeof(count), "%s", trim_inplace(buf));
+    } else {
+        char *comma = strchr(buf, ',');
+        if (comma) {
+            *comma = 0;
+            snprintf(count, sizeof(count), "%s", trim_inplace(buf));
+            names = comma + 1;
+        } else {
+            snprintf(count, sizeof(count), "%s", trim_inplace(buf));
+        }
+    }
+    if (!count[0]) snprintf(count, sizeof(count), "0");
+    char json[1024];
+    size_t off = 0;
+    json[off++] = '[';
+    int cnt = 0;
+    if (names) {
+        char *cur = names;
+        while (*cur) {
+            while (*cur == ',' || isspace((unsigned char)*cur)) cur++;
+            if (!*cur) break;
+            char *start = cur;
+            while (*cur && *cur != ',' && !isspace((unsigned char)*cur)) cur++;
+            size_t len = (size_t)(cur - start);
+            if (len == 0 || off + len + 32 >= sizeof(json)) continue;
+            int wn = snprintf(json + off, sizeof(json) - off, "%s{\"name\":\"%.*s\"}",
+                              cnt ? "," : "", (int)len, start);
+            if (wn < 0 || (size_t)wn >= sizeof(json) - off) break;
+            off += (size_t)wn;
+            cnt++;
+        }
+    }
+    snprintf(json + off, sizeof(json) - off, "]");
+    snprintf(out->modules_count, sizeof(out->modules_count), "%s", count);
+    snprintf(out->modules_list, sizeof(out->modules_list), "%s", json);
+}
+
 int zygisk_status_parse(const char *text, struct zygisk_provider_status *out) {
     if (!out) return -1;
     memset(out, 0, sizeof(*out));
     if (!text) return -1;
     int seen = 0;
+    int znext_inject_seen = 0, znext_inject_on = 0, znext_err = 0, znext_modules64 = 0;
     char line[2048];
     const char *p = text;
     while (*p) {
@@ -268,10 +401,13 @@ int zygisk_status_parse(const char *text, struct zygisk_provider_status *out) {
         const char *s = line;
         while (*s == ' ' || *s == '\t') s++;
         if (*s && *s != '#' && strncmp(s, "---", 3) != 0) {
-            const char *eq = strchr(s, '=');
-            if (eq && eq > s) {
+            const char *sep = NULL;
+            for (const char *c = s; *c && !isspace((unsigned char)*c); c++) {
+                if (*c == '=' || *c == ':') { sep = c; break; }
+            }
+            if (sep && sep > s) {
                 char key[64];
-                size_t klen = (size_t)(eq - s);
+                size_t klen = (size_t)(sep - s);
                 while (klen && isspace((unsigned char)s[klen - 1])) klen--;
                 if (klen > 0 && klen < sizeof(key)) {
                     memcpy(key, s, klen);
@@ -279,14 +415,25 @@ int zygisk_status_parse(const char *text, struct zygisk_provider_status *out) {
                     int valid = 1;
                     for (size_t i = 0; i < klen; i++)
                         if (!(isalnum((unsigned char)key[i]) || key[i] == '_')) valid = 0;
-                    const char *val = eq + 1;
+                    const char *val = sep + 1;
                     if (valid) {
                         int known = 1;
                         if (!strcmp(key, "provider_bin")) set_field(out->provider_bin, sizeof(out->provider_bin), val, strlen(val));
                         else if (!strcmp(key, "monitor_socket")) set_field(out->monitor_socket, sizeof(out->monitor_socket), val, strlen(val));
                         else if (!strcmp(key, "init_tracer_pid")) set_field(out->init_tracer_pid, sizeof(out->init_tracer_pid), val, strlen(val));
-                        else if (!strcmp(key, "version")) set_field(out->version, sizeof(out->version), val, strlen(val));
+                        else if (!strcmp(key, "version") || !strcmp(key, "version_local")) {
+                            char vbuf[SRM_PKG_MAX];
+                            trim_copy(vbuf, sizeof(vbuf), val, strlen(val));
+                            if (vbuf[0]) snprintf(out->version, sizeof(out->version), "%s", vbuf);
+                        }
                         else if (!strcmp(key, "description")) set_field(out->description, sizeof(out->description), val, strlen(val));
+                        else if (!strcmp(key, "err")) {
+                            char ebuf[SRM_PKG_MAX * 2];
+                            trim_copy(ebuf, sizeof(ebuf), val, strlen(val));
+                            if (!out->description[0] && ebuf[0])
+                                snprintf(out->description, sizeof(out->description), "%s", ebuf);
+                            znext_err = 1;
+                        }
                         else if (!strcmp(key, "monitor_status")) set_field(out->monitor_status, sizeof(out->monitor_status), val, strlen(val));
                         else if (!strcmp(key, "zygote_64_status") || !strcmp(key, "zygote64_status"))
                             set_field(out->zygote_64_status, sizeof(out->zygote_64_status), val, strlen(val));
@@ -296,15 +443,67 @@ int zygisk_status_parse(const char *text, struct zygisk_provider_status *out) {
                             set_field(out->daemon_64_status, sizeof(out->daemon_64_status), val, strlen(val));
                         else if (!strcmp(key, "daemon_32_status"))
                             set_field(out->daemon_32_status, sizeof(out->daemon_32_status), val, strlen(val));
-                        else if (!strcmp(key, "root_implementation")) set_field(out->root_implementation, sizeof(out->root_implementation), val, strlen(val));
+                        else if (!strcmp(key, "root_implementation") || !strcmp(key, "root_status"))
+                            set_field(out->root_implementation, sizeof(out->root_implementation), val, strlen(val));
                         else if (!strcmp(key, "modules_count")) set_field(out->modules_count, sizeof(out->modules_count), val, strlen(val));
                         else if (!strcmp(key, "modules_list")) set_field(out->modules_list, sizeof(out->modules_list), val, strlen(val));
+                        else if (!strcmp(key, "modules64") || !strcmp(key, "modules32")) {
+                            if (!strcmp(key, "modules64") || !znext_modules64) {
+                                parse_modules_csv(val, out);
+                                if (!strcmp(key, "modules64")) znext_modules64 = 1;
+                            }
+                        }
+                        else if (!strcmp(key, "inject_state")) {
+                            char ibuf[32];
+                            trim_copy(ibuf, sizeof(ibuf), val, strlen(val));
+                            znext_inject_seen = 1;
+                            znext_inject_on = !strcmp(ibuf, "1");
+                            if (!out->monitor_socket[0]) snprintf(out->monitor_socket, sizeof(out->monitor_socket), "alive");
+                            if (!out->monitor_status[0]) snprintf(out->monitor_status, sizeof(out->monitor_status), "daemon");
+                            const char *daemon_state = znext_inject_on ? "running" : "stopped";
+                            snprintf(out->daemon_64_status, sizeof(out->daemon_64_status), "%s", daemon_state);
+                            snprintf(out->daemon_32_status, sizeof(out->daemon_32_status), "%s", daemon_state);
+                        }
+                        else if (!strncmp(key, "zygote_state_", 13)) {
+                            char rs[32], kind[32], pid[32], name[64];
+                            if (parse_zygote_record(val, rs, sizeof(rs), kind, sizeof(kind),
+                                                    pid, sizeof(pid), name, sizeof(name)) == 0) {
+                                int secondary = !strcmp(kind, "1") ||
+                                                strcasestr(name, "secondary") != NULL ||
+                                                strcasestr(name, "zygote32") != NULL ||
+                                                strstr(name, "32") != NULL;
+                                if (!strcmp(rs, "1")) {
+                                    if (secondary) {
+                                        if (strcasecmp(out->zygote_32_status, "injected") != 0) {
+                                            snprintf(out->zygote_32_status, sizeof(out->zygote_32_status), "injected");
+                                            snprintf(out->zygote32_pid, sizeof(out->zygote32_pid), "%s", pid);
+                                        }
+                                    } else if (strcasecmp(out->zygote_64_status, "injected") != 0) {
+                                        snprintf(out->zygote_64_status, sizeof(out->zygote_64_status), "injected");
+                                        snprintf(out->zygote64_pid, sizeof(out->zygote64_pid), "%s", pid);
+                                    } else if (strcasecmp(out->zygote_32_status, "injected") != 0) {
+                                        snprintf(out->zygote_32_status, sizeof(out->zygote_32_status), "injected");
+                                        snprintf(out->zygote32_pid, sizeof(out->zygote32_pid), "%s", pid);
+                                    }
+                                } else if (!out->zygote_64_status[0]) {
+                                    snprintf(out->zygote_64_status, sizeof(out->zygote_64_status), "failed");
+                                    snprintf(out->zygote64_pid, sizeof(out->zygote64_pid), "%s", pid);
+                                }
+                            }
+                        }
+                        else if (!strcmp(key, "zygote_states")) {
+                            /* count line; per-zygote records carry the confirmed state */
+                        }
                         else if (!strcmp(key, "init_agent")) set_field(out->init_agent, sizeof(out->init_agent), val, strlen(val));
-                        else if (!strcmp(key, "zygote64_pid") || !strcmp(key, "zygote64"))
-                            set_field(out->zygote64_pid, sizeof(out->zygote64_pid), val, strlen(val));
+                        else if (!strcmp(key, "zygote64_pid") || !strcmp(key, "zygote64")) {
+                            if (!(strcasecmp(out->zygote_64_status, "injected") == 0 && out->zygote64_pid[0]))
+                                set_field(out->zygote64_pid, sizeof(out->zygote64_pid), val, strlen(val));
+                        }
                         else if (!strcmp(key, "zygote32_pid") || !strcmp(key, "zygote32") ||
-                                 !strcmp(key, "zygote_pid"))
-                            set_field(out->zygote32_pid, sizeof(out->zygote32_pid), val, strlen(val));
+                                 !strcmp(key, "zygote_pid")) {
+                            if (!(strcasecmp(out->zygote_32_status, "injected") == 0 && out->zygote32_pid[0]))
+                                set_field(out->zygote32_pid, sizeof(out->zygote32_pid), val, strlen(val));
+                        }
                         else if (!strcmp(key, "device_kernel")) set_field(out->device_kernel, sizeof(out->device_kernel), val, strlen(val));
                         else known = 0;
                         if (known) seen = 1;
@@ -314,6 +513,13 @@ int zygisk_status_parse(const char *text, struct zygisk_provider_status *out) {
         }
         if (!eol) break;
         p = eol + 1;
+    }
+    if (znext_err && !znext_inject_seen) {
+        /* Daemon absent: do not trust stale monitor/zygote fields. */
+        out->monitor_socket[0] = 0;
+        out->monitor_status[0] = 0;
+        out->daemon_64_status[0] = 0;
+        out->daemon_32_status[0] = 0;
     }
     if (seen) out->parsed = 1;
     /* zygote pids may carry a space-separated list: keep the first number. */
@@ -667,7 +873,7 @@ int zygisk_format_status(char *out, size_t cap,
     char enc_provider[SRM_ID_MAX], enc_adapter[SRM_PATH_MAX], enc_name[SRM_PKG_MAX * 2];
     char enc_version[SRM_PKG_MAX * 2], enc_modules[2048], enc_names[2048], enc_detail[1024];
     char enc_legacy[ZYGISK_LIST_MAX * 3], enc_unsupported[ZYGISK_LIST_MAX * 3];
-    char enc_bin[SRM_PATH_MAX], enc_mode[64], enc_umount[1024];
+    char enc_bin[SRM_PATH_MAX], enc_mode[64], enc_umount[1024], enc_root[256];
     zygisk_url_encode(det ? det->provider.id : "", enc_provider, sizeof(enc_provider));
     zygisk_url_encode(det ? det->provider.adapter : "", enc_adapter, sizeof(enc_adapter));
     zygisk_url_encode(det ? det->provider.name : "", enc_name, sizeof(enc_name));
@@ -682,9 +888,10 @@ int zygisk_format_status(char *out, size_t cap,
     zygisk_url_encode(st->provider_bin, enc_bin, sizeof(enc_bin));
     zygisk_url_encode(selinux_mode ? selinux_mode : "unavailable", enc_mode, sizeof(enc_mode));
     zygisk_url_encode(umount_csv ? umount_csv : "", enc_umount, sizeof(enc_umount));
+    zygisk_url_encode(st->root_implementation, enc_root, sizeof(enc_root));
 
     char msock[40], mstat[72], z64[40], d64[40], z32[40], d32[40], zpid[40], z32pid[40], itpid[40];
-    char init_agent[24], root_impl[72], modcount[24];
+    char init_agent[24], modcount[24];
     status_value(msock, sizeof(msock), st->monitor_socket);
     status_value(mstat, sizeof(mstat), st->monitor_status);
     status_value(z64, sizeof(z64), st->zygote_64_status);
@@ -695,7 +902,6 @@ int zygisk_format_status(char *out, size_t cap,
     status_value(z32pid, sizeof(z32pid), st->zygote32_pid);
     status_value(itpid, sizeof(itpid), st->init_tracer_pid);
     status_value(init_agent, sizeof(init_agent), st->init_agent);
-    status_value(root_impl, sizeof(root_impl), st->root_implementation);
     status_value(modcount, sizeof(modcount), st->modules_count);
 
     int n = snprintf(out, cap,
@@ -716,7 +922,7 @@ int zygisk_format_status(char *out, size_t cap,
         selinux_effective ? "permissive" : "enforcing", enc_mode,
         monitor, daemon, monitor && daemon, injected,
         msock, mstat, z64, d64, z32, d32, injected32,
-        zpid, z32pid, itpid, init_agent, root_impl, modcount,
+        zpid, z32pid, itpid, init_agent, enc_root[0] ? enc_root : "-", modcount,
         enc_modules, enc_names, enc_bin, root_exec ? 1 : 0, probe_ok ? 1 : 0,
         enc_legacy, enc_unsupported, enc_umount, enc_detail);
     if (n < 0 || (size_t)n >= cap) {

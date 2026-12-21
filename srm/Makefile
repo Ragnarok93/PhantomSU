@@ -7,7 +7,9 @@
 #
 # Host policy tests need libsepol-dev (sepol headers and -lsepol). The Android
 # libjailbreak.so links a static libsepol 3.5 archive built by
-# tools/build_libsepol_android.sh (cached under out/third_party).
+# tools/build_libsepol_android.sh (cached under out/third_party). The bundled
+# dynamic BusyBox 1.36.1 is built by tools/build_busybox_android.sh from the
+# pinned tarball, tools/busybox_android.config and tools/busybox_android.patch.
 
 CC      ?= cc
 CFLAGS  ?= -O2 -std=c11 -Wall -Wextra -Wno-unused-parameter
@@ -124,14 +126,15 @@ android:
 	@test -n "$(NDK_ROOT)" || { echo "set NDK_ROOT to an NDK install"; exit 1; }
 	mkdir -p $(ANDROID_OUT)
 	NDK_ROOT="$(NDK_ROOT)" bash tools/build_libsepol_android.sh
+	NDK_ROOT="$(NDK_ROOT)" bash tools/build_busybox_android.sh
 	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/srmd src/srmd.c $(LIB_SRC)
 	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/srm src/srm.c $(LIB_SRC)
 	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/ksud src/ksud.c -lz
 	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/su src/su.c src/proto.c
 	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/bpf_diag src/bpf_diag.c
 	$(CC_ANDROID) -O2 -std=gnu11 -Wall -Wextra -fPIC -D_GNU_SOURCE -I$(LIBSEPOL_ANDROID_INC) -ffunction-sections -fdata-sections -shared -Wl,--gc-sections -o $(ANDROID_OUT)/libjailbreak.so src/jailbreak_helper.c $(POLICY_SRC) $(LIBSEPOL_ANDROID)
-	$(CC_ANDROID) -O2 -std=gnu11 -Wall -Wextra -fPIC -D_GNU_SOURCE -shared -o $(ANDROID_OUT)/libexecshim.so src/exec_shim.c
-	@echo "built $(ANDROID_OUT)/srmd $(ANDROID_OUT)/srm $(ANDROID_OUT)/su $(ANDROID_OUT)/bpf_diag $(ANDROID_OUT)/libjailbreak.so $(ANDROID_OUT)/libexecshim.so"; file $(ANDROID_OUT)/srmd | cut -c1-100
+	$(CC_ANDROID) -O2 -std=gnu11 -Wall -Wextra -fPIC -D_GNU_SOURCE -shared -o $(ANDROID_OUT)/libexecshim.so src/exec_shim.c -ldl
+	@echo "built $(ANDROID_OUT)/srmd $(ANDROID_OUT)/srm $(ANDROID_OUT)/su $(ANDROID_OUT)/bpf_diag $(ANDROID_OUT)/libjailbreak.so $(ANDROID_OUT)/libexecshim.so $(ANDROID_OUT)/busybox"; file $(ANDROID_OUT)/srmd | cut -c1-100
 
 clean:
 	rm -f $(BINS) $(TESTBIN) $(test_ksud) $(test_selinux_stage) $(test_jailbreak_policy) $(test_bpf_diag) $(test_zygisk)

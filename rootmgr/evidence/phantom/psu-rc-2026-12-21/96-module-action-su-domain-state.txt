@@ -1,0 +1,63 @@
+== binary hashes ==
+e51bdb8b0538b4693599c6d31fded071d5147ad583b80cc1861dc02cf33ffa3a  srmd
+9d2148e18fa8ce76ead409bba36698dd0b7425109208eafdc0ad4472e13030af  libjailbreak.so
+b1a6aaf04f7c8ec3e830cc8e91af18f344af0b094856bfc7a0b5f51b2db72e9f  su
+09e3d6165953ea8b1dea11df83edb9a7ab1fbf08563df1e9a7a15e482d8d6061  busybox
+== jailbreak status ==
+zygote_pid=15748 zygote_ctx=u:r:zygote:s0 zygote_pids=15748,15749 zygote_maps=ok zygote_ns=ok overlay=on overlay_modules=2 app_su=on adb_root=off adbd_pid=17887 adbd_uid=2000 adbd_ctx=u:r:adbd:s0 ro_debuggable=0 ro_adb_secure=1 service_adb_root=none data_adb=ok jailbreak=active policy=modified policy_saved=yes firmware_match=yes build_hash=da1456c9c4140b5a39107419dc472226f6e9dd7098a6b9849fd9722f0c48c700 policy_sha=adc10cc799a42260e1d01b4be075e49a17cca7fbfca7d41437ba5155f2ff1545 saved_sha=adc10cc799a42260e1d01b4be075e49a17cca7fbfca7d41437ba5155f2ff1545 metamodule=none zygisk_provider=zygisksu zygisk_providers=1 zygisk_legacy=3 zygisk_conflict=0
+== policy before action ==
+56dfe6a89ed426f7c8a3b74d62a7b6939115e4a508908b25f95fb88bf71c235c  /data/local/tmp/srm/db/policy.conf
+# srm policy: generated, one rule per line
+uid 10019 pkg in.hridayan.ashell allow
+uid 2000 pkg com.phantomsu.app allow
+uid 10414 pkg com.termux allow
+== open manager session ==
+session=2 uid=2000 pkg=com.phantomsu.app pid=0
+sid=2
+== run probe module action ==
+STAGE_BEGIN stage=action uid=0 ctx=u:r:su:s0 modules=/data/local/tmp/srm/db/modules metamodule=none
+ACTION_BEGIN id=zz-su-ctx-probe script=/data/adb/modules/zz-su-ctx-probe/action.sh uid=0
+ACTION_PARENT uid=0 ctx=u:r:su:s0 module=zz-su-ctx-probe late=1 pwd=/data/local/tmp/srm/db/modules/zz-su-ctx-probe
+ACTION_CHILD ctx=u:r:su:s0
+-rw-rw-rw- 1 0 0 5 2026-12-21 01:02 /data/local/tmp/psu-action-root-file
+ACTION_END id=zz-su-ctx-probe rc=0
+action=zz-su-ctx-probe rc=0 log=/data/local/tmp/srm/db/action.log
+action_rc=0
+== close manager session ==
+closed=2
+== policy after action ==
+56dfe6a89ed426f7c8a3b74d62a7b6939115e4a508908b25f95fb88bf71c235c  /data/local/tmp/srm/db/policy.conf
+# srm policy: generated, one rule per line
+uid 10019 pkg in.hridayan.ashell allow
+uid 2000 pkg com.phantomsu.app allow
+uid 10414 pkg com.termux allow
+== device state ==
+selinux=Enforcing boot_id=93199902-7e3e-4331-8179-5204ba413113 srmd=11112 port=59101
+== audit tail ==
+2026-12-21T06:47:16Z uid=2000 pid=0 op=open decision=allow com.phantomsu.app
+2026-12-21T06:47:45Z uid=2000 pid=0 op=boot-hook-stage decision=allow action
+2026-12-21T06:47:45Z uid=2000 pid=0 op=module-action decision=allow zz-su-ctx-probe rc=0
+2026-12-21T06:47:46Z uid=2000 pid=0 op=session-terminate decision=allow closed tree=none
+2026-12-21T06:47:46Z uid=2000 pid=0 op=close decision=allow 1
+2026-12-21T06:57:38Z uid=2000 pid=0 op=jailbreak decision=allow status
+2026-12-21T07:02:36Z uid=2000 pid=0 op=jailbreak decision=allow status
+2026-12-21T07:02:37Z uid=2000 pid=0 op=open decision=allow com.phantomsu.app
+2026-12-21T07:02:37Z uid=2000 pid=0 op=boot-hook-stage decision=allow action
+2026-12-21T07:02:37Z uid=2000 pid=0 op=module-action decision=allow zz-su-ctx-probe rc=0
+2026-12-21T07:02:38Z uid=2000 pid=0 op=session-terminate decision=allow closed tree=none
+2026-12-21T07:02:38Z uid=2000 pid=0 op=close decision=allow 2
+== cleanup ==
+probe_present=no
+action_file_present=no
+56dfe6a89ed426f7c8a3b74d62a7b6939115e4a508908b25f95fb88bf71c235c  /data/local/tmp/srm/db/policy.conf
+# srm policy: generated, one rule per line
+uid 10019 pkg in.hridayan.ashell allow
+uid 2000 pkg com.phantomsu.app allow
+uid 10414 pkg com.termux allow
+== modules after cleanup (root ls) ==
+bindhosts
+privmod
+rezygisk
+webprobe
+zygisk-assistant
+zygisksu

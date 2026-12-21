@@ -15,6 +15,7 @@ import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
@@ -51,6 +52,7 @@ class ManagerController(
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
     private var refreshQueued = false
+    private var activeJob: Job? = null
 
     /**
      * Re-reads the pages. A stopped root service is started first, so the Retry
@@ -90,7 +92,12 @@ class ManagerController(
         if (snapshot.serviceDown || !snapshot.sessionLive || state.sessionId != null) return
         val actor = snapshot.actorUid
         if (actor < 0) return
-        repository.grant(actor, state.sessionPkg, actor)
+        // Refresh must not write a new policy decision for the Manager's own
+        // pseudo-package when an allow rule already exists (for example after
+        // provider reconnect). Only create the self rule when it is absent.
+        if (snapshot.policy.none { it.uid == actor && it.pkg == state.sessionPkg && it.allow }) {
+            repository.grant(actor, state.sessionPkg, actor)
+        }
         val (id, _) = repository.openSession(state.sessionPkg)
         if (id != null) {
             _state.value = _state.value.copy(sessionId = id)
@@ -355,6 +362,76 @@ class ManagerController(
         }
     }
 
+    /**
+     * Installs one downloaded repository ZIP. The file cleanup and [onFinished]
+     * callback run on every path, including a busy controller, a missing
+     * session, validation failure and cancellation, so no temporary archive is
+     * left behind and the repository UI cannot stay stuck in a busy state.
+     */
+    fun installRepositoryModule(
+        openStream: () -> InputStream?,
+        cleanup: () -> Unit,
+        label: String,
+        onFinished: (Boolean, String) -> Unit,
+    ) {
+        if (_state.value.busy) {
+            runCatching(cleanup)
+            onFinished(false, "Another operation is running. Try again.")
+            return
+        }
+        val state = _state.value
+        if (state.snapshot.serviceDown || state.snapshot.moduleError != null || state.sessionId == null) {
+            runCatching(cleanup)
+            onFinished(false, "Refresh SRM and open a manager session to manage packages.")
+            return
+        }
+        val session = state.sessionId
+        runOperation {
+            var ok = false
+            var detail = ""
+            try {
+                withContext(Dispatchers.IO) {
+                    val validationError = checkNotNull(openStream()) {
+                        "Could not open the downloaded package."
+                    }.use { input -> ModuleZipValidator.validate(input) }
+                    if (validationError != null) {
+                        detail = "$label failed: $validationError"
+                    } else {
+                        val result = checkNotNull(openStream()) {
+                            "Could not reopen the downloaded package."
+                        }.use { input -> repository.installModuleZip(session, input) }
+                        ok = result.exit == 0
+                        detail = if (ok) {
+                            "$label: installed"
+                        } else {
+                            "$label failed: " + result.stderr.trim().ifBlank {
+                                result.stdout.trim().ifBlank { describe(result) }
+                            }
+                        }
+                    }
+                }
+                if (ok && !_state.value.snapshot.serviceDown) {
+                    try {
+                        refreshSnapshot()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // The install succeeded; a follow-up read failure must not flip the result.
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                detail = "$label failed: cancelled"
+                throw cancelled
+            } catch (failure: Exception) {
+                detail = "$label failed: " + (failure.message ?: "Could not read the downloaded package.")
+            } finally {
+                runCatching(cleanup)
+                if (detail.isBlank()) detail = if (ok) "$label: installed" else "$label failed"
+                onFinished(ok, detail)
+            }
+        }
+    }
+
     private fun packageSession(): Long? {
         val state = _state.value
         if (state.snapshot.serviceDown || state.snapshot.moduleError != null || state.sessionId == null) {
@@ -362,6 +439,12 @@ class ManagerController(
             return null
         }
         return state.sessionId
+    }
+
+    fun cancelOperation() {
+        val job = activeJob ?: return
+        showMessage("Cancelling operation…")
+        job.cancel()
     }
 
     fun consumeMessage() {
@@ -397,12 +480,22 @@ class ManagerController(
     }
 
     private fun runOperation(block: suspend () -> Unit) {
-        if (_state.value.busy) return
+        if (_state.value.busy) {
+            showMessage("Another operation is running. Wait for it to finish or cancel it.")
+            return
+        }
         _state.value = _state.value.copy(busy = true)
-        scope.launch {
+        activeJob = scope.launch {
             try {
                 block()
             } catch (cancelled: CancellationException) {
+                if (_state.value.actionModule != null) {
+                    _state.value = _state.value.copy(
+                        actionRunning = false,
+                        actionError = "Action cancelled.",
+                    )
+                }
+                showMessage("Operation cancelled.")
                 throw cancelled
             } catch (failure: Exception) {
                 val message = failure.message ?: "The requested operation failed."
@@ -414,6 +507,7 @@ class ManagerController(
                     )
                 }
             } finally {
+                activeJob = null
                 _state.value = _state.value.copy(busy = false)
                 if (refreshQueued) {
                     refreshQueued = false

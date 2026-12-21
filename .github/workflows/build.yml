@@ -136,12 +136,16 @@ jobs:
           export ONDK_HOME="${{ runner.temp }}/ondk"
           export ANDROID_NDK_HOME="$ONDK_HOME"
           export NDK_ROOT="$ONDK_HOME"
+          extra=()
           if [[ "$RELEASE_SIGNED" == true ]]; then
             export KEYSTORE_PATH="$RUNNER_TEMP/phantomsu-release.jks"
           else
             unset KEYSTORE_PATH KEYSTORE_PASS KEY_ALIAS KEY_PASSWORD
+            # Explicit opt-in for a temporary test APK; production releases
+            # without signing credentials fail in validateReleaseSigning.
+            extra+=("-PallowDebugSignedRelease=true")
           fi
-          ./gradlew :app:assembleRelease --no-daemon -Dorg.gradle.jvmargs='-Xmx4096m -Dfile.encoding=UTF-8' -Dorg.gradle.workers.max=2
+          ./gradlew :app:assembleRelease --no-daemon "${extra[@]}" -Dorg.gradle.jvmargs='-Xmx4096m -Dfile.encoding=UTF-8' -Dorg.gradle.workers.max=2
 
       - name: Remove temporary signing key
         if: always()

@@ -36,6 +36,7 @@ internal data class BackupDocument(
     val settings: Map<String, String> = emptyMap(),
     val appearance: Map<String, String> = emptyMap(),
     val sources: List<String> = emptyList(),
+    val sourceConfig: String = "",
     val templates: List<PermissionTemplate> = emptyList(),
     val authorizations: List<BackupAuthorization> = emptyList(),
     val modules: List<BackupModule> = emptyList(),
@@ -51,6 +52,7 @@ internal data class BackupDocument(
         const val MAX_MODULES = 500
         private val APPEARANCE_KEYS = setOf(
             "dynamic_colors", "black_background", "theme_mode", "language", "banners_enabled", "webui_debug_logging",
+            "navigation_style",
         )
         private val SECRET_HINT = Regex("token|secret|password|passwd|credential|session|keystore|private", RegexOption.IGNORE_CASE)
         private val PACKAGE = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
@@ -72,6 +74,16 @@ internal data class BackupDocument(
         if ((settings + appearance).keys.any { SECRET_HINT.containsMatchIn(it) }) return "Backup must not contain credentials."
         if (sources.size > MAX_SOURCES || sources.any { indexUrl(it) == null }) return "Backup contains an invalid repository source."
         if (sources.map { it.lowercase(Locale.ROOT) }.distinct().size != sources.size) return "Backup has duplicate repository sources."
+        if (sourceConfig.length > 8192) return "Backup repository configuration is too large."
+        if (sourceConfig.isNotEmpty()) {
+            val lines = sourceConfig.lineSequence().filter { it.isNotBlank() }.toList()
+            if (lines.size > MAX_SOURCES + 2) return "Backup contains too many repository sources."
+            if (lines.any { it.length < 2 || (it.first() != '+' && it.first() != '-') || indexUrl(it.drop(1)) == null }) {
+                return "Backup contains an invalid repository configuration."
+            }
+            val urls = lines.map { it.drop(1).lowercase(Locale.ROOT) }
+            if (urls.distinct().size != urls.size) return "Backup has duplicate repository sources."
+        }
         if (templates.size > PermissionTemplateCodec.MAX_TEMPLATES) return "Backup contains too many templates."
         for (template in templates) PermissionTemplateCodec.validate(template)?.let { return it }
         if (templates.map { it.id.lowercase(Locale.ROOT) }.distinct().size != templates.size) return "Backup has duplicate template ids."
@@ -91,7 +103,9 @@ internal data class BackupDocument(
         val changes = mutableListOf<String>()
         if (settings != current.settings) changes += "Settings differ (${current.settings.size} -> ${settings.size} keys)"
         if (appearance != current.appearance) changes += "Appearance differs (${current.appearance.size} -> ${appearance.size} keys)"
-        if (sources != current.sources) changes += "Repository sources differ (${current.sources.size} -> ${sources.size})"
+        if (sources != current.sources || sourceConfig != current.sourceConfig) {
+            changes += "Repository sources differ (${current.sources.size} -> ${sources.size})"
+        }
         if (templates != current.templates) changes += "Permission templates differ (${current.templates.size} -> ${templates.size})"
         if (authorizations != current.authorizations) {
             changes += "Authorization records differ (${current.authorizations.size} -> ${authorizations.size})"
@@ -109,6 +123,7 @@ internal data class BackupDocument(
             settings = if (Section.SETTINGS in sections) incoming.settings else current.settings,
             appearance = if (Section.APPEARANCE in sections) incoming.appearance else current.appearance,
             sources = if (Section.SOURCES in sections) incoming.sources else current.sources,
+            sourceConfig = if (Section.SOURCES in sections) incoming.sourceConfig else current.sourceConfig,
             templates = if (Section.TEMPLATES in sections) incoming.templates else current.templates,
             authorizations = if (Section.AUTHORIZATIONS in sections) incoming.authorizations else current.authorizations,
             modules = if (Section.MODULES in sections) incoming.modules else current.modules,
@@ -150,6 +165,11 @@ internal object BackupCodec {
         val appearance = stringMap(root["appearance"])
         val sources = (root["sources"] as? List<*>)?.mapNotNull { it as? String }
             ?: if (root["sources"] == null) emptyList() else throw IllegalArgumentException("Invalid backup sources.")
+        val sourceConfig = when (val raw = root["source_config"]) {
+            null -> ""
+            is String -> raw
+            else -> throw IllegalArgumentException("Invalid backup repository configuration.")
+        }
         val templates = (root["templates"] as? List<*>)?.mapNotNull { item ->
             val map = item as? Map<*, *> ?: return@mapNotNull null
             PermissionTemplate(
@@ -182,7 +202,7 @@ internal object BackupCodec {
                 version = map["version"] as? String ?: "",
             )
         } ?: if (root["modules"] == null) emptyList() else throw IllegalArgumentException("Invalid backup modules.")
-        return BackupDocument(schema, app, created, settings, appearance, sources, templates, auth, modules)
+        return BackupDocument(schema, app, created, settings, appearance, sources, sourceConfig, templates, auth, modules)
     }
 
     private fun stringMap(value: Any?): Map<String, String> {
@@ -201,6 +221,7 @@ internal object BackupCodec {
         "settings" to document.settings.toSortedMap(),
         "appearance" to document.appearance.toSortedMap(),
         "sources" to document.sources,
+        "source_config" to document.sourceConfig,
         "templates" to document.templates.map {
             linkedMapOf(
                 "id" to it.id, "name" to it.name, "version" to it.version,

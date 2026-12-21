@@ -94,7 +94,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             PhantomSuRoute(viewModel, managerController, ::handleEffect)
         }
-        setupSystemBars()
+        // System bar colors and icon appearance are applied by PhantomSuTheme so
+        // they follow the selected light, dark, AMOLED and dynamic palette.
         if (savedInstanceState == null) consumeRunRequest(intent)
     }
 
@@ -187,25 +188,6 @@ class MainActivity : ComponentActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(intent, getString(R.string.export_share)))
-    }
-
-    private fun setupSystemBars() {
-        val controller = window.decorView.windowInsetsController ?: return
-        val lightStatus = if (resources.getBoolean(R.bool.window_light_status_bar)) {
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-        } else {
-            0
-        }
-        val lightNavigation = if (resources.getBoolean(R.bool.window_light_navigation_bar)) {
-            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        } else {
-            0
-        }
-        controller.setSystemBarsAppearance(
-            lightStatus or lightNavigation,
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-        )
     }
 
     companion object {
@@ -313,6 +295,7 @@ private fun PhantomSuRoute(
             PhantomSuApp(
                 state = state,
                 actions = actions,
+                managerController = managerController,
                 manager = {
                     ManagerTheme { ManagerApp(managerController, embedded = true) }
                 },

@@ -1,5 +1,11 @@
-# Supported Devices
+# Kernel profile reference
 
+> **Compatibility notice.** This table lists kernels that have a bundled profile.
+> It is not a claim that PhantomSU or its Manager is fully supported on every
+> listed device. The only device verified for PhantomSU Manager work is the
+> Galaxy S20+ `SM-G986U1` with stock kernel `4.19.113-27095354`. See the root
+> [SUPPORTED_DEVICES.md](../../SUPPORTED_DEVICES.md).
+>
 > 中文版本：[SUPPORTED_DEVICES_ZH.md](SUPPORTED_DEVICES_ZH.md)
 
 > MediaTek device not working (no matching profile, or `W1: target 0x0`)?

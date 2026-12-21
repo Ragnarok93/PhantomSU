@@ -1,6 +1,7 @@
 package com.srm.manager.data
 
 import java.io.IOException
+import java.net.InetAddress
 import java.util.concurrent.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,6 +77,27 @@ class ModuleCatalogTest {
         assertEquals(2, refresh { throw IOException() }.modules.size)
         assertTrue(refresh { "[]" }.modules.isEmpty())
         assertEquals("[]", cache)
+    }
+
+    @Test fun catalogFetchConnectsToValidatedAddressWhenDnsChanges() {
+        val publicAddress = InetAddress.getByName("93.184.216.34")
+        val changedAddress = InetAddress.getByName("192.168.1.9")
+        var lookups = 0
+        val connected = mutableListOf<InetAddress>()
+        val json = """[{"name":"Yarrow","repoUrl":"https://example.org/y"}]"""
+        val fetcher = CatalogFetcher(
+            resolveHost = {
+                lookups++
+                listOf(if (lookups == 1) publicAddress else changedAddress)
+            },
+            openResponse = { _, address ->
+                connected += address
+                DownloadResponse(200, contentLength = json.toByteArray().size.toLong(), body = json.byteInputStream())
+            },
+        )
+        assertEquals(json, fetcher.fetch("https://changing.example.org/modules.json"))
+        assertEquals("validation must resolve once", 1, lookups)
+        assertEquals(listOf(publicAddress), connected)
     }
 
     @Test fun cancellationDoesNotPublishFallbackData() {

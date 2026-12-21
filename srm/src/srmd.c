@@ -370,7 +370,7 @@ static int cancel_session_shell(uint32_t sid, int wait_ms, char *detail, size_t 
     return gone ? 0 : -1;
 }
 
-static void build_child_cmd(const char *command, char *out, size_t cap);
+static void build_child_cmd(const char *command, int as_su, char *out, size_t cap);
 
 /* Every session command carries this marker in its argv. The chain's root
  * service forks the uid-0 shell itself, so its pid is not something the daemon
@@ -416,7 +416,8 @@ static int tag_alive(const char *needle) {
  * watchdog inside the root shell is what makes the kill reach it at all.
  * The watchdog also exits when its shell is gone, so a finished command leaves
  * nothing behind. */
-static void build_watched_cmd(const char *command, uint32_t sid, char *out, size_t cap) {
+static void build_watched_cmd(const char *command, uint32_t sid, int as_su,
+                              char *out, size_t cap) {
     char body[SRM_MAX_LINE * 2], tag[32];
     char cancel[SRM_PATH_MAX], live[SRM_PATH_MAX];
     session_tag(sid, tag, sizeof(tag));
@@ -438,7 +439,7 @@ static void build_watched_cmd(const char *command, uint32_t sid, char *out, size
              ">/dev/null 2>&1 & "
              "%s",
              tag, live, cancel, command);
-    build_child_cmd(body, out, cap);
+    build_child_cmd(body, as_su, out, cap);
 }
 
 /* Ends one session: stops its root work, forgets it, deletes its module view and
@@ -835,6 +836,7 @@ static int apply_module_mounts(int *skipped, char *why, size_t whylen) {
 }
 
 static int spawn_capture(const char *command, char *out, size_t cap);
+static int spawn_capture_ex(const char *command, char *out, size_t cap, int as_su);
 static void sh_quote(const char *in, char *out, size_t cap);
 
 static void child_module_mounts(void) {
@@ -866,7 +868,16 @@ static int append_sq(char *dst, size_t cap, size_t *off, const char *s) {
     return 0;
 }
 
-static void build_child_cmd(const char *command, char *out, size_t cap) {
+static int append_lit(char *dst, size_t cap, size_t *off, const char *s) {
+    size_t n = strlen(s);
+    if (*off + n + 1 > cap) return -1;
+    memcpy(dst + *off, s, n);
+    *off += n;
+    dst[*off] = 0;
+    return 0;
+}
+
+static void build_child_cmd(const char *command, int as_su, char *out, size_t cap) {
     const char *cmd = (command && *command) ? command : "id";
     if (!g_root_exec) { snprintf(out, cap, "%s", cmd); return; }
     /* Load libexecshim.so into the root shell so module scripts and session
@@ -877,14 +888,29 @@ static void build_child_cmd(const char *command, char *out, size_t cap) {
     if (jb_exec_shim_path(shim, sizeof(shim)) == 0 && access(shim, R_OK) == 0) {
         size_t wo = (size_t)snprintf(wrapped, sizeof(wrapped),
             "export JB_EXEC_SHIM=1; export LD_PRELOAD=");
-        if (wo < sizeof(wrapped) && append_sq(wrapped, sizeof(wrapped), &wo, shim) == 0) {
-            const char *pre = "; exec /system/bin/sh -c ";
-            size_t pl = strlen(pre);
-            if (wo + pl < sizeof(wrapped)) {
-                memcpy(wrapped + wo, pre, pl);
-                wo += pl;
-                if (append_sq(wrapped, sizeof(wrapped), &wo, cmd) == 0) cmd = wrapped;
-            }
+        if (wo < sizeof(wrapped) && append_sq(wrapped, sizeof(wrapped), &wo, shim) == 0 &&
+            append_lit(wrapped, sizeof(wrapped), &wo, "; exec /system/bin/sh -c ") == 0 &&
+            append_sq(wrapped, sizeof(wrapped), &wo, cmd) == 0)
+            cmd = wrapped;
+    }
+    /* App-facing su commands and module action/boot-stage shells enter the
+     * permissive su domain before running their shell. The helper is loaded into
+     * /system/bin/true, changes context with setcon(), removes LD_PRELOAD, and
+     * execs /system/bin/sh -c JB_CMD. */
+    char su_wrapped[SRM_MAX_LINE * 5];
+    if (as_su) {
+        char helper[SRM_PATH_MAX];
+        if (jb_helper_path(helper, sizeof(helper)) != 0)
+            snprintf(helper, sizeof(helper), "/data/local/tmp/srm/libjailbreak.so");
+        if (access(helper, R_OK) == 0) {
+            size_t so = (size_t)snprintf(su_wrapped, sizeof(su_wrapped),
+                                         "JB_QUIET=1 JB_OP=su_exec JB_CMD=");
+            if (so < sizeof(su_wrapped) &&
+                append_sq(su_wrapped, sizeof(su_wrapped), &so, cmd) == 0 &&
+                append_lit(su_wrapped, sizeof(su_wrapped), &so, " LD_PRELOAD=") == 0 &&
+                append_sq(su_wrapped, sizeof(su_wrapped), &so, helper) == 0 &&
+                append_lit(su_wrapped, sizeof(su_wrapped), &so, " /system/bin/true") == 0)
+                cmd = su_wrapped;
         }
     }
     char *q = malloc(SRM_MAX_LINE * 8);
@@ -913,7 +939,8 @@ static void child_credentials(int escalate) {
  * this transport too. Without it the spawn had nothing for teardown to record, so
  * close/revoke/eviction/TTL reported tree=none and left the command running.
  * Only stdio differs: the caller's fds are inherited instead of captured. */
-static int spawn_with_fds(int fds[3], const char *command, uid_t peer, uint32_t sid) {
+static int spawn_with_fds(int fds[3], const char *command, uid_t peer, uint32_t sid,
+                          int as_su) {
     pid_t pid = fork();
     if (pid < 0) return -1;
     if (pid == 0) {
@@ -929,8 +956,8 @@ static int spawn_with_fds(int fds[3], const char *command, uid_t peer, uint32_t 
         (void)peer;
         child_module_mounts();
         /* Name the session so the wrapper's own tag/cancel paths are this one's. */
-        char child_cmd[SRM_MAX_LINE * 3];
-        build_watched_cmd(command, sid, child_cmd, sizeof(child_cmd));
+        char child_cmd[SRM_MAX_LINE * 4];
+        build_watched_cmd(command, sid, as_su, child_cmd, sizeof(child_cmd));
         execl("/system/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         execl("/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         _exit(127);
@@ -954,7 +981,7 @@ struct shell_end {
  * with it: the wrapper is cancelled, given a short grace, and the result records
  * whether the session shell and its process group were verified gone. */
 static int spawn_capture_watch(const char *command, char *out, size_t cap, int cfd,
-                               uint32_t sid, struct shell_end *end) {
+                               uint32_t sid, int as_su, struct shell_end *end) {
     memset(end, 0, sizeof(*end));
     int p[2];
     if (pipe(p) != 0) return -1;
@@ -972,8 +999,8 @@ static int spawn_capture_watch(const char *command, char *out, size_t cap, int c
         if (dn >= 0) { dup2(dn, 0); close(dn); }
         child_credentials(g_root_exec == NULL && !g_unpriv_test);
         child_module_mounts();
-        char child_cmd[SRM_MAX_LINE * 3];
-        build_watched_cmd(command, sid, child_cmd, sizeof(child_cmd));
+        char child_cmd[SRM_MAX_LINE * 4];
+        build_watched_cmd(command, sid, as_su, child_cmd, sizeof(child_cmd));
         execl("/system/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         execl("/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         _exit(127);
@@ -1050,7 +1077,7 @@ static int spawn_capture_watch(const char *command, char *out, size_t cap, int c
 
 /* Runs the command without a terminal (TCP clients cannot pass fds) and returns
  * its combined output in out. */
-static int spawn_capture(const char *command, char *out, size_t cap) {
+static int spawn_capture_ex(const char *command, char *out, size_t cap, int as_su) {
     int p[2];
     if (pipe(p) != 0) return -1;
     pid_t pid = fork();
@@ -1068,8 +1095,8 @@ static int spawn_capture(const char *command, char *out, size_t cap) {
         child_credentials(g_root_exec == NULL && !g_unpriv_test);
         /* No child_module_mounts() here: mounts belong to session shells, and
          * this path is also used to run the privileged mount attempt itself. */
-        char child_cmd[SRM_MAX_LINE * 2];
-        build_child_cmd(command, child_cmd, sizeof(child_cmd));
+        char child_cmd[SRM_MAX_LINE * 4];
+        build_child_cmd(command, as_su, child_cmd, sizeof(child_cmd));
         execl("/system/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         execl("/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         _exit(127);
@@ -1105,6 +1132,10 @@ static int spawn_capture(const char *command, char *out, size_t cap) {
     out[off] = 0;
     close(p[0]);
     return reaped && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static int spawn_capture(const char *command, char *out, size_t cap) {
+    return spawn_capture_ex(command, out, cap, 0);
 }
 
 /* ---- privileged module install -----------------------------------------
@@ -1700,7 +1731,7 @@ static const char *jb_script_template =
 "  LD_PRELOAD=\"$L\" JB_OP=context_probe /system/bin/true 2>&1\n"
 "}\n"
 "policy_validate() {\n"
-"  LD_PRELOAD=\"$L\" JB_OP=policy_validate JB_POLICY=\"$1\" JB_REQUIRE_PERMISSIVE=shell,untrusted_app,su,adbd,zygote,system_server /system/bin/true 2>&1\n"
+"  LD_PRELOAD=\"$L\" JB_OP=policy_validate JB_POLICY=\"$1\" JB_REQUIRE_PERMISSIVE=shell,untrusted_app,untrusted_app_25,untrusted_app_27,untrusted_app_29,untrusted_app_30,su,adbd,zygote,system_server /system/bin/true 2>&1\n"
 "}\n"
 "policy_rules_list() {\n"
 "  : > \"$RL\" 2>/dev/null || return 1\n"
@@ -1712,6 +1743,7 @@ static const char *jb_script_template =
 "    [ -f \"$d/sepolicy.rule\" ] || continue\n"
 "    printf '%%s\\n' \"$d/sepolicy.rule\" >> \"$RL\"\n"
 "  done\n"
+"  [ -s \"$J/srm.rules\" ] && printf '%%s\\n' \"$J/srm.rules\" >> \"$RL\"\n"
 "  return 0\n"
 "}\n"
 "policy_apply_rules() {\n"
@@ -1794,8 +1826,12 @@ static const char *jb_script_template =
 "  zc=0\n"
 "  zlegacy=0\n"
 "  for d in \"$MODULES\"/*/; do\n"
-"    [ -f \"$d/late-load.sh\" ] || { [ -f \"$d/post-fs-data.sh\" ] && zlegacy=$((zlegacy+1)); continue; }\n"
-"    if [ -f \"$d/bin/zygisk-ptrace64\" ] || [ -d \"$d/lib64\" ]; then zc=$((zc+1)); [ \"$zp\" = none ] && zp=$(basename \"$d\"); fi\n"
+    "    if [ -f \"$d/late-load.sh\" ]; then\n"
+    "      if [ -f \"$d/bin/zygisk-ptrace64\" ] || [ -d \"$d/lib64\" ]; then zc=$((zc+1)); [ \"$zp\" = none ] && zp=$(basename \"$d\"); fi\n"
+    "    elif [ -f \"$d/post-fs-data.sh\" ] && [ -f \"$d/machikado\" ] && { [ -f \"$d/bin/zygiskd64\" ] || [ -f \"$d/bin/zygiskd\" ]; }; then\n"
+    "      zc=$((zc+1)); [ \"$zp\" = none ] && zp=$(basename \"$d\");\n"
+    "    elif [ -f \"$d/post-fs-data.sh\" ]; then zlegacy=$((zlegacy+1));\n"
+    "    fi\n"
 "  done\n"
 "  zconflict=0; [ \"$zc\" -gt 1 ] && zconflict=1\n"
 "  ov=off\n"
@@ -1948,6 +1984,21 @@ static const char *jb_script_template =
 "  if policy_probe | grep -q CHILD_SHELL_OK; then\n"
 "    origin=live; gen=no\n"
 "    cp /sys/fs/selinux/policy \"$tmp\" || { echo \"RESULT policy_generate=failed error=copy\"; exit 1; }\n"
+"    lvout=\"$(policy_validate \"$tmp\")\"; lvrc=$?\n"
+"    if [ $lvrc -ne 0 ] || ! echo \"$lvout\" | grep -q \"JB_POLICY_CHECK result=ok\"; then\n"
+"      echo \"STEP policy-broaden origin=live\"\n"
+"      cp \"$tmp\" \"$tmp.src\" || { echo \"RESULT policy_generate=failed error=broaden-copy\"; exit 1; }\n"
+"      ssha=\"$(sha256sum \"$tmp.src\" | cut -d' ' -f1)\"\n"
+"      gout=\"$(LD_PRELOAD=\"$L\" JB_OP=policy_prepare JB_POLICY_SRC=\"$tmp.src\" JB_POLICY_DST=\"$tmp.new\" /system/bin/true 2>&1)\"; grc=$?\n"
+"      echo \"$gout\"\n"
+"      if [ $grc -ne 0 ] || ! echo \"$gout\" | grep -q \"JB_POLICY result=ok\"; then\n"
+"        rm -f \"$tmp.src\" \"$tmp.new\"\n"
+"        echo \"RESULT policy_generate=failed error=broaden-failed\"; exit 1\n"
+"      fi\n"
+"      mv \"$tmp.new\" \"$tmp\" || { echo \"RESULT policy_generate=failed error=broaden-rename\"; exit 1; }\n"
+"      rm -f \"$tmp.src\"\n"
+"      gen=yes\n"
+"    fi\n"
 "  else\n"
 "    src=/sys/fs/selinux/policy\n"
 "    if ! head -c 16 \"$src\" >/dev/null 2>&1; then\n"
@@ -1996,6 +2047,12 @@ static const char *jb_script_template =
 "    got_psha=\"$(sha256sum \"$P\" | cut -d' ' -f1)\"\n"
 "    if [ -z \"$want_psha\" ] || [ \"$got_psha\" != \"$want_psha\" ]; then\n"
 "      need=1; why=policy-sha-mismatch\n"
+"    fi\n"
+"  fi\n"
+"  if [ $need -eq 0 ]; then\n"
+"    cvout=\"$(policy_validate \"$P\")\"; cvrc=$?\n"
+"    if [ $cvrc -ne 0 ] || ! echo \"$cvout\" | grep -q \"JB_POLICY_CHECK result=ok\"; then\n"
+"      need=1; why=policy-required-mismatch\n"
 "    fi\n"
 "  fi\n"
 "  gen=no\n"
@@ -2334,7 +2391,10 @@ static int jb_run(const char *action, char *out, size_t outcap,
 }
 
 /* Runs one KernelSU-Next late-load stage through the root executor and keeps
- * its transcript in <db>/stage-<stage>.log. */
+ * its transcript in <db>/stage-<stage>.log. Stages that run module or common
+ * scripts enter permissive u:r:su:s0 (KernelSU-Next runs ksud boot stages as
+ * u:r:su:s0). The setup-only prepare stage stays in u:r:shell:s0 so it also
+ * works before policy activation. */
 static int run_boot_stage(const char *stage, char *out, size_t outcap) {
     if (!g_boot_hook) return -1;
     if (out && outcap) out[0] = 0;
@@ -2361,7 +2421,8 @@ static int run_boot_stage(const char *stage, char *out, size_t outcap) {
         out = local;
         outcap = sizeof(local);
     }
-    int rc = spawn_capture(cmd, out, outcap);
+    int as_su = stage && strcmp(stage, "prepare") != 0;
+    int rc = spawn_capture_ex(cmd, out, outcap, as_su);
     char logp[SRM_PATH_MAX];
     snprintf(logp, sizeof(logp), "%s/stage-%s.log", g_paths.db, stage);
     int fd = open(logp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -2431,7 +2492,8 @@ static int jb_activate_sequence(int overlay_first, char *result, size_t resultca
 }
 
 /* Runs one module's action.sh on demand through the uid-0 root executor and
- * boot_hook stage `action`. Output is kept in <db>/stage-action.log. */
+ * boot_hook stage `action`, in the permissive su domain. Output is kept in
+ * <db>/stage-action.log. */
 static int run_boot_action(const char *id, char *out, size_t outcap) {
     if (!g_boot_hook || !srm_module_id_valid(id)) return -1;
     if (out && outcap) out[0] = 0;
@@ -2461,7 +2523,7 @@ static int run_boot_action(const char *id, char *out, size_t outcap) {
         out = local;
         outcap = sizeof(local);
     }
-    int rc = spawn_capture(cmd, out, outcap);
+    int rc = spawn_capture_ex(cmd, out, outcap, 1);
     char logp[SRM_PATH_MAX];
     snprintf(logp, sizeof(logp), "%s/stage-action.log", g_paths.db);
     int fd = open(logp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -2881,6 +2943,107 @@ static int zygisk_probe_provider(const struct zygisk_provider *p,
     return 0;
 }
 
+/* Zygisk Next daemon launcher: daemon is a foreground-respawn loop that the
+ * module normally starts from post-fs-data.sh. PhantomSU runs it from the
+ * module directory (machikado/mazoku integrity files), with the KernelSU
+ * environment it expects, after the late-load activation sequence. */
+static int zygisk_znext_start(const struct zygisk_provider *p, char *err, size_t errlen) {
+    if (err && errlen) err[0] = 0;
+    if (!g_root_exec) {
+        snprintf(err, errlen, "no-root-executor");
+        return -1;
+    }
+    struct zygisk_provider_status pst;
+    char perr[128] = {0};
+    if (zygisk_probe_provider(p, &pst, perr, sizeof(perr)) == 0 &&
+        zygisk_status_running(&pst))
+        return 0;
+    char qdir[SRM_PATH_MAX * 2], qbin[SRM_PATH_MAX * 2], qrt[SRM_PATH_MAX * 2], qid[SRM_ID_MAX * 2];
+    sh_quote(p->dir, qdir, sizeof(qdir));
+    sh_quote(p->status_binary, qbin, sizeof(qbin));
+    sh_quote(p->runtime_dir, qrt, sizeof(qrt));
+    sh_quote(p->id, qid, sizeof(qid));
+    char cmd[SRM_MAX_LINE * 4];
+    int n = snprintf(cmd, sizeof(cmd),
+        "M=%s; B=%s; RT=%s; ID=%s; "
+        "cd \"$M\" 2>/dev/null || { echo znext_start_error=chdir; exit 2; }; "
+        "mkdir -p \"$RT\" 2>/dev/null; "
+        "rm -f \"$RT/.injecting\" \"$RT/.abort_msg\"; "
+        "[ -x \"$B\" ] || { echo znext_start_error=missing-binary; exit 2; }; "
+        "setsid env KSU=true KSU_LATE_LOAD=1 KSU_RUNTIME_MODE=late-load "
+        "KSU_MODULE=\"$ID\" MODPATH=\"$M\" KSU_VER=3.3.1 KSU_VER_CODE=33000 "
+        "KSU_KERNEL_VER_CODE=33000 KSU_UAPI_VER=2 "
+        "\"$B\" daemon </dev/null >>\"$RT/phantom-daemon.log\" 2>&1 & "
+        "sleep 0.6; echo znext_start_command=1",
+        qdir, qbin, qrt, qid);
+    if (n <= 0 || (size_t)n >= sizeof(cmd)) {
+        snprintf(err, errlen, "start-command-too-long");
+        return -1;
+    }
+    char text[SRM_MAX_LINE] = {0};
+    int rc = spawn_capture(cmd, text, sizeof(text));
+    char *se = strstr(text, "znext_start_error=");
+    if (se) {
+        se += 17;
+        size_t len = strcspn(se, " \t\r\n");
+        snprintf(err, errlen, "zygisknext start error: %.*s", (int)len, se);
+        return -1;
+    }
+    if (rc != 0 || !strstr(text, "znext_start_command=1")) {
+        snprintf(err, errlen, "zygisknext start command failed rc=%d", rc);
+        return -1;
+    }
+    int running = 0;
+    for (int i = 0; i < 25; i++) {
+        if (zygisk_probe_provider(p, &pst, perr, sizeof(perr)) == 0 &&
+            zygisk_status_running(&pst)) {
+            running = 1;
+            break;
+        }
+        usleep(150000);
+    }
+    if (!running) {
+        if (pst.description[0])
+            snprintf(err, errlen, "zygisknext daemon did not start: %.180s", pst.description);
+        else
+            snprintf(err, errlen, "zygisknext daemon did not start");
+        return -1;
+    }
+    return 0;
+}
+
+/* Zygisk Next injects only freshly started Zygotes, so after starting the
+ * daemon one soft restart of zygote64 (and zygote_secondary when present) is
+ * needed. init restarts both services through ctl.restart. */
+static int zygisk_znext_restart_zygote(char *err, size_t errlen) {
+    if (err && errlen) err[0] = 0;
+    if (!g_root_exec) {
+        snprintf(err, errlen, "no-root-executor");
+        return -1;
+    }
+    char cmd[SRM_MAX_LINE * 2];
+    int n = snprintf(cmd, sizeof(cmd),
+        "rs=$(getprop init.svc.zygote_secondary); "
+        "if [ \"$rs\" = running ]; then "
+        "if ! setprop ctl.restart zygote_secondary >/dev/null 2>&1; then "
+        "p=$(pidof zygote 2>/dev/null); [ -n \"$p\" ] && kill -9 $p 2>/dev/null || true; echo secondary_kill=1; fi; "
+        "fi; "
+        "if ! setprop ctl.restart zygote >/dev/null 2>&1; then "
+        "p=$(pidof zygote64 2>/dev/null); [ -n \"$p\" ] && kill -9 $p 2>/dev/null || true; echo primary_kill=1; fi; "
+        "echo restart_triggered=1");
+    if (n <= 0 || (size_t)n >= sizeof(cmd)) {
+        snprintf(err, errlen, "restart-command-too-long");
+        return -1;
+    }
+    char text[SRM_MAX_LINE] = {0};
+    int rc = spawn_capture(cmd, text, sizeof(text));
+    if (rc != 0 || !strstr(text, "restart_triggered=1")) {
+        snprintf(err, errlen, "zygote restart request failed rc=%d", rc);
+        return -1;
+    }
+    return 0;
+}
+
 /* Stops the provider through its own control command, waits for the monitor
  * socket to disappear and falls back to killing the provider process names. */
 static int zygisk_stop_provider(const struct zygisk_provider *p, char *err, size_t errlen) {
@@ -2894,20 +3057,39 @@ static int zygisk_stop_provider(const struct zygisk_provider *p, char *err, size
     sh_quote(p->dir, qdir, sizeof(qdir));
     sh_quote(p->status_binary, qbin, sizeof(qbin));
     char cmd[SRM_MAX_LINE * 4];
-    int n = snprintf(cmd, sizeof(cmd),
-        "cd %s 2>/dev/null || exit 2; B=%s; "
-        "if [ -x \"$B\" ]; then \"$B\" ctl exit >/dev/null 2>&1 || true; fi; "
-        "i=0; while [ $i -lt 20 ]; do "
-        "if [ -x \"$B\" ] && \"$B\" status 2>/dev/null | grep -q 'monitor_socket=alive'; then "
-        "i=$((i+1)); sleep 0.1; else break; fi; done; "
-        "if [ -x \"$B\" ] && \"$B\" status 2>/dev/null | grep -q 'monitor_socket=alive'; then "
-        "for n in zygisk-ptrace64 zygisk-ptrace32; do "
-        "for p in $(pidof \"$n\" 2>/dev/null); do kill \"$p\" 2>/dev/null || true; done; done; "
-        "sleep 0.2; fi; "
-        "for n in zygiskd64 zygiskd32; do "
-        "for p in $(pidof \"$n\" 2>/dev/null); do kill \"$p\" 2>/dev/null || true; done; done; "
-        "echo stop_done=1",
-        qdir, qbin);
+    int n;
+    if (!strcmp(p->adapter, "zygisknext")) {
+        char qrt[SRM_PATH_MAX * 2];
+        sh_quote(p->runtime_dir, qrt, sizeof(qrt));
+        n = snprintf(cmd, sizeof(cmd),
+            "cd %s 2>/dev/null || exit 2; B=%s; RT=%s; "
+            "if [ -x \"$B\" ]; then \"$B\" exit >/dev/null 2>&1 || true; fi; "
+            "i=0; while [ $i -lt 20 ]; do "
+            "if [ -x \"$B\" ] && \"$B\" status 2>/dev/null | grep -q '^inject_state:1'; then "
+            "i=$((i+1)); sleep 0.1; else break; fi; done; "
+            "for n in zn-daemon zygiskd; do "
+            "for p in $(pidof \"$n\" 2>/dev/null); do kill \"$p\" 2>/dev/null || true; done; done; "
+            "i=0; while [ $i -lt 10 ]; do "
+            "if [ -x \"$B\" ] && \"$B\" status 2>/dev/null | grep -q '^inject_state:1'; then "
+            "sleep 0.1; i=$((i+1)); else break; fi; done; "
+            "echo stop_done=1",
+            qdir, qbin, qrt);
+    } else {
+        n = snprintf(cmd, sizeof(cmd),
+            "cd %s 2>/dev/null || exit 2; B=%s; "
+            "if [ -x \"$B\" ]; then \"$B\" ctl exit >/dev/null 2>&1 || true; fi; "
+            "i=0; while [ $i -lt 20 ]; do "
+            "if [ -x \"$B\" ] && \"$B\" status 2>/dev/null | grep -q 'monitor_socket=alive'; then "
+            "i=$((i+1)); sleep 0.1; else break; fi; done; "
+            "if [ -x \"$B\" ] && \"$B\" status 2>/dev/null | grep -q 'monitor_socket=alive'; then "
+            "for n in zygisk-ptrace64 zygisk-ptrace32; do "
+            "for p in $(pidof \"$n\" 2>/dev/null); do kill \"$p\" 2>/dev/null || true; done; done; "
+            "sleep 0.2; fi; "
+            "for n in zygiskd64 zygiskd32; do "
+            "for p in $(pidof \"$n\" 2>/dev/null); do kill \"$p\" 2>/dev/null || true; done; done; "
+            "echo stop_done=1",
+            qdir, qbin);
+    }
     if (n <= 0 || (size_t)n >= sizeof(cmd)) {
         snprintf(err, errlen, "stop-command-too-long");
         return -1;
@@ -3029,6 +3211,26 @@ static int zygisk_status_line(char *out, size_t cap, char *err, size_t errlen) {
     return 0;
 }
 
+/* Remounts the jailbreak/module overlay into the current Zygote mount
+ * namespaces and requires the app-facing su client to be visible there.
+ * Needed after a Zygote restart (new mount namespace); never touches
+ * policy.conf or authorization decisions. */
+static int zygisk_remount_overlay(char *result, size_t resultcap) {
+    if (result && resultcap) result[0] = 0;
+    if (!g_root_exec) {
+        if (result && resultcap) snprintf(result, resultcap, "no-root-executor");
+        return -1;
+    }
+    char out[SRM_MAX_LINE * 4] = {0};
+    int rc = jb_run("overlay-on", out, sizeof(out), result, resultcap);
+    if (rc != 0 || !result || !strstr(result, "overlay=on") || !strstr(result, "app_su=on")) {
+        if (result && resultcap && !result[0])
+            snprintf(result, resultcap, "overlay-on failed");
+        return -1;
+    }
+    return 0;
+}
+
 static int zygisk_start_transaction(char *out, size_t cap, char *err, size_t errlen) {
     if (zygisk_dir_prepare() != 0) {
         snprintf(err, errlen, "zygisk-state-dir: %s", strerror(errno));
@@ -3125,6 +3327,22 @@ static int zygisk_start_transaction(char *out, size_t cap, char *err, size_t err
     sf.updated = time(NULL);
     (void)zygisk_state_save(spath, &sf);
 
+    /* Zygisk Next passes its payload through a socket to init. On Samsung's
+     * stock policy init cannot use an fd opened by the shell domain, so the
+     * receive ends with MSG_CTRUNC and "Failed to inject init". Add the fd-use
+     * rule in PhantomSU's generated policy instead of editing the checked
+     * module files. */
+    {
+        char jdir[SRM_PATH_MAX], rpath[SRM_PATH_MAX];
+        snprintf(jdir, sizeof(jdir), "%s/jailbreak", g_paths.db);
+        (void)mkdir(jdir, 0700);
+        snprintf(rpath, sizeof(rpath), "%s/jailbreak/srm.rules", g_paths.db);
+        if (!strcmp(det.provider.adapter, "zygisknext"))
+            (void)jb_write_file(rpath, "allow init shell fd use\n", 0644);
+        else
+            (void)unlink(rpath);
+    }
+
     char result[SRM_MAX_LINE] = {0};
     int rc = jb_activate_sequence(1, result, sizeof(result));
     char fail[300] = {0};
@@ -3140,9 +3358,30 @@ static int zygisk_start_transaction(char *out, size_t cap, char *err, size_t err
         snprintf(fail, sizeof(fail), "post-mount stage failed");
     }
 
+    if (!fail[0] && !strcmp(det.provider.adapter, "zygisknext")) {
+        char merr[240] = {0};
+        if (zygisk_znext_start(&det.provider, merr, sizeof(merr)) != 0) {
+            snprintf(fail, sizeof(fail), "%s", merr[0] ? merr : "zygisknext daemon start failed");
+        } else {
+            struct zygisk_provider_status zst;
+            char zperr[192] = {0};
+            zygisk_selinux_effective(&se_eff, se_mode, sizeof(se_mode));
+            int need_restart = 1;
+            if (zygisk_probe_provider(&det.provider, &zst, zperr, sizeof(zperr)) == 0 &&
+                zygisk_status_injected(&zst, se_eff))
+                need_restart = 0;
+            if (need_restart) {
+                char rerr[240] = {0};
+                if (zygisk_znext_restart_zygote(rerr, sizeof(rerr)) != 0)
+                    snprintf(fail, sizeof(fail), "%s", rerr[0] ? rerr : "zygote restart failed");
+            }
+        }
+    }
+
     int injected = 0;
     if (!fail[0]) {
         int waitms = g_zygisk_wait_ms > 0 ? g_zygisk_wait_ms : 10000;
+        if (!strcmp(det.provider.adapter, "zygisknext") && waitms < 20000) waitms = 20000;
         int attempts = waitms / 500;
         if (attempts < 1) attempts = 1;
         if (attempts > 120) attempts = 120;
@@ -3165,19 +3404,30 @@ static int zygisk_start_transaction(char *out, size_t cap, char *err, size_t err
     }
 
     if (injected) {
-        sf.state = ZYG_STATE_ACTIVE;
-        snprintf(sf.zygote64_pid, sizeof(sf.zygote64_pid), "%s", pst.zygote64_pid);
-        snprintf(sf.last_transaction, sizeof(sf.last_transaction), "start");
-        snprintf(sf.detail, sizeof(sf.detail), "injected");
-        sf.updated = time(NULL);
-        (void)zygisk_state_save(spath, &sf);
-        if (zygisk_format_status(out, cap, &det, &pst, "active", "ACTIVE",
-                                 "started: provider confirmed zygote64 injected",
-                                 se_eff, se_mode, 1, 1, ucsv) != 0) {
-            snprintf(err, errlen, "status reply too long");
-            return -1;
+        /* Zygisk Next restarts Zygote after the overlay was first mounted, so
+         * the new Zygote mount namespace has no /system overlay or app-facing
+         * su. Restore the overlay in the restarted namespace before reporting
+         * the start as active. */
+        char ovres[SRM_MAX_LINE] = {0};
+        if (zygisk_remount_overlay(ovres, sizeof(ovres)) != 0) {
+            injected = 0;
+            snprintf(fail, sizeof(fail), "overlay restore failed after Zygote restart: %.220s",
+                     ovres[0] ? ovres : "overlay-on failed");
+        } else {
+            sf.state = ZYG_STATE_ACTIVE;
+            snprintf(sf.zygote64_pid, sizeof(sf.zygote64_pid), "%s", pst.zygote64_pid);
+            snprintf(sf.last_transaction, sizeof(sf.last_transaction), "start");
+            snprintf(sf.detail, sizeof(sf.detail), "injected; overlay restored app_su=on");
+            sf.updated = time(NULL);
+            (void)zygisk_state_save(spath, &sf);
+            if (zygisk_format_status(out, cap, &det, &pst, "active", "ACTIVE",
+                                     "started: provider confirmed zygote64 injected; overlay restored app_su=on",
+                                     se_eff, se_mode, 1, 1, ucsv) != 0) {
+                snprintf(err, errlen, "status reply too long");
+                return -1;
+            }
+            return 0;
         }
-        return 0;
     }
 
     /* Roll back what can be reversed in this boot. A modified policy that was
@@ -3346,7 +3596,8 @@ static void zygisk_supervise_once(void) {
     long zp = strtol(pst.zygote64_pid, NULL, 10);
     int pid_ok = zp > 1 && pid_alive((pid_t)zp);
     int injected = zygisk_status_injected(&pst, se_eff) && pid_ok;
-    if (!injected && zygisk_monitor_alive(&pst) && zygisk_daemon_alive(&pst)) {
+    if (!injected && zygisk_monitor_alive(&pst) && zygisk_daemon_alive(&pst) &&
+        strcmp(det.provider.adapter, "zygisknext") != 0) {
         /* A restarted Zygote is reattached by the provider's rearm stage. */
         char reout[SRM_MAX_LINE * 2] = {0};
         (void)run_boot_stage("post-mount", reout, sizeof(reout));
@@ -3358,11 +3609,27 @@ static void zygisk_supervise_once(void) {
     }
     if (injected) {
         int changed = strcmp(sf.zygote64_pid, pst.zygote64_pid) != 0;
+        char ovres[SRM_MAX_LINE] = {0};
+        int overlay_ok = 1;
+        if (changed && zygisk_remount_overlay(ovres, sizeof(ovres)) != 0)
+            overlay_ok = 0;
+        if (!overlay_ok) {
+            sf.state = ZYG_STATE_DEGRADED;
+            snprintf(sf.zygote64_pid, sizeof(sf.zygote64_pid), "%s", pst.zygote64_pid);
+            snprintf(sf.last_transaction, sizeof(sf.last_transaction), "supervise");
+            snprintf(sf.detail, sizeof(sf.detail),
+                     "overlay restore failed after zygote64 restart: %.200s",
+                     ovres[0] ? ovres : "overlay-on failed");
+            sf.updated = time(NULL);
+            (void)zygisk_state_save(spath, &sf);
+            return;
+        }
         sf.state = ZYG_STATE_ACTIVE;
         snprintf(sf.zygote64_pid, sizeof(sf.zygote64_pid), "%s", pst.zygote64_pid);
         snprintf(sf.last_transaction, sizeof(sf.last_transaction), "supervise");
         if (changed && sf.zygote64_pid[0])
-            snprintf(sf.detail, sizeof(sf.detail), "reattached zygote64 pid=%s", pst.zygote64_pid);
+            snprintf(sf.detail, sizeof(sf.detail),
+                     "reattached zygote64 pid=%s; overlay restored app_su=on", pst.zygote64_pid);
         else
             snprintf(sf.detail, sizeof(sf.detail), "healthy");
         sf.updated = time(NULL);
@@ -4228,7 +4495,7 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
              * Per-connection buffer: workers run concurrently. */
             char outbuf[8192] = {0};
             struct shell_end end;
-            code = spawn_capture_watch(command, outbuf, sizeof(outbuf), fd, id, &end);
+            code = spawn_capture_watch(command, outbuf, sizeof(outbuf), fd, id, app_peer, &end);
             if (end.client_gone) {
                 /* The client that owns this session was killed: end the session
                  * and its root work rather than keep a grant nobody holds. The
@@ -4252,7 +4519,7 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
                   killed ? 1 : 0, esc);
             return;
         }
-        code = spawn_with_fds(fds, command, peer, id);
+        code = spawn_with_fds(fds, command, peer, id, app_peer);
         (void)srm_audit(g_paths.audit, peer, 0, "shell", "allow", command);
         int killed = code < 0 && session_terminate(id, "shell child killed");
         reply(fd, "OK", "exit=%d session=%u terminated=%d", code, id, killed ? 1 : 0);

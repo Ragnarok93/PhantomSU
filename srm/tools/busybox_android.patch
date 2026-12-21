@@ -1,0 +1,29 @@
+BusyBox 1.36.1 Android bionic fixes for the bundled dynamic arm64 BusyBox.
+
+bionic's <linux/ipv6.h> (pulled in through its network headers) already
+defines struct in6_ifreq. BusyBox defines the same struct again, which is a
+compile error when building with the Android NDK. Reuse the bionic definition
+on Android.
+
+--- a/networking/interface.c
++++ b/networking/interface.c
+@@ -58,7 +58,7 @@
+ #define _PATH_PROCNET_IFINET6           "/proc/net/if_inet6"
+ 
+ #ifdef HAVE_AFINET6
+-# ifndef _LINUX_IN6_H
++# if !defined(_LINUX_IN6_H) && !defined(__ANDROID__)
+ /*
+  * This is from linux/include/net/ipv6.h
+  */
+--- a/networking/ifconfig.c
++++ b/networking/ifconfig.c
+@@ -128,7 +128,7 @@
+ # define IFF_DYNAMIC     0x8000	/* dialup device with changing addresses */
+ #endif
+ 
+-#if ENABLE_FEATURE_IPV6
++#if ENABLE_FEATURE_IPV6 && !defined(__ANDROID__)
+ struct in6_ifreq {
+ 	struct in6_addr ifr6_addr;
+ 	uint32_t ifr6_prefixlen;

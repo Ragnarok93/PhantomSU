@@ -45,6 +45,10 @@ data class ModuleDetail(
     val hasZygiskLegacy: Boolean = false,
     val zygiskLegacy: Boolean = false,
     val isZygiskLegacy: Boolean = false,
+    /** Optional backend-reported storage size. Null when the backend does not report it. */
+    val sizeBytes: Long? = null,
+    /** Optional backend-reported last update timestamp. */
+    val updatedAt: String = "",
 ) {
     val isZygisk: Boolean get() = hasZygisk || zygisk || zygiskProvider || isZygiskProvider
     val isZygiskLegacyProvider: Boolean get() = hasZygiskLegacy || zygiskLegacy || isZygiskLegacy
@@ -195,6 +199,8 @@ object SrmFormat {
             hasZygiskLegacy = fields["zygisk_legacy"] == "1",
             zygiskLegacy = fields["zygisk_legacy"] == "1",
             isZygiskLegacy = fields["zygisk_legacy"] == "1",
+            sizeBytes = fields["size"]?.toLongOrNull()?.takeIf { it >= 0L },
+            updatedAt = decoded("updatedAt"),
         )
     }
 
@@ -398,6 +404,7 @@ object SrmFormat {
             zygoteMaps = fields["zygote_maps"] ?: "na",
             zygoteNs = fields["zygote_ns"] ?: "na",
             overlay = fields["overlay"] == "on",
+            appSu = fields["app_su"] == "on",
             overlayModules = fields["overlay_modules"]?.toIntOrNull() ?: 0,
             adbRoot = fields["adb_root"] == "on",
             adbdPid = value("adbd_pid"),
@@ -516,7 +523,7 @@ object SrmFormat {
             version = providerVersion,
             description = decoded("detail"),
             modulesCount = value("modules_count"),
-            rootImplementation = value("root_implementation"),
+            rootImplementation = decoded("root_implementation"),
             modules = decoded("modules_list"),
             zygote64Pid = value("zygote64_pid"),
             zygote32Pid = value("zygote32_pid"),

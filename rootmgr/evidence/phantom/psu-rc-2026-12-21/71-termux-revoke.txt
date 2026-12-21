@@ -1,0 +1,10 @@
+revoked uid=10414 rules=1 sessions_closed=0 via=root-delegation
+RC=0
+---
+# srm policy: generated, one rule per line
+uid 10019 pkg in.hridayan.ashell allow
+uid 2000 pkg com.phantomsu.app allow
+---
+uid=2000 pid=21694 op=selinux decision=allow get
+uid=2000 pid=21703 op=zygisk decision=allow status
+uid=2000 pid=0 op=revoke decision=allow 10414 via=root-delegation

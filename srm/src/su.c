@@ -29,11 +29,13 @@
 struct su_conn {
     struct srm_paths paths;
     int last_errno;
+    int tcp;
 };
 
 static int connect_daemon(int *fd_out, struct su_conn *c) {
     *fd_out = -1;
     c->last_errno = 0;
+    c->tcp = 0;
     char pnote[SRM_PATH_MAX];
     snprintf(pnote, sizeof(pnote), "%s/sock.port", c->paths.db);
     char ptxt[32];
@@ -52,6 +54,7 @@ static int connect_daemon(int *fd_out, struct su_conn *c) {
                 close(fd);
                 return -1;
             }
+            c->tcp = 1;
             *fd_out = fd;
             return 0;
         }
@@ -372,13 +375,51 @@ int main(int argc, char **argv) {
         return 1;
     }
     char line[SRM_MAX_LINE];
-    int n = snprintf(line, sizeof(line), "%s - %u shell %u __B64__ %s\n",
-                     SRM_PROTO_VERSION, (unsigned)getuid(), session, b64);
+    int n = snprintf(line, sizeof(line), "%s - %u shell %u __B64__ %s P%d\n",
+                     SRM_PROTO_VERSION, (unsigned)getuid(), session, b64,
+                     (int)getpid());
     if (n <= 0 || (size_t)n >= sizeof(line)) {
         close(fd);
         rpc_once(&c, "close", NULL, NULL, resp, sizeof(resp));
         fprintf(stderr, "su: command too long for the request line\n");
         return 2;
+    }
+    if (c.tcp) {
+        if (send(fd, line, (size_t)n, MSG_NOSIGNAL) != n) {
+            close(fd);
+            fprintf(stderr, "su: send: %s\n", strerror(errno));
+            return 1;
+        }
+        int r = read_reply(fd, resp, sizeof(resp));
+        close(fd);
+        if (r != 0) {
+            fprintf(stderr, "su: no reply from srmd\n");
+            return 1;
+        }
+        int code = 1;
+        if (strncmp(resp, "OK", 2) != 0) {
+            print_reply_error("su", resp);
+        } else {
+            const char *ex = strstr(resp, "exit=");
+            if (ex) code = atoi(ex + 5);
+            else code = 0;
+            const char *out = strstr(resp, "out=");
+            if (out) {
+                for (const char *q = out + 4; *q; q++) {
+                    if (q[0] == '\\' && q[1] == 'n') {
+                        fputc('\n', stdout);
+                        q++;
+                    } else {
+                        fputc(*q, stdout);
+                    }
+                }
+                fflush(stdout);
+            }
+        }
+        char sid[16];
+        snprintf(sid, sizeof(sid), "%u", session);
+        (void)rpc_once(&c, "close", sid, NULL, resp, sizeof(resp));
+        return code;
     }
     int fdlist[3] = { 0, 1, 2 };
     char ctrl[CMSG_SPACE(sizeof(int) * 3)];

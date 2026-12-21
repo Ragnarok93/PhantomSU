@@ -57,6 +57,22 @@ static void make_provider(const char *root, const char *id, const char *name,
     }
 }
 
+static void make_znext_provider(const char *root, const char *id, const char *name) {
+    char dir[512], path[768], cmd[1400];
+    snprintf(dir, sizeof(dir), "%s/%s", root, id);
+    mkdir_p(dir);
+    snprintf(path, sizeof(path), "%s/module.prop", dir);
+    char prop[512];
+    snprintf(prop, sizeof(prop), "id=%s\nname=%s\nversion=1.5.3-880-22a1bf5-release\nversionCode=880\n", id, name);
+    write_text(path, prop);
+    snprintf(path, sizeof(path), "%s/post-fs-data.sh", dir);
+    write_text(path, "#!/system/bin/sh\nexec \"${0%/*}/bin/zygiskd\" daemon\n");
+    snprintf(path, sizeof(path), "%s/machikado", dir);
+    write_text(path, "./bin/zygiskd\n");
+    snprintf(cmd, sizeof(cmd), "mkdir -p '%s/bin' && printf '#!/bin/sh\\n' > '%s/bin/zygiskd64' && chmod 755 '%s/bin/zygiskd64'", dir, dir, dir);
+    if (system(cmd) != 0) { /* best effort */ }
+}
+
 static void test_state_machine(void) {
     CHECK(!strcmp(zygisk_state_name(ZYG_STATE_UNAVAILABLE), "UNAVAILABLE"), "name UNAVAILABLE");
     CHECK(zygisk_state_parse("active") == ZYG_STATE_ACTIVE, "parse active");
@@ -145,6 +161,23 @@ static void test_detection(void) {
           "unsupported provider detected");
     CHECK(zygisk_ids_has(det.unsupported_ids, "zygisknext"), "unsupported id listed");
     snprintf(cmd, sizeof(cmd), "rm -rf '%s/zygisknext'", root);
+    if (system(cmd) != 0) { /* cleanup */ }
+
+    /* Zygisk Next: supported adapter, no late-load.sh. */
+    make_znext_provider(root, "zygisksu", "Zygisk Next");
+    CHECK(zygisk_detect(root, &det) == 1 && det.result == ZYG_DETECT_OK,
+          "Zygisk Next accepted");
+    CHECK(!strcmp(det.provider.id, "zygisksu"), "znext provider id");
+    CHECK(!strcmp(det.provider.adapter, "zygisknext"), "znext adapter");
+    CHECK(strstr(det.provider.status_binary, "/bin/zygiskd64") != NULL, "znext status binary");
+    CHECK(!strcmp(det.provider.runtime_dir, "/data/adb/zygisksu"), "znext runtime dir");
+    CHECK(det.provider.supports_running_zygote == 0, "znext needs zygote restart");
+    CHECK(det.provider.supports_stop == 1, "znext supports stop");
+    char zdir[512];
+    snprintf(zdir, sizeof(zdir), "%s/zygisksu", root);
+    CHECK(srm_module_has_zygisk(zdir) == 1, "znext module has zygisk flag");
+    CHECK(srm_module_has_zygisk_legacy(zdir) == 0, "znext module is not legacy");
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s/zygisksu'", root);
     if (system(cmd) != 0) { /* cleanup */ }
 
     /* Legacy ReZygisk-style provider (post-fs-data.sh + lib64, no late-load). */
@@ -262,6 +295,115 @@ static void test_status(void) {
     CHECK(st.parsed == 1, "stale status parsed");
     CHECK(zygisk_monitor_alive(&st) == 0, "dead socket blocks monitor");
     CHECK(zygisk_status_injected(&st, 1) == 0, "dead socket blocks injection");
+}
+
+static void test_zygisknext_status(void) {
+    struct zygisk_provider_status st;
+    const char *ready =
+        "failed to connect to server\n"
+        "version_local:1.5.3-880-22a1bf5-release\n"
+        "abi:arm64-v8a (primary), armeabi-v7a\n"
+        "uname:4.19.113-27095354 aarch64\n"
+        "android_sdk:33\n"
+        "version:1.5.3-880-22a1bf5-release\n"
+        "zygote_states:0\n"
+        "inject_state:1\n"
+        "root_status:\xE2\x9C\x85KernelSU (33000)\n"
+        "denylist_policy:0\n"
+        "modules64:1,zygisk-assistant\n"
+        "modules32:1,zygisk-assistant\n"
+        "modules_with_issue:0\n"
+        "--- zygote\n"
+        "zygote64_pid=27552\n"
+        "zygote_pid=27553\n"
+        "probe_ok=1\n";
+    zygisk_status_parse(ready, &st);
+    CHECK(st.parsed == 1, "znext ready parsed");
+    CHECK(!strcmp(st.version, "1.5.3-880-22a1bf5-release"), "znext version");
+    CHECK(strstr(st.root_implementation, "KernelSU (33000)") != NULL, "znext root status");
+    CHECK(zygisk_monitor_alive(&st) == 1, "znext monitor alive");
+    CHECK(zygisk_daemon_alive(&st) == 1, "znext daemon alive");
+    CHECK(zygisk_status_running(&st) == 1, "znext running");
+    CHECK(zygisk_status_injected(&st, 1) == 0, "znext zygote_states 0 not injected");
+    CHECK(!strcmp(st.modules_count, "1"), "znext modules count");
+    CHECK(strstr(st.modules_list, "\"name\":\"zygisk-assistant\"") != NULL,
+          "znext modules json");
+    CHECK(!strcmp(st.zygote64_pid, "27552"), "znext probe pid retained when not injected");
+
+    const char *injected =
+        "version_local:1.5.3-880-22a1bf5-release\n"
+        "zygote_states:1\n"
+        "zygote_state_0:1,0,27552,zygote,3,0\n"
+        "inject_state:1\n"
+        "root_status:\xE2\x9C\x85KernelSU (33000)\n"
+        "modules64:1,zygisk-assistant\n"
+        "modules32:1,zygisk-assistant\n"
+        "zygote64_pid=27552\n"
+        "zygote_pid=27553\n"
+        "probe_ok=1\n";
+    zygisk_status_parse(injected, &st);
+    CHECK(st.parsed == 1, "znext injected parsed");
+    CHECK(!strcmp(st.zygote_64_status, "injected"), "znext zygote64 injected");
+    CHECK(!strcmp(st.zygote64_pid, "27552"), "znext zygote64 pid");
+    CHECK(st.zygote_32_status[0] == 0, "znext single record leaves 32-bit unknown");
+    CHECK(zygisk_status_injected(&st, 1) == 1, "znext injected with selinux");
+    CHECK(zygisk_status_injected(&st, 0) == 0, "znext not injected without selinux");
+    CHECK(zygisk_status_injected32(&st, 1) == 0, "znext no 32-bit record not injected32");
+
+    const char *both =
+        "version_local:1.5.3-880-22a1bf5-release\n"
+        "zygote_states:2\n"
+        "zygote_state_0:1,0,301,zygote,3,0\n"
+        "zygote_state_1:1,1,302,zygote_secondary,32,0\n"
+        "inject_state:1\n"
+        "root_status:\xE2\x9C\x85KernelSU (33000)\n"
+        "modules64:2,zygisk-assistant,other-mod\n"
+        "modules32:1,zygisk-assistant\n"
+        "zygote64_pid=301\n"
+        "zygote_pid=301\n"
+        "probe_ok=1\n";
+    zygisk_status_parse(both, &st);
+    CHECK(zygisk_status_injected(&st, 1) == 1, "znext both 64 injected");
+    CHECK(zygisk_status_injected32(&st, 1) == 1, "znext both 32 injected");
+    CHECK(!strcmp(st.zygote64_pid, "301"), "znext primary pid");
+    CHECK(!strcmp(st.zygote32_pid, "302"), "znext secondary pid not overwritten by pidof");
+    CHECK(!strcmp(st.modules_count, "2"), "znext modules64 count wins");
+    CHECK(strstr(st.modules_list, "other-mod") != NULL, "znext modules64 list wins");
+
+    const char *down =
+        "failed to connect to server\n"
+        "version_local:1.5.3-880-22a1bf5-release\n"
+        "abi:arm64-v8a (primary), armeabi-v7a\n"
+        "uname:4.19.113-27095354 aarch64\n"
+        "android_sdk:33\n"
+        "err:Module files corrupted\n";
+    zygisk_status_parse(down, &st);
+    CHECK(st.parsed == 1, "znext down parsed");
+    CHECK(zygisk_monitor_alive(&st) == 0, "znext down monitor dead");
+    CHECK(zygisk_daemon_alive(&st) == 0, "znext down daemon dead");
+    CHECK(zygisk_status_running(&st) == 0, "znext down not running");
+    CHECK(strstr(st.description, "Module files corrupted") != NULL, "znext down error kept");
+
+    char line[4096];
+    zygisk_status_parse(both, &st);
+    CHECK(zygisk_format_status(line, sizeof(line), NULL, &st, "active", "ACTIVE",
+                               "znext injected", 1, "Enforcing", 1, 1, "") == 0,
+          "znext format status");
+    CHECK(strstr(line, "phase=active") != NULL, "znext format phase");
+    CHECK(strstr(line, "monitor_alive=1") != NULL, "znext format monitor");
+    CHECK(strstr(line, "daemon_alive=1") != NULL, "znext format daemon");
+    CHECK(strstr(line, "zygote64_status=injected") != NULL, "znext format zygote64");
+    CHECK(strstr(line, "zygote32_status=injected") != NULL, "znext format zygote32");
+    CHECK(strstr(line, "module_names=zygisk-assistant%2Cother-mod") != NULL,
+          "znext format module names");
+    const char *rp = strstr(line, "root_implementation=");
+    CHECK(rp != NULL, "znext format root field");
+    if (rp) {
+        rp += strlen("root_implementation=");
+        const char *end = strchr(rp, ' ');
+        CHECK(end && strstr(rp, "%20") && strstr(rp, "KernelSU"), "znext root field encoded");
+    }
+    CHECK(strchr(line, '\n') == NULL, "znext status single line");
 }
 
 static void test_state_file(void) {
@@ -390,6 +532,7 @@ int main(void) {
     test_state_machine();
     test_detection();
     test_status();
+    test_zygisknext_status();
     test_state_file();
     test_umount_policy();
     test_format_and_encode();
