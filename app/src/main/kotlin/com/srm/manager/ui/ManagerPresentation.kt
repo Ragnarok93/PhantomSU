@@ -9,15 +9,15 @@ import com.srm.manager.data.ServiceState
 import com.srm.manager.data.ZygiskPhase
 import com.srm.manager.data.auditLine
 
-internal enum class ModuleOrder(val label: String) {
-    ORIGINAL("Default"),
-    NAME("Name A–Z"),
-    REVERSE("Name Z–A"),
-    ENABLED("Enabled first"),
-    ACTION("Actions first"),
-    WEB_UI("WebUI first"),
-    SIZE_ASC("Smallest first"),
-    SIZE_DESC("Largest first"),
+internal enum class ModuleOrder {
+    ORIGINAL,
+    NAME,
+    REVERSE,
+    ENABLED,
+    ACTION,
+    WEB_UI,
+    SIZE_ASC,
+    SIZE_DESC,
 }
 
 internal data class ModuleRow(val module: ModuleInfo, val detail: ModuleDetail?) {
@@ -101,14 +101,14 @@ internal fun visibleEvents(
     }
 }
 
-internal enum class SoftRestartState(val label: String) {
-    SHIZUKU_UNAVAILABLE("Unavailable: Shizuku is unavailable"),
-    PERMISSION_REQUIRED("Unavailable: Shizuku permission is missing"),
-    SERVICE_UNAVAILABLE("Unavailable: root service is unavailable"),
-    INSTALLATION_INCOMPLETE("Unavailable: installation or provider metadata is incomplete"),
-    SESSION_ENDED("Unavailable: root session ended"),
-    UNSUPPORTED_PROFILE("Unavailable: unsupported profile or provider"),
-    NOT_IMPLEMENTED("Unavailable: this provider does not expose KernelSU-Next soft restart"),
+internal enum class SoftRestartState {
+    SHIZUKU_UNAVAILABLE,
+    PERMISSION_REQUIRED,
+    SERVICE_UNAVAILABLE,
+    INSTALLATION_INCOMPLETE,
+    SESSION_ENDED,
+    UNSUPPORTED_PROFILE,
+    NOT_IMPLEMENTED,
 }
 
 /**
@@ -129,29 +129,41 @@ internal fun ManagerSnapshot.softRestartState(): SoftRestartState = when {
     else -> SoftRestartState.NOT_IMPLEMENTED
 }
 
+internal sealed interface ProviderSummary {
+    data object Unavailable : ProviderSummary
+    data object Unconfirmed : ProviderSummary
+    data object InjectedRunning : ProviderSummary
+    data object Injected : ProviderSummary
+    data object Ready : ProviderSummary
+    data object InventoryUnavailable : ProviderSummary
+    data object NoProvider : ProviderSummary
+    data object SelinuxUnavailable : ProviderSummary
+    data class Headline(val text: String) : ProviderSummary
+}
+
 /** Present only the current snapshot. A configured provider alone cannot confirm activity. */
-internal fun ManagerSnapshot.providerSummary(): String {
-    if (serviceDown) return "Unavailable"
+internal fun ManagerSnapshot.providerSummary(): ProviderSummary {
+    if (serviceDown) return ProviderSummary.Unavailable
     val report = zygisk.status
     return when (zygisk.phase) {
         ZygiskPhase.ACTIVE -> when {
-            !report.available || !report.injected -> "Unconfirmed"
+            !report.available || !report.injected -> ProviderSummary.Unconfirmed
             (report.monitorAlive && report.daemonAlive) ||
                 (report.monitorStatus.equals("tracing", true) && report.daemon64Status.equals("running", true)) ->
-                "Injected · monitor and daemon running"
-            else -> "Injected"
+                ProviderSummary.InjectedRunning
+            else -> ProviderSummary.Injected
         }
-        ZygiskPhase.READY -> "Provider ready · injection unconfirmed"
+        ZygiskPhase.READY -> ProviderSummary.Ready
         ZygiskPhase.UNSUPPORTED -> if (moduleError != null || moduleSessionId == null) {
-            "Provider inventory unavailable"
+            ProviderSummary.InventoryUnavailable
         } else {
-            "No compatible provider found"
+            ProviderSummary.NoProvider
         }
         ZygiskPhase.NEEDS_PERMISSIVE -> if (!selinuxState.available) {
-            "SELinux status unavailable"
+            ProviderSummary.SelinuxUnavailable
         } else {
-            zygisk.headline
+            ProviderSummary.Headline(zygisk.headline)
         }
-        else -> zygisk.headline
+        else -> ProviderSummary.Headline(zygisk.headline)
     }
 }

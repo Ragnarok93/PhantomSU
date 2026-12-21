@@ -3,16 +3,19 @@
 Target: Samsung Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13
 (API 33), stock kernel `4.19.113-27095354`, locked bootloader.
 
-Status for the current `Release-Candidate` working tree: **host checks only on
-2026-12-21, eleventh pass; device checks were last run in the ninth pass**. See
-`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass11.md` for the latest
-host checks, candidate artifact and blockers. The pass-8/9 build 37 artifact is
-still installed; the eleventh-pass candidate
+Status for the current `Release-Candidate` working tree: **device smoke tests
+on build 38 candidate on 2026-12-21; host checks also pass from pass 11**. See
+`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass12.md` for the device
+results and defects, and `FINDINGS-pass11.md` for host checks, artifact and
+blockers. Build 38 candidate
 (`394d49388c1cddb9bac0433bf77785add9c6e978ab97cb3f19d79575ebc0d098`, 4,223,595
-bytes, debug signer `c5228023...`, matching the installed debug signer) was not
-installed, and no upgrade/runtime check was run. Use the checklist below on an
-isolated test phone with a secure screen lock before any support claim. See
-`FINDINGS-pass9.md` for the latest device verification. See
+bytes, debug signer `c5228023...`) is now installed over build 37; data
+survived. Device smoke tests exposed a shortcut pin-cancel hang (D1), an opaque
+SAF file-name fallback (D2) and partial Chinese localization (D3). Production
+signing, secure-lock tests and the remaining checklist items are still open.
+Use the checklist below on an isolated test phone with a secure screen lock
+before any support claim. See `FINDINGS-pass9.md` for the prior full device
+verification. See
 `FINDINGS-pass8.md` for the artifact, device state and remaining gaps; the
 seventh pass is in
 `FINDINGS-pass7.md`; the sixth pass is in
@@ -24,6 +27,27 @@ Automated unit tests and lint do not replace these checks. Mark an item passed
 only after observing it on the device. Use inert fixtures for privileged paths
 and never change screen lock, grants, modules, or reboot state unless the test
 plan allows it.
+
+Eleventh-pass build 38 candidate device result (2026-12-21, optimized
+R8-debug-signed APK, upgrade over build 37): `adb install -r -t` succeeded and
+app data survived. Cold launch 298 ms first, 188-214 ms later; crash log empty.
+Shizuku unavailable banner appeared before Shizuku start; after start Home
+showed Root session active, 3 superusers, 6 modules, Zygisk Injected and
+provider `zygisksu`. Superuser showed shared-UID disclosure for Termux and
+consent-revoke Cancel left the rule unchanged. Bindhosts shortcut dialog
+opened and the Samsung launcher pin prompt appeared; **cancelling the launcher
+prompt left the dialog stuck at Requesting… (D1, open)**. Shortcut review intent
+opened safely; wrong actor UID was refused; Cancel ran nothing. Local packs
+review worked for a 232 B inert valid ZIP and a 26 B invalid ZIP (blocked,
+Install disabled); cancel left module count at 6. One picker selection showed
+opaque `msf:1000636821` as the file name (D2, open). Settings backup exported
+965 B JSON with empty `authorizations`/`modules`; import preview verified schema
+1 and integrity and showed no differences; both cancelled/cleaned. Manager lock
+shows disabled guidance because the device has no secure screen lock. Chinese
+language switch persisted but most labels stayed English (D3, open). Font scale
+1.5 loaded Home and Modules 6/6 without crash; device baseline 1.3 restored.
+Device test files were removed from Downloads; no grants, policy or modules were
+changed. Full checklist items not covered here remain open.
 
 Tenth-pass result (host only, no device install): `make -C srm test-c` passed;
 302 unit tests in 49 suites passed with 0 failures; lint 0 errors/41 warnings/

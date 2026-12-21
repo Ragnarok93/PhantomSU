@@ -87,7 +87,10 @@ class AuthorizationConsentTest {
         // Backgrounded or already-busy state.
         assertTrue(confirm(backend, pending, busy = true) is ConsentOutcome.Rejected)
         assertTrue(backend.decisions.isEmpty())
-        assertEquals(NOTHING_SAVED, (confirm(backend, null) as ConsentOutcome.Rejected).message)
+        assertEquals(
+            ConsentRejectReason.NO_DECISION,
+            (confirm(backend, null) as ConsentOutcome.Rejected).reason,
+        )
     }
 
     @Test
@@ -96,10 +99,10 @@ class AuthorizationConsentTest {
         val pending = PendingConsent(termux)
         val removed = confirm(backend, pending, currentUidPackages = listOf("com.termux.gui"))
         assertTrue(removed is ConsentOutcome.Rejected)
-        assertTrue((removed as ConsentOutcome.Rejected).message.contains("identity"))
+        assertEquals(ConsentRejectReason.IDENTITY_UNAVAILABLE, (removed as ConsentOutcome.Rejected).reason)
         val addedSibling = confirm(backend, pending, currentUidPackages = listOf("com.termux", "com.termux.gui", "com.termux.api"))
         assertTrue(addedSibling is ConsentOutcome.Rejected)
-        assertTrue((addedSibling as ConsentOutcome.Rejected).message.contains("scope changed"))
+        assertEquals(ConsentRejectReason.SCOPE_CHANGED, (addedSibling as ConsentOutcome.Rejected).reason)
         val queryFailed = confirm(backend, pending, currentUidPackages = null)
         assertTrue(queryFailed is ConsentOutcome.Rejected)
         assertTrue(backend.decisions.isEmpty())
@@ -112,7 +115,7 @@ class AuthorizationConsentTest {
         val pending = PendingConsent(termux, operationId = "op-expiry", createdAtMs = now)
         val expired = confirm(backend, pending, nowMs = now + PENDING_CONSENT_TTL_MS + 1)
         assertTrue(expired is ConsentOutcome.Rejected)
-        assertTrue((expired as ConsentOutcome.Rejected).message.contains("expired"))
+        assertEquals(ConsentRejectReason.EXPIRED, (expired as ConsentOutcome.Rejected).reason)
         assertTrue(backend.decisions.isEmpty())
         val fresh = PendingConsent(termux, operationId = "op-fresh", createdAtMs = now + PENDING_CONSENT_TTL_MS + 2)
         assertTrue(confirm(backend, fresh, nowMs = fresh.createdAtMs + 1) is ConsentOutcome.Submitted)
@@ -134,16 +137,16 @@ class AuthorizationConsentTest {
         )
         val sessionChanged = confirm(backend, pending, currentSessionId = 43)
         assertTrue(sessionChanged is ConsentOutcome.Rejected)
-        assertTrue((sessionChanged as ConsentOutcome.Rejected).message.contains("session changed"))
+        assertEquals(ConsentRejectReason.SESSION_CHANGED, (sessionChanged as ConsentOutcome.Rejected).reason)
         val actorChanged = confirm(backend, pending, currentActorUid = 2001)
         assertTrue(actorChanged is ConsentOutcome.Rejected)
-        assertTrue((actorChanged as ConsentOutcome.Rejected).message.contains("actor changed"))
+        assertEquals(ConsentRejectReason.ACTOR_CHANGED, (actorChanged as ConsentOutcome.Rejected).reason)
         val userChanged = confirm(backend, pending, currentUserId = 10)
         assertTrue(userChanged is ConsentOutcome.Rejected)
-        assertTrue((userChanged as ConsentOutcome.Rejected).message.contains("user changed"))
+        assertEquals(ConsentRejectReason.USER_UNSUPPORTED, (userChanged as ConsentOutcome.Rejected).reason)
         val requestGone = confirm(backend, pending, currentRequestIds = setOf(8))
         assertTrue(requestGone is ConsentOutcome.Rejected)
-        assertTrue((requestGone as ConsentOutcome.Rejected).message.contains("no longer waiting"))
+        assertEquals(ConsentRejectReason.REQUEST_GONE, (requestGone as ConsentOutcome.Rejected).reason)
         assertTrue(backend.decisions.isEmpty())
         assertTrue(
             confirm(
@@ -161,7 +164,9 @@ class AuthorizationConsentTest {
         val backend = FakeAuthorizationBackend()
         val pending = PendingConsent(termux, operationId = "op-double")
         assertTrue(confirm(backend, pending) is ConsentOutcome.Submitted)
-        assertTrue(confirm(backend, pending, inFlight = true) is ConsentOutcome.Rejected)
+        val second = confirm(backend, pending, inFlight = true)
+        assertTrue(second is ConsentOutcome.Rejected)
+        assertEquals(ConsentRejectReason.ALREADY_IN_PROGRESS, (second as ConsentOutcome.Rejected).reason)
         assertEquals(1, backend.decisions.size)
         assertEquals("op-double", backend.decisions.single().operationId)
     }

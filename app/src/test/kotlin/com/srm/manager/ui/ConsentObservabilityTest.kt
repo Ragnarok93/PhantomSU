@@ -74,9 +74,10 @@ class ConsentObservabilityTest {
         assertTrue(confirm(pending, start + PENDING_CONSENT_TTL_MS, write = writes::add) is ConsentOutcome.Submitted)
         val after = confirm(pending, start + PENDING_CONSENT_TTL_MS + 1, write = writes::add)
         assertTrue(after is ConsentOutcome.Rejected)
-        assertTrue((after as ConsentOutcome.Rejected).message.contains("expired"))
+        assertEquals(ConsentRejectReason.EXPIRED, (after as ConsentOutcome.Rejected).reason)
         val rollback = confirm(pending, start - 1, write = writes::add)
         assertTrue(rollback is ConsentOutcome.Rejected)
+        assertEquals(ConsentRejectReason.EXPIRED, (rollback as ConsentOutcome.Rejected).reason)
         assertEquals(2, writes.size)
         assertEquals(listOf(start + PENDING_CONSENT_TTL_MS - 1, start + PENDING_CONSENT_TTL_MS), writes.map { it.decidedAtMs })
     }
@@ -115,7 +116,7 @@ class ConsentObservabilityTest {
         assertTrue(first is ConsentOutcome.Submitted)
         val second = confirm(pending, pending.createdAtMs + 1, inFlight = true, write = writes::add)
         assertTrue(second is ConsentOutcome.Rejected)
-        assertTrue((second as ConsentOutcome.Rejected).message.contains("already in progress"))
+        assertEquals(ConsentRejectReason.ALREADY_IN_PROGRESS, (second as ConsentOutcome.Rejected).reason)
         assertEquals(1, writes.size)
 
         // Failure before dispatch: service down or busy rejects before any callback.

@@ -38,31 +38,44 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ghostlock.app.R
 import com.ghostlock.app.ui.PhantomGroup
 import com.srm.manager.data.AUDIT_TAIL_LIMIT
+import com.srm.manager.data.AuditCategory
 import com.srm.manager.data.AuditEntry
 import com.srm.manager.data.ManagerSettingsStore
-import com.srm.manager.data.auditCategory
-import com.srm.manager.data.auditWindowMayBeTruncated
-import com.srm.manager.data.label
 import com.srm.manager.data.ManagerSnapshot
+import com.srm.manager.data.auditCategory
 import com.srm.manager.data.auditJson
 import com.srm.manager.data.auditLine
 import com.srm.manager.data.auditText
+import com.srm.manager.data.auditWindowMayBeTruncated
 import com.srm.manager.data.filterAuditEvents
 import com.srm.manager.data.parseAuditDate
 import java.text.DateFormat
 import java.util.Date
 
 @Composable
+private fun auditCategoryLabel(category: AuditCategory): String = stringResource(
+    when (category) {
+        AuditCategory.EXPLICIT_POLICY_CHANGE -> R.string.mgr_audit_category_explicit
+        AuditCategory.SYSTEM_BOOKKEEPING -> R.string.mgr_audit_category_bookkeeping
+        AuditCategory.APP_REQUEST -> R.string.mgr_audit_category_request
+        AuditCategory.OTHER -> R.string.mgr_audit_category_other
+    },
+)
+
+@Composable
 internal fun AuditLog(snapshot: ManagerSnapshot) {
-    PhantomGroup("Audit log") {
+    PhantomGroup(stringResource(R.string.mgr_audit_title)) {
         when {
-            snapshot.serviceDown -> Text("Audit log unavailable while the service is disconnected.")
-            snapshot.audit.isEmpty() -> Text("No audit records visible.")
+            snapshot.serviceDown -> Text(stringResource(R.string.mgr_audit_unavailable))
+            snapshot.audit.isEmpty() -> Text(stringResource(R.string.mgr_audit_empty))
             else -> AuditRecords(snapshot.audit)
         }
     }
@@ -71,6 +84,8 @@ internal fun AuditLog(snapshot: ManagerSnapshot) {
 @Composable
 private fun AuditRecords(records: List<AuditEntry>) {
     val context = LocalContext.current
+    val resources = LocalResources.current
+
     val retentionDays = remember(context) { ManagerSettingsStore(context).settings.auditRetentionDays }
     var query by rememberSaveable { mutableStateOf("") }
     var application by rememberSaveable { mutableStateOf("") }
@@ -90,16 +105,21 @@ private fun AuditRecords(records: List<AuditEntry>) {
         val text = pendingExport
         pendingExport = null
         if (uri == null) {
-            exportNotice = "Audit export cancelled."
+            exportNotice = resources.getString(R.string.mgr_audit_export_cancelled)
         } else if (text != null) {
             exportNotice = runCatching {
                 context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
                     output.write(text.toByteArray(Charsets.UTF_8))
                     output.flush()
-                } ?: error("Could not open the selected file.")
+                } ?: error(resources.getString(R.string.mgr_audit_open_failed))
             }.fold(
-                onSuccess = { "Audit log saved." },
-                onFailure = { error -> "Could not save audit log: ${error.message ?: "write failed."}" },
+                onSuccess = { resources.getString(R.string.mgr_audit_saved) },
+                onFailure = { error ->
+                    resources.getString(
+                        R.string.mgr_audit_save_failed,
+                        error.message ?: resources.getString(R.string.mgr_audit_write_failed),
+                    )
+                },
             )
         }
     }
@@ -137,22 +157,22 @@ private fun AuditRecords(records: List<AuditEntry>) {
     val pageItems = events.drop(safePage * pageSize).take(pageSize)
     LaunchedEffect(query, application, timeWindow, operation, newestFirst, fromDate, toDate) { page = 0 }
 
+    val clipLabel = stringResource(R.string.mgr_audit_clip_label)
+    val shareSubject = stringResource(R.string.mgr_audit_share_subject)
+    val shareChooser = stringResource(R.string.mgr_audit_share_chooser)
+    val viewDetailsLabel = stringResource(R.string.mgr_audit_view_details)
     val possiblyTruncated = auditWindowMayBeTruncated(records.size)
     Text(
         if (possiblyTruncated) {
-            "Coverage: loaded the latest ${records.size} lines (srmd tail limit $AUDIT_TAIL_LIMIT). " +
-                "Older history may exist and is not loaded. History gaps, dropped events and service restarts " +
-                "are not marked by this source; completeness is unknown."
+            stringResource(R.string.mgr_audit_coverage_truncated, records.size, AUDIT_TAIL_LIMIT)
         } else {
-            "Coverage: loaded ${records.size} lines from the srmd tail window (limit $AUDIT_TAIL_LIMIT). " +
-                "Older history may still exist if the source rotated or restarted; completeness is unknown."
+            stringResource(R.string.mgr_audit_coverage_full, records.size, AUDIT_TAIL_LIMIT)
         },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Text(
-        "System bookkeeping and explicit policy-change events are labeled separately below. " +
-            "A policy-change event does not include a Manager confirmation record or operation ID.",
+        stringResource(R.string.mgr_audit_separation_note),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -161,9 +181,13 @@ private fun AuditRecords(records: List<AuditEntry>) {
         onValueChange = { query = it },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        label = { Text("Search UID, PID, action or result") },
+        label = { Text(stringResource(R.string.mgr_audit_search_label)) },
         trailingIcon = if (query.isEmpty()) null else {
-            { TextButton(onClick = { query = "" }) { Text("Clear") } }
+            {
+                TextButton(onClick = { query = "" }) {
+                    Text(stringResource(R.string.mgr_audit_clear))
+                }
+            }
         },
     )
     OutlinedTextField(
@@ -171,7 +195,7 @@ private fun AuditRecords(records: List<AuditEntry>) {
         onValueChange = { application = it },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        label = { Text("Filter by application or detail") },
+        label = { Text(stringResource(R.string.mgr_audit_app_label)) },
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
@@ -180,7 +204,7 @@ private fun AuditRecords(records: List<AuditEntry>) {
             modifier = Modifier.weight(1f),
             singleLine = true,
             isError = fromInvalid,
-            label = { Text("From (YYYY-MM-DD)") },
+            label = { Text(stringResource(R.string.mgr_audit_from_label)) },
         )
         OutlinedTextField(
             value = toDate,
@@ -188,39 +212,39 @@ private fun AuditRecords(records: List<AuditEntry>) {
             modifier = Modifier.weight(1f),
             singleLine = true,
             isError = toInvalid || rangeInvalid,
-            label = { Text("To (YYYY-MM-DD)") },
+            label = { Text(stringResource(R.string.mgr_audit_to_label)) },
         )
     }
     if (fromInvalid || toInvalid) {
-        Text("Use the date format YYYY-MM-DD, or leave the field empty.", color = MaterialTheme.colorScheme.error,
+        Text(stringResource(R.string.mgr_audit_date_format_error), color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall)
     } else if (rangeInvalid) {
-        Text("The From date is later than the To date.", color = MaterialTheme.colorScheme.error,
+        Text(stringResource(R.string.mgr_audit_date_range_error), color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall)
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = operation == null, onClick = { selected = null }, label = { Text("All") })
+        FilterChip(selected = operation == null, onClick = { selected = null },
+            label = { Text(stringResource(R.string.mgr_audit_all)) })
         operations.forEach { op ->
             FilterChip(selected = operation == op, onClick = { selected = op }, label = { Text(op) })
         }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(
-            0L to "Any time",
-            3600L to "Last hour",
-            86400L to "Last 24 hours",
-            604800L to "Last 7 days",
-            2592000L to "Last 30 days",
-            7776000L to "Last 90 days",
-            -1L to "Retention (${retentionDays}d)",
-        ).forEach { (seconds, label) ->
+        val timeOptions = listOf(
+            0L to stringResource(R.string.mgr_audit_any_time),
+            3600L to stringResource(R.string.mgr_audit_last_hour),
+            86400L to stringResource(R.string.mgr_audit_last_24h),
+            604800L to stringResource(R.string.mgr_audit_last_7d),
+            2592000L to stringResource(R.string.mgr_audit_last_30d),
+            7776000L to stringResource(R.string.mgr_audit_last_90d),
+            -1L to stringResource(R.string.mgr_audit_retention, retentionDays),
+        )
+        timeOptions.forEach { (seconds, label) ->
             FilterChip(selected = timeWindow == seconds, onClick = { timeWindow = seconds }, label = { Text(label) })
         }
     }
     Text(
-        "Showing ${events.size} matching events from the loaded window, ${pageSize} per page. " +
-            "Filters, copy and export change only this view; the Manager cannot page older device history " +
-            "and cannot clear device audit records. The retention window filters this view only.",
+        stringResource(R.string.mgr_audit_showing, events.size, pageSize),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -229,25 +253,31 @@ private fun AuditRecords(records: List<AuditEntry>) {
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(onClick = { newestFirst = !newestFirst }, modifier = Modifier.weight(1f)) {
-            Text(if (newestFirst) "Newest first" else "Oldest first")
+            Text(
+                stringResource(
+                    if (newestFirst) R.string.mgr_audit_newest else R.string.mgr_audit_oldest,
+                ),
+            )
         }
         TextButton(
             enabled = events.isNotEmpty(),
             modifier = Modifier.weight(1f),
             onClick = {
                 val text = auditText(events)
-                val clip = ClipData.newPlainText("PhantomSU audit", text)
+                val clip = ClipData.newPlainText(clipLabel, text)
                 // The literal key also works on Android 12, before the public constant.
                 clip.description.extras = PersistableBundle().apply {
                     putBoolean("android.content.extra.IS_SENSITIVE", true)
                 }
                 context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
             },
-        ) { Text("Copy results (${events.size})") }
+        ) { Text(stringResource(R.string.mgr_audit_copy, events.size)) }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = !structured, onClick = { structured = false }, label = { Text("Text export") })
-        FilterChip(selected = structured, onClick = { structured = true }, label = { Text("JSON export") })
+        FilterChip(selected = !structured, onClick = { structured = false },
+            label = { Text(stringResource(R.string.mgr_audit_text_export)) })
+        FilterChip(selected = structured, onClick = { structured = true },
+            label = { Text(stringResource(R.string.mgr_audit_json_export)) })
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(
@@ -257,14 +287,14 @@ private fun AuditRecords(records: List<AuditEntry>) {
                 pendingExport = text
                 textExporter.launch("phantomsu-audit.log")
             },
-        ) { Text("Save text") }
+        ) { Text(stringResource(R.string.mgr_audit_save_text)) }
         TextButton(
             enabled = events.isNotEmpty(),
             onClick = {
                 pendingExport = auditJson(events)
                 jsonExporter.launch("phantomsu-audit.json")
             },
-        ) { Text("Save JSON") }
+        ) { Text(stringResource(R.string.mgr_audit_save_json)) }
         TextButton(
             enabled = events.isNotEmpty(),
             onClick = {
@@ -272,37 +302,53 @@ private fun AuditRecords(records: List<AuditEntry>) {
                 val mime = if (structured) "application/json" else "text/plain"
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = mime
-                    putExtra(Intent.EXTRA_SUBJECT, "PhantomSU audit log")
+                    putExtra(Intent.EXTRA_SUBJECT, shareSubject)
                     putExtra(Intent.EXTRA_TEXT, text)
                 }
-                runCatching { context.startActivity(Intent.createChooser(send, "Share audit log")) }
+                runCatching { context.startActivity(Intent.createChooser(send, shareChooser)) }
             },
-        ) { Text("Share") }
+        ) { Text(stringResource(R.string.mgr_audit_share)) }
     }
     if (pageCount > 1) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            TextButton(enabled = safePage > 0, onClick = { page = safePage - 1 }) { Text("Previous") }
-            Text("Page ${safePage + 1} of $pageCount", Modifier.weight(1f),
+            TextButton(enabled = safePage > 0, onClick = { page = safePage - 1 }) {
+                Text(stringResource(R.string.mgr_audit_previous))
+            }
+            Text(
+                stringResource(R.string.mgr_audit_page, safePage + 1, pageCount),
+                Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(enabled = safePage < pageCount - 1, onClick = { page = safePage + 1 }) { Text("Next") }
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(enabled = safePage < pageCount - 1, onClick = { page = safePage + 1 }) {
+                Text(stringResource(R.string.mgr_audit_next))
+            }
         }
     }
     if (events.isEmpty()) {
-        Text("No matching events")
+        Text(stringResource(R.string.mgr_audit_no_events))
     } else key(query, application, timeWindow, operation, newestFirst, fromDate, toDate, safePage) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
             items(pageItems) { entry ->
                 HorizontalDivider()
                 Column(
-                    Modifier.fillMaxWidth().clickable(onClickLabel = "View event details") {
+                    Modifier.fillMaxWidth().clickable(onClickLabel = viewDetailsLabel) {
                         inspecting = entry
                     }.padding(vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("${entry.op} · ${entry.decision}", fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${entry.auditCategory().label()} · ${formatAuditTime(entry.timestamp)} · UID ${entry.uid} · PID ${entry.pid}",
+                        stringResource(R.string.mgr_audit_op_decision, entry.op, entry.decision),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        stringResource(
+                            R.string.mgr_audit_event_meta,
+                            auditCategoryLabel(entry.auditCategory()),
+                            formatAuditTime(entry.timestamp),
+                            entry.uid,
+                            entry.pid,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     if (entry.detail.isNotBlank()) {
@@ -315,18 +361,21 @@ private fun AuditRecords(records: List<AuditEntry>) {
         }
     }
     inspecting?.let { entry ->
+        val category = entry.auditCategory()
         AlertDialog(
             onDismissRequest = { inspecting = null },
-            title = { Text("Audit event") },
+            title = { Text(stringResource(R.string.mgr_audit_detail_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(entry.auditCategory().label(), fontWeight = FontWeight.SemiBold)
+                    Text(auditCategoryLabel(category), fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (entry.auditCategory() == com.srm.manager.data.AuditCategory.EXPLICIT_POLICY_CHANGE) {
-                            "Confirmation correlation: unknown. The device audit log has no Manager operation ID or human-confirmation field."
-                        } else {
-                            "This event is separate from explicit user decisions."
-                        },
+                        stringResource(
+                            if (category == AuditCategory.EXPLICIT_POLICY_CHANGE) {
+                                R.string.mgr_audit_detail_correlation
+                            } else {
+                                R.string.mgr_audit_detail_separate
+                            },
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -335,7 +384,11 @@ private fun AuditRecords(records: List<AuditEntry>) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { inspecting = null }) { Text("Close") } },
+            confirmButton = {
+                TextButton(onClick = { inspecting = null }) {
+                    Text(stringResource(R.string.mgr_common_close))
+                }
+            },
         )
     }
 }

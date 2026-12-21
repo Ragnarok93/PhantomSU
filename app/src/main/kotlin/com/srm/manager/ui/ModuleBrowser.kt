@@ -24,7 +24,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.ghostlock.app.R
 import kotlinx.coroutines.CancellationException
 import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.ModuleInfo
@@ -70,9 +72,9 @@ internal fun ModuleBrowser(
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
         leadingIcon = { Icon(Icons.Outlined.Search, null) },
-        label = { Text("Search modules") },
+        label = { Text(stringResource(R.string.mgr_browser_search)) },
         trailingIcon = if (query.isEmpty()) null else {
-            { TextButton(onClick = { query = "" }) { Text("Clear") } }
+            { TextButton(onClick = { query = "" }) { Text(stringResource(R.string.mgr_action_clear)) } }
         },
     )
     Row(
@@ -81,20 +83,24 @@ internal fun ModuleBrowser(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            if (metadata == null) "Reading details…" else "${rows.size} of ${modules.size}",
+            if (metadata == null) {
+                stringResource(R.string.mgr_browser_reading_details)
+            } else {
+                stringResource(R.string.mgr_browser_count, rows.size, modules.size)
+            },
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Box {
             TextButton(onClick = { menuOpen = true }) {
-                Icon(Icons.AutoMirrored.Outlined.Sort, "Sort modules")
-                Text(order.label)
+                Icon(Icons.AutoMirrored.Outlined.Sort, stringResource(R.string.mgr_browser_sort_desc))
+                Text(moduleOrderLabel(order))
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 ModuleOrder.entries.forEach { option ->
                     DropdownMenuItem(
-                        text = { Text(option.label) },
+                        text = { Text(moduleOrderLabel(option)) },
                         onClick = {
                             order = option
                             menuOpen = false
@@ -107,16 +113,24 @@ internal fun ModuleBrowser(
     if (metadata != null) {
         val summary = moduleInventorySummary(modules, metadata)
         val text = when {
-            summary.totalModules == 0 -> "No modules installed."
+            summary.totalModules == 0 -> stringResource(R.string.mgr_browser_no_modules)
             summary.measuredModules == 0 ->
-                "Measured total unavailable: 0 of ${summary.totalModules} modules report a size."
+                stringResource(R.string.mgr_browser_measured_unavailable, summary.totalModules)
             summary.unknownModules == 0 ->
-                "Total module storage: ${formatByteSize(summary.measuredBytes ?: 0L)} " +
-                    "(${summary.measuredModules} of ${summary.totalModules} modules measured)."
+                stringResource(
+                    R.string.mgr_browser_total_storage,
+                    formatByteSize(summary.measuredBytes ?: 0L),
+                    summary.measuredModules,
+                    summary.totalModules,
+                )
             else ->
-                "Measured storage: ${formatByteSize(summary.measuredBytes ?: 0L)} from " +
-                    "${summary.measuredModules} of ${summary.totalModules} modules; " +
-                    "${summary.unknownModules} unknown (not counted as zero)."
+                stringResource(
+                    R.string.mgr_browser_measured_storage,
+                    formatByteSize(summary.measuredBytes ?: 0L),
+                    summary.measuredModules,
+                    summary.totalModules,
+                    summary.unknownModules,
+                )
         }
         Text(
             text,
@@ -124,6 +138,6 @@ internal fun ModuleBrowser(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    if (metadata != null && rows.isEmpty()) Text("No matching modules")
+    if (metadata != null && rows.isEmpty()) Text(stringResource(R.string.mgr_browser_no_matching))
     rows.forEach { row -> key(row.module.id) { card(row) } }
 }

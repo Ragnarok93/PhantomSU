@@ -83,11 +83,13 @@ class AppPickerModelTest {
         }).apps
         val saved = AppPickerFilter(query = "termux", showSystem = false)
         assertTrue(saved.active)
-        assertTrue(saved.description.contains("termux"))
+        assertEquals("termux", saved.query)
+        assertFalse(saved.showSystem)
         assertEquals(listOf("com.termux"), filterInstalledApps(apps, saved.query, saved.showSystem).map { it.packageName })
         val reset = saved.reset()
         assertFalse(reset.active)
-        assertEquals("No filters", reset.description)
+        assertEquals("", reset.query)
+        assertFalse(reset.showSystem)
         assertEquals(listOf("in.hridayan.ashell", "com.termux"),
             filterInstalledApps(apps, reset.query, reset.showSystem).map { it.packageName })
         // System apps stay hidden until the user turns that filter on.
@@ -143,8 +145,8 @@ class AppPickerModelTest {
             listOf(raw("com.termux", "Termux", 10414))
         }
         val failed = discoverInstalledApps(source, callerUid)
+        assertEquals(AppDiscovery.Failed, failed)
         assertTrue(failed is AppDiscovery.Failed)
-        assertEquals(APP_PICKER_LOAD_ERROR, (failed as AppDiscovery.Failed).message)
         val retried = discoverInstalledApps(source, callerUid)
         assertTrue(retried is AppDiscovery.Ready)
         assertEquals(listOf("com.termux"), (retried as AppDiscovery.Ready).apps.map { it.packageName })

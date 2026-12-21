@@ -32,9 +32,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ghostlock.app.R
 import com.ghostlock.app.ui.PhantomGroup
 import com.srm.manager.data.BackupCodec
 import com.srm.manager.data.BackupDocument
@@ -47,9 +51,97 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private class LocalizedIoException(message: String) : Exception(message)
+
+private fun backupErrorText(context: Context, message: String): String {
+    val text = message.trim()
+    val exact = when (text) {
+        "Unsupported backup schema." -> R.string.mgr_bak_err_schema
+        "Backup belongs to another application." -> R.string.mgr_bak_err_app
+        "Invalid backup timestamp." -> R.string.mgr_bak_err_timestamp
+        "Backup contains an unsupported setting." -> R.string.mgr_bak_err_setting
+        "Backup settings are too large." -> R.string.mgr_bak_err_settings_large
+        "Backup contains an unsupported appearance key." -> R.string.mgr_bak_err_appearance_key
+        "Backup appearance data is too large." -> R.string.mgr_bak_err_appearance_large
+        "Backup must not contain credentials." -> R.string.mgr_bak_err_credentials
+        "Backup contains an invalid repository source." -> R.string.mgr_bak_err_source
+        "Backup has duplicate repository sources." -> R.string.mgr_bak_err_source_duplicate
+        "Backup repository configuration is too large." -> R.string.mgr_bak_err_source_config_large
+        "Backup contains too many repository sources." -> R.string.mgr_bak_err_source_too_many
+        "Backup contains an invalid repository configuration." -> R.string.mgr_bak_err_source_config
+        "Backup contains too many templates." -> R.string.mgr_bak_err_templates_too_many
+        "Backup has duplicate template ids." -> R.string.mgr_bak_err_template_duplicates
+        "Backup contains too many authorization records." -> R.string.mgr_bak_err_auth_too_many
+        "Backup contains an invalid authorization record." -> R.string.mgr_bak_err_auth_invalid
+        "Backup contains too many module records." -> R.string.mgr_bak_err_modules_too_many
+        "Backup contains an invalid module record." -> R.string.mgr_bak_err_module_invalid
+        "Backup has duplicate module ids." -> R.string.mgr_bak_err_module_duplicates
+        "Backup file exceeds 512 KiB." -> R.string.mgr_bak_file_too_large
+        "Invalid backup JSON." -> R.string.mgr_bak_err_json
+        "Backup integrity field is missing." -> R.string.mgr_bak_err_integrity_missing
+        "Backup integrity check failed." -> R.string.mgr_bak_err_integrity_failed
+        "Invalid backup sources." -> R.string.mgr_bak_err_sources
+        "Invalid backup templates." -> R.string.mgr_bak_err_templates
+        "Invalid backup authorizations." -> R.string.mgr_bak_err_authorizations
+        "Invalid backup modules." -> R.string.mgr_bak_err_modules
+        "Invalid backup map." -> R.string.mgr_bak_err_map
+        "Invalid backup value." -> R.string.mgr_bak_err_value
+        "Select at least one section to restore." -> R.string.mgr_bak_err_select_section
+        "Could not create the recovery journal. No changes were applied." -> R.string.mgr_bak_err_journal
+        "Could not replace the recovery journal." -> R.string.mgr_bak_err_journal_replace
+        "Could not save appearance settings. No changes were applied." -> R.string.mgr_bak_err_save_appearance
+        "Could not save Manager settings. No changes were applied." -> R.string.mgr_bak_err_save_settings
+        "Could not save repository settings. No changes were applied." -> R.string.mgr_bak_err_save_sources
+        "Could not save permission templates. No changes were applied." -> R.string.mgr_bak_err_save_templates
+        "Recovery journal is unreadable. Settings were not changed; inspect the backup journal file." ->
+            R.string.mgr_bak_recovery_unreadable
+        "Recovered the previous settings after an interrupted restore." -> R.string.mgr_bak_recovered
+        "Could not open the selected backup file." -> R.string.mgr_bak_open_failed
+        "Could not open the selected file for writing." -> R.string.mgr_bak_open_write_failed
+        else -> null
+    }
+    if (exact != null) return context.getString(exact)
+    templateValidationTextOrNull(context, text)?.let { return it }
+    return context.getString(R.string.mgr_bak_err_unknown, text)
+}
+
+private fun localizedRecoveryMessage(context: Context, message: String): String {
+    val prefix = "Could not recover the previous settings: "
+    val suffix = " The recovery journal was kept for retry."
+    if (message.startsWith(prefix) && message.endsWith(suffix)) {
+        val inner = message.substring(prefix.length, message.length - suffix.length)
+        return context.getString(R.string.mgr_bak_recover_failed, backupErrorText(context, inner))
+    }
+    return backupErrorText(context, message)
+}
+
+private fun backupDiffText(context: Context, line: String): String {
+    Regex("^Settings differ \\((\\d+) -> (\\d+) keys\\)$").matchEntire(line)?.let {
+        return context.getString(R.string.mgr_bak_diff_settings, it.groupValues[1].toInt(), it.groupValues[2].toInt())
+    }
+    Regex("^Appearance differs \\((\\d+) -> (\\d+) keys\\)$").matchEntire(line)?.let {
+        return context.getString(R.string.mgr_bak_diff_appearance, it.groupValues[1].toInt(), it.groupValues[2].toInt())
+    }
+    Regex("^Repository sources differ \\((\\d+) -> (\\d+)\\)$").matchEntire(line)?.let {
+        return context.getString(R.string.mgr_bak_diff_sources, it.groupValues[1].toInt(), it.groupValues[2].toInt())
+    }
+    Regex("^Permission templates differ \\((\\d+) -> (\\d+)\\)$").matchEntire(line)?.let {
+        return context.getString(R.string.mgr_bak_diff_templates, it.groupValues[1].toInt(), it.groupValues[2].toInt())
+    }
+    Regex("^Authorization records differ \\((\\d+) -> (\\d+)\\)$").matchEntire(line)?.let {
+        return context.getString(R.string.mgr_bak_diff_authorizations, it.groupValues[1].toInt(), it.groupValues[2].toInt())
+    }
+    Regex("^Module inventory differs \\((\\d+) -> (\\d+)\\)$").matchEntire(line)?.let {
+        return context.getString(R.string.mgr_bak_diff_modules, it.groupValues[1].toInt(), it.groupValues[2].toInt())
+    }
+    return line
+}
+
 @Composable
 internal fun BackupSettingsScreen() {
     val context = LocalContext.current
+    val resources = LocalResources.current
+
     var revision by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf(false) }
@@ -66,7 +158,7 @@ internal fun BackupSettingsScreen() {
     LaunchedEffect(context) {
         val recovery = withContext(Dispatchers.IO) { SettingsBackup.recover(context) }
         if (recovery != null) {
-            report(recovery)
+            report(localizedRecoveryMessage(context, recovery))
             revision++
         }
     }
@@ -75,20 +167,29 @@ internal fun BackupSettingsScreen() {
         val text = pendingExport
         pendingExport = null
         if (uri == null) {
-            report("Export cancelled. No file was written.")
+            report(resources.getString(R.string.mgr_bak_export_cancelled))
         } else if (text != null) {
             runCatching {
                 writeText(context, uri, text, "wt")
             }.onSuccess {
-                report("Settings backup exported.")
+                report(resources.getString(R.string.mgr_bak_exported))
             }.onFailure { error ->
-                report("Export failed: ${error.message ?: "could not write the file."}", isError = true)
+                report(
+                    resources.getString(
+                        R.string.mgr_bak_export_failed,
+                        error.message?.let {
+                                if (error is LocalizedIoException) it else backupErrorText(context, it)
+                            }
+                            ?: resources.getString(R.string.mgr_bak_write_failed),
+                    ),
+                    isError = true,
+                )
             }
         }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) {
-            report("Import cancelled. No settings were changed.")
+            report(resources.getString(R.string.mgr_bak_import_cancelled))
         } else {
             runCatching {
                 val raw = readBackupText(context, uri)
@@ -109,7 +210,16 @@ internal fun BackupSettingsScreen() {
                 failure = false
                 notice = null
             }.onFailure { error ->
-                report("Import failed: ${error.message ?: "invalid backup file."}", isError = true)
+                report(
+                    resources.getString(
+                        R.string.mgr_bak_import_failed,
+                        error.message?.let {
+                                if (error is LocalizedIoException) it else backupErrorText(context, it)
+                            }
+                            ?: resources.getString(R.string.mgr_bak_invalid_file),
+                    ),
+                    isError = true,
+                )
             }
         }
     }
@@ -123,15 +233,14 @@ internal fun BackupSettingsScreen() {
         }
     }
 
-    PhantomGroup("Settings backup") {
+    PhantomGroup(stringResource(R.string.mgr_bak_title)) {
         Text(
-            "Back up non-sensitive Manager settings, appearance, repository sources, and permission templates. " +
-                "Credentials, tokens, live sessions, authorization records, and installed module inventory are never exported or restored.",
+            stringResource(R.string.mgr_bak_intro),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            "File format: schema ${BackupDocument.SCHEMA} with SHA-256 integrity check.",
+            stringResource(R.string.mgr_bak_format, BackupDocument.SCHEMA),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -146,57 +255,96 @@ internal fun BackupSettingsScreen() {
                             exporter.launch("phantomsu-settings-$stamp.json")
                         }
                         .onFailure { error ->
-                            report("Export failed: ${error.message ?: "could not prepare backup."}", isError = true)
+                            report(
+                                resources.getString(
+                                    R.string.mgr_bak_export_failed,
+                                    error.message?.let {
+                                            if (error is LocalizedIoException) it else backupErrorText(context, it)
+                                        }
+                                        ?: resources.getString(R.string.mgr_bak_export_prepare_failed),
+                                ),
+                                isError = true,
+                            )
                         }
                 },
-            ) { Text("Export settings") }
+            ) { Text(stringResource(R.string.mgr_bak_export_settings)) }
             OutlinedButton(
                 modifier = Modifier.weight(1f),
                 onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-            ) { Text("Import settings") }
+            ) { Text(stringResource(R.string.mgr_bak_import_settings)) }
         }
     }
 
-    PhantomGroup("Current backup contents") {
-        Text("Manager settings: ${current.settings.size} keys", style = MaterialTheme.typography.bodyMedium)
-        Text("Appearance: ${current.appearance.size} keys", style = MaterialTheme.typography.bodyMedium)
-        Text("Repositories: ${current.sources.size} configured", style = MaterialTheme.typography.bodyMedium)
-        Text("Permission templates: ${current.templates.size}", style = MaterialTheme.typography.bodyMedium)
+    PhantomGroup(stringResource(R.string.mgr_bak_contents_title)) {
         Text(
-            "Excluded: credentials, tokens, sessions, authorization grants, and module inventory.",
+            pluralStringResource(R.plurals.mgr_bak_contents_settings, current.settings.size, current.settings.size),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            pluralStringResource(R.plurals.mgr_bak_contents_appearance, current.appearance.size, current.appearance.size),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            stringResource(R.string.mgr_bak_contents_repos, current.sources.size),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            pluralStringResource(R.plurals.mgr_bak_contents_templates, current.templates.size, current.templates.size),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            stringResource(R.string.mgr_bak_contents_excluded),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 
     pendingImport?.let { incoming ->
-        val created = incoming.createdAt.takeIf { it.isNotBlank() } ?: "Unknown"
         AlertDialog(
             onDismissRequest = {
                 pendingImport = null
-                report("Restore cancelled. No settings were changed.")
+                report(resources.getString(R.string.mgr_bak_restore_cancelled))
             },
-            title = { Text("Restore settings backup?") },
+            title = { Text(stringResource(R.string.mgr_bak_restore_title)) },
             text = {
                 Column(
                     Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Created: $created", style = MaterialTheme.typography.bodySmall)
-                    Text("Schema ${incoming.schema} · integrity verified", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        stringResource(
+                            R.string.mgr_bak_created,
+                            incoming.createdAt.takeIf { it.isNotBlank() }
+                                ?: stringResource(R.string.mgr_common_unknown),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        stringResource(R.string.mgr_bak_schema_verified, incoming.schema),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     if (previewDiff.isEmpty()) {
-                        Text("No differences from current settings were found.")
+                        Text(stringResource(R.string.mgr_bak_no_diff))
                     } else {
-                        Text("Differences from current settings:", fontWeight = FontWeight.SemiBold)
-                        previewDiff.forEach { line -> Text("• $line", style = MaterialTheme.typography.bodySmall) }
+                        Text(stringResource(R.string.mgr_bak_differences_heading), fontWeight = FontWeight.SemiBold)
+                        previewDiff.forEach { line ->
+                            Text(
+                                stringResource(R.string.mgr_review_bullet, backupDiffText(context, line)),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
-                    Text("Select sections to restore:", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.mgr_bak_select_sections), fontWeight = FontWeight.SemiBold)
                     SettingsBackup.SECTIONS.forEach { section ->
                         val label = when (section) {
-                            BackupDocument.Section.SETTINGS -> "Manager settings (${incoming.settings.size})"
-                            BackupDocument.Section.APPEARANCE -> "Appearance (${incoming.appearance.size})"
-                            BackupDocument.Section.SOURCES -> "Repository sources (${incoming.sources.size})"
-                            BackupDocument.Section.TEMPLATES -> "Permission templates (${incoming.templates.size})"
+                            BackupDocument.Section.SETTINGS ->
+                                stringResource(R.string.mgr_bak_section_settings, incoming.settings.size)
+                            BackupDocument.Section.APPEARANCE ->
+                                stringResource(R.string.mgr_bak_section_appearance, incoming.appearance.size)
+                            BackupDocument.Section.SOURCES ->
+                                stringResource(R.string.mgr_bak_section_sources, incoming.sources.size)
+                            BackupDocument.Section.TEMPLATES ->
+                                stringResource(R.string.mgr_bak_section_templates, incoming.templates.size)
                             else -> return@forEach
                         }
                         val checked = section in selectedSections
@@ -216,8 +364,7 @@ internal fun BackupSettingsScreen() {
                         }
                     }
                     Text(
-                        "Authorization records, live sessions, and installed modules are not restored. " +
-                            "If a write fails, changes are rolled back to the current settings.",
+                        stringResource(R.string.mgr_bak_restore_notice),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -231,24 +378,24 @@ internal fun BackupSettingsScreen() {
                         pendingImport = null
                         if (error == null) {
                             val recreate = BackupDocument.Section.APPEARANCE in selectedSections
-                            Toast.makeText(context, "Settings restored.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.mgr_bak_restored_toast), Toast.LENGTH_SHORT).show()
                             if (recreate) {
                                 context.findActivity()?.recreate()
                             } else {
                                 revision++
-                                report("Settings restored from backup.")
+                                report(resources.getString(R.string.mgr_bak_restored))
                             }
                         } else {
-                            report(error, isError = true)
+                            report(backupErrorText(context, error), isError = true)
                         }
                     },
-                ) { Text("Restore selected") }
+                ) { Text(stringResource(R.string.mgr_bak_restore_selected)) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     pendingImport = null
-                    report("Restore cancelled. No settings were changed.")
-                }) { Text("Cancel") }
+                    report(resources.getString(R.string.mgr_bak_restore_cancelled))
+                }) { Text(stringResource(R.string.mgr_common_cancel)) }
             },
         )
     }
@@ -256,14 +403,16 @@ internal fun BackupSettingsScreen() {
 
 private fun readBackupText(context: Context, uri: Uri): String {
     val stream = context.contentResolver.openInputStream(uri)
-        ?: throw IllegalArgumentException("Could not open the selected backup file.")
+        ?: throw LocalizedIoException(context.getString(R.string.mgr_bak_open_failed))
     return stream.use { input ->
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
-            require(out.size() + count <= BackupDocument.MAX_BYTES) { "Backup file exceeds 512 KiB." }
+            if (out.size() + count > BackupDocument.MAX_BYTES) {
+                throw LocalizedIoException(context.getString(R.string.mgr_bak_file_too_large))
+            }
             out.write(buffer, 0, count)
         }
         out.toString("UTF-8")
@@ -272,7 +421,7 @@ private fun readBackupText(context: Context, uri: Uri): String {
 
 private fun writeText(context: Context, uri: Uri, text: String, mode: String) {
     val stream = context.contentResolver.openOutputStream(uri, mode)
-        ?: throw IllegalArgumentException("Could not open the selected file for writing.")
+        ?: throw LocalizedIoException(context.getString(R.string.mgr_bak_open_write_failed))
     stream.use { output ->
         output.write(text.toByteArray(Charsets.UTF_8))
         output.flush()

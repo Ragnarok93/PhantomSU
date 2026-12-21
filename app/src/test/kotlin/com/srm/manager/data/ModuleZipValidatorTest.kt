@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.CRC32
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -62,20 +63,28 @@ class ModuleZipValidatorTest {
 
     @Test
     fun rejectsTraversalAbsoluteAndBackslashPaths() {
-        assertTrue(ModuleZipValidator.validate(zip("../evil.sh" to "x").inputStream())!!.contains("traversal"))
-        assertTrue(ModuleZipValidator.validate(zip("/system/bin/x" to "x").inputStream())!!.contains("absolute"))
-        assertTrue(ModuleZipValidator.validate(plainZip("system\\bin\\x", "x").inputStream())!!.contains("backslash"))
+        assertTrue(ModuleZipValidator.validate(zip("../evil.sh" to "x").inputStream()) is ZipValidationProblem.PathTraversal)
+        assertTrue(ModuleZipValidator.validate(zip("/system/bin/x" to "x").inputStream()) is ZipValidationProblem.AbsolutePath)
+        assertTrue(
+            ModuleZipValidator.validate(plainZip("system\\bin\\x", "x").inputStream()) is ZipValidationProblem.BackslashPath,
+        )
     }
 
     @Test
     fun rejectsDuplicateEntriesAndSymbolicLinks() {
-        assertTrue(ModuleZipValidator.validate(zip("module.prop" to "a", "module.prop" to "b").inputStream())!!.contains("duplicate"))
-        assertTrue(ModuleZipValidator.validate(symlinkZip().inputStream())!!.contains("symbolic link"))
+        assertEquals(
+            ZipValidationProblem.DuplicateEntry("module.prop"),
+            ModuleZipValidator.validate(zip("module.prop" to "a", "module.prop" to "b").inputStream()),
+        )
+        assertEquals(
+            ZipValidationProblem.SymbolicLink("link"),
+            ModuleZipValidator.validate(symlinkZip().inputStream()),
+        )
     }
 
     @Test
     fun rejectsEmptyAndMalformedArchives() {
-        assertTrue(ModuleZipValidator.validate(zip().inputStream())!!.contains("empty"))
-        assertTrue(ModuleZipValidator.validate("not a zip".byteInputStream())!!.contains("Invalid ZIP"))
+        assertEquals(ZipValidationProblem.Empty, ModuleZipValidator.validate(zip().inputStream()))
+        assertEquals(ZipValidationProblem.InvalidZip, ModuleZipValidator.validate("not a zip".byteInputStream()))
     }
 }

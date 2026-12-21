@@ -27,10 +27,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.ghostlock.app.R
+
+private sealed interface LockError {
+    data object CredentialUnavailable : LockError
+    data object RequiresActiveScreen : LockError
+    data object Cancelled : LockError
+    data object NotRecognised : LockError
+    data class AuthMessage(val message: String?) : LockError
+    data class ExceptionMessage(val message: String?) : LockError
+}
+
+@Composable
+private fun lockErrorText(error: LockError): String = when (error) {
+    LockError.CredentialUnavailable -> stringResource(R.string.mgr_lock_credential_unavailable)
+    LockError.RequiresActiveScreen -> stringResource(R.string.mgr_lock_requires_screen)
+    LockError.Cancelled -> stringResource(R.string.mgr_lock_auth_cancelled)
+    LockError.NotRecognised -> stringResource(R.string.mgr_lock_not_recognised)
+    is LockError.AuthMessage -> error.message?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.mgr_lock_auth_cancelled)
+    is LockError.ExceptionMessage -> error.message?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.mgr_lock_auth_unavailable)
+}
 
 /**
  * Gates Manager access behind the device credential/biometric prompt. Process
@@ -52,11 +75,12 @@ internal fun ManagerLockGate(
     val keyguard = context.getSystemService(KeyguardManager::class.java)
     val credentialAvailable = keyguard?.isDeviceSecure == true
     var locked by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<LockError?>(null) }
     var promptActive by remember { mutableStateOf(false) }
     var promptSignal by remember { mutableStateOf<CancellationSignal?>(null) }
     var backgroundAt by remember { mutableLongStateOf(0L) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val promptTitle = stringResource(R.string.mgr_lock_prompt_title)
 
     // Keep the locked screen out of Recents thumbnails and screenshots while the
     // Manager lock is enabled. Existing window flags are preserved on exit.
@@ -112,26 +136,32 @@ internal fun ManagerLockGate(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("PhantomSU is locked", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text(
-                if (credentialAvailable) "Unlock with your device credential or biometric."
-                else "No device credential is configured. Set a screen lock in Android settings, then unlock.",
+                stringResource(R.string.mgr_lock_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                stringResource(
+                    if (credentialAvailable) R.string.mgr_lock_unlock_biometric
+                    else R.string.mgr_lock_no_credential,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
             )
             error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 12.dp))
+                Text(lockErrorText(it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 12.dp))
             }
             Button(
                 enabled = !promptActive,
                 onClick = {
                     if (!credentialAvailable) {
-                        error = "Device credential unavailable."
+                        error = LockError.CredentialUnavailable
                         return@Button
                     }
                     val host = activity ?: run {
-                        error = "Authentication requires an active screen."
+                        error = LockError.RequiresActiveScreen
                         return@Button
                     }
                     promptActive = true
@@ -139,7 +169,7 @@ internal fun ManagerLockGate(
                     try {
                         @Suppress("DEPRECATION")
                         val prompt = BiometricPrompt.Builder(host)
-                            .setTitle("Unlock PhantomSU")
+                            .setTitle(promptTitle)
                             .setDeviceCredentialAllowed(true)
                             .build()
                         val signal = CancellationSignal()
@@ -157,20 +187,26 @@ internal fun ManagerLockGate(
                                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
                                     promptActive = false
                                     promptSignal = null
-                                    error = errString?.toString() ?: "Authentication was cancelled."
+                                    error = LockError.AuthMessage(errString?.toString())
                                 }
                                 override fun onAuthenticationFailed() {
-                                    error = "Not recognised. Try again."
+                                    error = LockError.NotRecognised
                                 }
                             },
                         )
                     } catch (failure: RuntimeException) {
                         promptActive = false
                         promptSignal = null
-                        error = failure.message ?: "Authentication unavailable."
+                        error = LockError.ExceptionMessage(failure.message)
                     }
                 },
-            ) { Text(if (promptActive) "Waiting for authentication…" else "Unlock") }
+            ) {
+                Text(
+                    stringResource(
+                        if (promptActive) R.string.mgr_lock_waiting else R.string.mgr_lock_unlock,
+                    ),
+                )
+            }
         }
     }
 }

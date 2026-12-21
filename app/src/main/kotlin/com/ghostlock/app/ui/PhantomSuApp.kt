@@ -67,21 +67,39 @@ import com.srm.manager.ui.RepositoryScreen
 import com.srm.manager.ui.TemplateSettingsScreen
 
 // Feature routes, not embedded applications. The host owns navigation and insets.
-internal enum class PhantomPage(val title: String) {
-    Home("PhantomSU"), Apps("Superuser"), Modules("Modules"), Settings("Settings"),
-    Repositories("Module repositories"), Audit("SU log"), Diagnostics("Diagnostics"),
-    About("About"), Profile("Advanced profile"), RunLogs("Run logs"), Backup("Backup and restore"),
-    Templates("Permission templates"),
+internal enum class PhantomPage {
+    Home, Apps, Modules, Settings,
+    Repositories, Audit, Diagnostics,
+    About, Profile, RunLogs, Backup,
+    Templates,
 }
+
+@Composable
+internal fun phantomPageTitle(page: PhantomPage): String = stringResource(
+    when (page) {
+        PhantomPage.Home -> R.string.mgr_host_page_home
+        PhantomPage.Apps -> R.string.mgr_host_page_superuser
+        PhantomPage.Modules -> R.string.mgr_host_page_modules
+        PhantomPage.Settings -> R.string.mgr_host_page_settings
+        PhantomPage.Repositories -> R.string.mgr_host_page_repositories
+        PhantomPage.Audit -> R.string.mgr_host_page_audit
+        PhantomPage.Diagnostics -> R.string.mgr_host_page_diagnostics
+        PhantomPage.About -> R.string.mgr_host_page_about
+        PhantomPage.Profile -> R.string.mgr_host_page_profile
+        PhantomPage.RunLogs -> R.string.mgr_host_page_run_logs
+        PhantomPage.Backup -> R.string.mgr_host_page_backup
+        PhantomPage.Templates -> R.string.mgr_host_page_templates
+    },
+)
 
 internal val LocalNavigate = compositionLocalOf<(PhantomPage) -> Unit> { {} }
 internal val LocalPhantomPage = compositionLocalOf<PhantomPage?> { null }
 
 private val primaryPages = listOf(
-    Triple(PhantomPage.Home, "Home", Icons.Outlined.Home),
-    Triple(PhantomPage.Apps, "Superuser", Icons.Outlined.AdminPanelSettings),
-    Triple(PhantomPage.Modules, "Modules", Icons.Outlined.Layers),
-    Triple(PhantomPage.Settings, "Settings", Icons.Outlined.Settings),
+    Triple(PhantomPage.Home, R.string.mgr_host_nav_home, Icons.Outlined.Home),
+    Triple(PhantomPage.Apps, R.string.mgr_host_page_superuser, Icons.Outlined.AdminPanelSettings),
+    Triple(PhantomPage.Modules, R.string.mgr_host_page_modules, Icons.Outlined.Layers),
+    Triple(PhantomPage.Settings, R.string.mgr_host_page_settings, Icons.Outlined.Settings),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -158,7 +176,7 @@ fun PhantomSuApp(
                     TopAppBar(
                         title = {
                             Text(
-                                if (page == PhantomPage.Profile) profileTitle(profileScreen) else page.title,
+                                if (page == PhantomPage.Profile) profileTitle(profileScreen) else phantomPageTitle(page),
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -168,13 +186,13 @@ fun PhantomSuApp(
                             if (page == PhantomPage.Home) SoftReboot(state.running)
                             if (hasCatalog && page == PhantomPage.Modules) {
                                 IconButton(onClick = { navigate(PhantomPage.Repositories) }) {
-                                    Icon(Icons.Outlined.Storefront, "Module repositories")
+                                    Icon(Icons.Outlined.Storefront, stringResource(R.string.mgr_host_page_repositories))
                                 }
                             }
                         },
                         navigationIcon = {
                             if (detail) IconButton(onClick = navigateBack) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back")
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.mgr_host_back))
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
@@ -196,7 +214,7 @@ fun PhantomSuApp(
                                 RepositoryScreen(managerController, body)
                             } else {
                                 Box(body.padding(16.dp), contentAlignment = Alignment.Center) {
-                                    Text("Repositories are available on the SM-G986U1 with kernel 4.19.113-27095354.")
+                                    Text(stringResource(R.string.mgr_host_repositories_device_only))
                                 }
                             }
                         }
@@ -217,35 +235,43 @@ fun PhantomSuApp(
                                 PhantomPage.Backup -> BackupSettingsScreen()
                                 PhantomPage.Templates -> TemplateSettingsScreen()
                                 PhantomPage.Settings -> {
-                                    PhantomGroup("Appearance") {
+                                    PhantomGroup(stringResource(R.string.mgr_host_settings_appearance)) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
+                                            listOf(
+                                                "system" to R.string.mgr_host_theme_system,
+                                                "light" to R.string.mgr_host_theme_light,
+                                                "dark" to R.string.mgr_host_theme_dark,
+                                            ).forEach { (key, label) ->
                                                 FilterChip(
                                                     selected = themeMode == key,
                                                     onClick = { themeMode = key; appearance.themeMode = key },
-                                                    label = { Text(label) },
+                                                    label = { Text(stringResource(label)) },
                                                 )
                                             }
                                         }
                                         HorizontalDivider()
-                                        AppearanceToggle("Use wallpaper colors", dynamicColors) {
+                                        AppearanceToggle(stringResource(R.string.mgr_host_use_wallpaper_colors), dynamicColors) {
                                             dynamicColors = it
                                             appearance.dynamicColors = it
                                         }
                                         HorizontalDivider()
-                                        AppearanceToggle("Black background in dark mode", blackBackground) {
+                                        AppearanceToggle(stringResource(R.string.mgr_host_black_background), blackBackground) {
                                             blackBackground = it
                                             appearance.blackBackground = it
                                         }
                                         HorizontalDivider()
-                                        AppearanceToggle("Show service status banners", bannersEnabled) {
+                                        AppearanceToggle(stringResource(R.string.mgr_host_show_banners), bannersEnabled) {
                                             bannersEnabled = it
                                             appearance.bannersEnabled = it
                                         }
                                     }
-                                    PhantomGroup("Language") {
+                                    PhantomGroup(stringResource(R.string.mgr_host_language)) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            listOf("system" to "System", "en" to "English", "zh" to "中文").forEach { (key, label) ->
+                                            listOf(
+                                                "system" to R.string.mgr_host_theme_system,
+                                                "en" to R.string.mgr_host_language_english,
+                                                "zh" to R.string.mgr_host_language_chinese,
+                                            ).forEach { (key, label) ->
                                                 FilterChip(
                                                     selected = language == key,
                                                     onClick = {
@@ -253,35 +279,38 @@ fun PhantomSuApp(
                                                         appearance.language = key
                                                         applyLanguagePreference(context, key)
                                                     },
-                                                    label = { Text(label) },
+                                                    label = { Text(stringResource(label)) },
                                                 )
                                             }
                                         }
                                         if (Build.VERSION.SDK_INT < 33) {
-                                            Text("Changing the app language needs Android 13 or later on this device.",
+                                            Text(stringResource(R.string.mgr_host_language_android13),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
-                                    PhantomGroup("Navigation") {
+                                    PhantomGroup(stringResource(R.string.mgr_host_navigation)) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            listOf("floating" to "Floating", "standard" to "Standard").forEach { (key, label) ->
+                                            listOf(
+                                                "floating" to R.string.mgr_host_nav_floating,
+                                                "standard" to R.string.mgr_host_nav_standard,
+                                            ).forEach { (key, label) ->
                                                 FilterChip(
                                                     selected = navigationStyle == key,
                                                     onClick = { navigationStyle = key; appearance.navigationStyle = key },
-                                                    label = { Text(label) },
+                                                    label = { Text(stringResource(label)) },
                                                 )
                                             }
                                         }
                                         Text(
-                                            "Floating uses the rounded pill above the gesture bar. Standard uses the Material bottom bar.",
+                                            stringResource(R.string.mgr_host_navigation_help),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    PhantomGroup("Security") {
+                                    PhantomGroup(stringResource(R.string.mgr_host_security)) {
                                         AppearanceToggle(
-                                            "Require unlock to open PhantomSU",
+                                            stringResource(R.string.mgr_host_require_unlock),
                                             lockEnabled,
                                             enabled = credentialAvailable || lockEnabled,
                                         ) { checked ->
@@ -291,86 +320,93 @@ fun PhantomSuApp(
                                             }
                                         }
                                         if (!credentialAvailable) {
-                                            Text("Set an Android screen lock to enable the Manager lock.",
+                                            Text(stringResource(R.string.mgr_host_set_screen_lock),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         if (lockEnabled) {
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                listOf(0 to "Immediately", 60 to "1 minute", 300 to "5 minutes").forEach { (seconds, label) ->
+                                                listOf(
+                                                    0 to R.string.mgr_host_immediately,
+                                                    60 to R.string.mgr_host_1_minute,
+                                                    300 to R.string.mgr_host_5_minutes,
+                                                ).forEach { (seconds, label) ->
                                                     FilterChip(
                                                         selected = relockSeconds == seconds,
                                                         onClick = {
                                                             relockSeconds = seconds
                                                             lockPreferences.relockSeconds = seconds
                                                         },
-                                                        label = { Text(label) },
+                                                        label = { Text(stringResource(label)) },
                                                     )
                                                 }
                                             }
-                                            Text("Relock delay after leaving PhantomSU.", style = MaterialTheme.typography.bodySmall,
+                                            Text(stringResource(R.string.mgr_host_relock_help), style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
-                                    PhantomGroup("Root configuration") {
-                                        ProfileLink("Shizuku", actions::onStatusClick, shizukuLine(state), enabled = !state.running)
+                                    PhantomGroup(stringResource(R.string.mgr_host_root_configuration)) {
+                                        ProfileLink(stringResource(R.string.mgr_host_shizuku), actions::onStatusClick, shizukuLine(state), enabled = !state.running)
                                         HorizontalDivider()
-                                        ProfileLink("Advanced profile settings", {
+                                        ProfileLink(stringResource(R.string.mgr_host_advanced_profile_settings), {
                                             actions.onOpenAdvanced()
                                             navigate(PhantomPage.Profile)
-                                        }, "Profile configuration, parameters and log export", enabled = !state.running)
+                                        }, stringResource(R.string.mgr_host_advanced_profile_summary), enabled = !state.running)
                                     }
-                                    if (hasCatalog) PhantomGroup("Modules") {
-                                        ProfileLink("Module repositories", { navigate(PhantomPage.Repositories) },
-                                            "Browse the catalog and manage sources")
+                                    if (hasCatalog) PhantomGroup(stringResource(R.string.mgr_host_modules_group)) {
+                                        ProfileLink(stringResource(R.string.mgr_host_module_repositories), { navigate(PhantomPage.Repositories) },
+                                            stringResource(R.string.mgr_host_module_repositories_summary))
                                         HorizontalDivider()
-                                        ProfileLink("Permission templates", { navigate(PhantomPage.Templates) },
-                                            "Manage local reusable permission rules")
+                                        ProfileLink(stringResource(R.string.mgr_host_permission_templates), { navigate(PhantomPage.Templates) },
+                                            stringResource(R.string.mgr_host_permission_templates_summary))
                                     }
-                                    PhantomGroup("Backup") {
-                                        ProfileLink("Backup and restore", { navigate(PhantomPage.Backup) },
-                                            "Export or restore non-sensitive settings")
+                                    PhantomGroup(stringResource(R.string.mgr_host_backup_group)) {
+                                        ProfileLink(stringResource(R.string.mgr_host_backup_restore), { navigate(PhantomPage.Backup) },
+                                            stringResource(R.string.mgr_host_backup_restore_summary))
                                     }
-                                    PhantomGroup("Audit history") {
+                                    PhantomGroup(stringResource(R.string.mgr_host_audit_history)) {
                                         Text(
-                                            "Audit records are read from the device audit log maintained by srmd. " +
-                                                "The Manager keeps no local history; the retention window filters this view.",
+                                            stringResource(R.string.mgr_host_audit_history_help),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            listOf(7 to "7 days", 30 to "30 days", 90 to "90 days").forEach { (days, label) ->
+                                            listOf(
+                                                7 to R.string.mgr_host_days_7,
+                                                30 to R.string.mgr_host_days_30,
+                                                90 to R.string.mgr_host_days_90,
+                                            ).forEach { (days, label) ->
                                                 FilterChip(
                                                     selected = auditRetentionDays == days,
                                                     onClick = {
                                                         auditRetentionDays = days
                                                         settingsStore.settings = settingsStore.settings.copy(auditRetentionDays = days)
                                                     },
-                                                    label = { Text(label) },
+                                                    label = { Text(stringResource(label)) },
                                                 )
                                             }
                                         }
                                     }
-                                    PhantomGroup("Developer options") {
-                                        AppearanceToggle("WebUI debug logging", webUiDebug) {
+                                    PhantomGroup(stringResource(R.string.mgr_host_developer_options)) {
+                                        AppearanceToggle(stringResource(R.string.mgr_host_webui_debug_logging), webUiDebug) {
                                             webUiDebug = it
                                             appearance.webUiDebugLogging = it
                                         }
                                         Text(
-                                            "Off by default. Enables module WebUI console, asset and command logs.",
+                                            stringResource(R.string.mgr_host_webui_debug_summary),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    PhantomGroup("System") {
-                                        ProfileLink("Run logs", { navigate(PhantomPage.RunLogs) }, "View and copy operation output")
+                                    PhantomGroup(stringResource(R.string.mgr_host_system)) {
+                                        ProfileLink(stringResource(R.string.mgr_host_run_logs), { navigate(PhantomPage.RunLogs) }, stringResource(R.string.mgr_host_run_logs_summary))
                                         HorizontalDivider()
-                                        ProfileLink("Diagnostics and audit log", { navigate(PhantomPage.Diagnostics) })
+                                        ProfileLink(stringResource(R.string.mgr_host_diagnostics_audit), { navigate(PhantomPage.Diagnostics) })
                                         HorizontalDivider()
-                                        ProfileLink("About PhantomSU", { navigate(PhantomPage.About) })
+                                        ProfileLink(stringResource(R.string.mgr_host_about_phantom_su), { navigate(PhantomPage.About) })
                                     }
-                                    PhantomGroup("Compatibility") {
-                                        Text("Root access on this stock kernel requires explicit application integration. System-wide su interception is unavailable. Standard su support is confirmed only for the single test app used on the proven device; every other app needs separate validation.",
+                                    PhantomGroup(stringResource(R.string.mgr_host_compatibility)) {
+                                        Text(stringResource(R.string.mgr_host_compatibility_text),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -403,17 +439,17 @@ fun PhantomSuApp(
         if (showOnboarding) {
             AlertDialog(
                 onDismissRequest = {},
-                title = { Text("Before you use PhantomSU") },
+                title = { Text(stringResource(R.string.mgr_host_onboarding_title)) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Supported configuration: SM-G986U1 with stock kernel 4.19.113-27095354 only. Other devices are unverified.")
-                        Text("External dependencies: Shizuku must be installed, running, and authorized for this app. Root access also needs the matching kernel profile.")
-                        Text("Root sessions are temporary and end at reboot or when the session timeout expires. A matching profile or ready Shizuku status is not proof that root is active.")
-                        Text("Security implications: root access can expose private data and weaken the device security model. Grant access only to apps you trust.")
-                        Text("Data-loss risk: changes to system settings, modules, or software updates can fail or require recovery. Keep backups and know how to remove the app.")
-                        Text("Unsupported features are labeled as unavailable or unverified. Emergency recovery steps and limitations are in RECOVERY.md and KNOWN_ISSUES.md in the project repository.")
-                        Text("Diagnostics are redacted before export. Audit logs are bounded to recent records. Settings backup excludes credentials, sessions, and privileged grants.")
-                        Text("By continuing, you confirm that you understand these limitations and risks.")
+                        Text(stringResource(R.string.mgr_host_onboarding_supported))
+                        Text(stringResource(R.string.mgr_host_onboarding_dependencies))
+                        Text(stringResource(R.string.mgr_host_onboarding_sessions))
+                        Text(stringResource(R.string.mgr_host_onboarding_security))
+                        Text(stringResource(R.string.mgr_host_onboarding_data_loss))
+                        Text(stringResource(R.string.mgr_host_onboarding_scope))
+                        Text(stringResource(R.string.mgr_host_onboarding_diagnostics))
+                        Text(stringResource(R.string.mgr_host_onboarding_confirm))
                     }
                 },
                 confirmButton = {
@@ -423,7 +459,7 @@ fun PhantomSuApp(
                             .putInt(ONBOARDING_VERSION_KEY, ONBOARDING_VERSION)
                             .commit()
                         showOnboarding = false
-                    }) { Text("I understand") }
+                    }) { Text(stringResource(R.string.mgr_host_onboarding_accept)) }
                 },
             )
         }
@@ -445,7 +481,7 @@ private fun StandardNavigationBar(
                     selected = route == page,
                     onClick = { onNavigate(route) },
                     icon = { Icon(icon, contentDescription = null) },
-                    label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(stringResource(label), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                 )
             }
         }
@@ -480,7 +516,7 @@ private fun StandardNavigationBar(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            label,
+                            stringResource(label),
                             fontSize = 8.sp,
                             lineHeight = 10.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
@@ -573,7 +609,7 @@ private fun FloatingNavigationBar(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                label,
+                                stringResource(label),
                                 fontSize = if (largeFont) 8.sp else 9.sp,
                                 lineHeight = if (largeFont) 10.sp else 11.sp,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
@@ -599,18 +635,20 @@ private fun RootStatus(
     onRun: () -> Unit,
     onLogs: () -> Unit,
 ) {
-    PhantomGroup("Root access") {
+    PhantomGroup(stringResource(R.string.mgr_host_root_access)) {
         Text(
-            when (val result = state.rootRunResult) {
-                RootRunResult.Running -> "Starting root session"
-                is RootRunResult.Completed -> if (result.exitCode == 0) "Run completed successfully" else "Run failed"
-                RootRunResult.Interrupted -> "Run interrupted"
-                RootRunResult.Idle -> when {
-                    managerSessionActive -> "Root session active"
-                    state.kernelSupported -> "No active root session"
-                    else -> "No matching device profile"
-                }
-            },
+            stringResource(
+                when (val result = state.rootRunResult) {
+                    RootRunResult.Running -> R.string.mgr_host_starting_root_session
+                    is RootRunResult.Completed -> if (result.exitCode == 0) R.string.mgr_host_run_completed else R.string.mgr_host_run_failed
+                    RootRunResult.Interrupted -> R.string.mgr_host_run_interrupted
+                    RootRunResult.Idle -> when {
+                        managerSessionActive -> R.string.mgr_host_root_session_active
+                        state.kernelSupported -> R.string.mgr_host_no_active_root_session
+                        else -> R.string.mgr_host_no_matching_device_profile
+                    }
+                },
+            ),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
         )
@@ -621,7 +659,7 @@ private fun RootStatus(
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.primaryContainer,
                 )
-                Text("Operation in progress…", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(stringResource(R.string.mgr_host_operation_in_progress), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium)
             }
             is RootRunResult.Completed -> {
@@ -633,29 +671,35 @@ private fun RootStatus(
                 ) {
                     val tone = if (successful) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     Icon(if (successful) Icons.Rounded.CheckCircleOutline else Icons.Rounded.ErrorOutline, null, tint = tone)
-                    Text(if (successful) "Success • Exit code 0" else "Failure • Exit code ${result.exitCode}", color = tone)
+                    Text(
+                        if (successful) stringResource(R.string.mgr_host_success_exit)
+                        else stringResource(R.string.mgr_host_failure_exit, result.exitCode),
+                        color = tone,
+                    )
                 }
-                TextButton(onClick = onLogs) { Text("View run logs") }
+                TextButton(onClick = onLogs) { Text(stringResource(R.string.mgr_host_view_run_logs)) }
             }
             RootRunResult.Interrupted -> {
-                Text("The operation did not return a result.", color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = onLogs) { Text("View run logs") }
+                Text(stringResource(R.string.mgr_host_no_result), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onLogs) { Text(stringResource(R.string.mgr_host_view_run_logs)) }
             }
             RootRunResult.Idle -> Unit
         }
         Text(
-            if (managerSessionActive) "A root session is already active. Do not start another session."
-            else "Device-wide root status requires a verified gateway. A supported profile or ready Shizuku connection alone does not mean root is active.",
+            stringResource(
+                if (managerSessionActive) R.string.mgr_host_manager_session_warning
+                else R.string.mgr_host_root_status_explanation,
+            ),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        PhantomDetail("Shizuku", shizukuLine(state))
+        PhantomDetail(stringResource(R.string.mgr_host_shizuku), shizukuLine(state))
         Button(
             onClick = onRun,
             enabled = state.kernelSupported && !state.running && !managerSessionActive,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (state.rootRunResult == RootRunResult.Running) "Starting…" else "Start root session") }
+        ) { Text(stringResource(if (state.rootRunResult == RootRunResult.Running) R.string.mgr_host_starting else R.string.mgr_host_start_root_session)) }
         if (!managerSessionActive) {
-            Text("Do not start another session if a chain is already active.",
+            Text(stringResource(R.string.mgr_host_do_not_start_another),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -683,14 +727,17 @@ private fun PhantomDetail(label: String, value: String) {
     }
 }
 
-private fun shizukuLine(state: GhostlockUiState): String = when {
-    !state.shizukuEnabled -> "Not enabled for PhantomSU"
-    state.shizukuStatus == ShizukuStatus.READY -> "Ready"
-    state.shizukuStatus == ShizukuStatus.PERMISSION_REQUIRED -> "Permission required"
-    state.shizukuStatus == ShizukuStatus.NOT_INSTALLED -> "Not installed"
-    state.shizukuStatus == ShizukuStatus.NOT_RUNNING -> "Not running"
-    else -> "Checking"
-}
+@Composable
+private fun shizukuLine(state: GhostlockUiState): String = stringResource(
+    when {
+        !state.shizukuEnabled -> R.string.mgr_host_shizuku_not_enabled
+        state.shizukuStatus == ShizukuStatus.READY -> R.string.mgr_host_shizuku_ready
+        state.shizukuStatus == ShizukuStatus.PERMISSION_REQUIRED -> R.string.mgr_host_shizuku_permission_required
+        state.shizukuStatus == ShizukuStatus.NOT_INSTALLED -> R.string.mgr_host_shizuku_not_installed
+        state.shizukuStatus == ShizukuStatus.NOT_RUNNING -> R.string.mgr_host_shizuku_not_running
+        else -> R.string.mgr_host_shizuku_checking
+    },
+)
 
 @Composable
 internal fun PhantomSuTheme(content: @Composable () -> Unit) {
@@ -812,7 +859,7 @@ private fun profileTitle(screen: GhostlockScreen): String = when (screen) {
     is GhostlockScreen.UserProfileDetail -> stringResource(R.string.user_profile_detail)
     GhostlockScreen.ProfileOverride -> stringResource(R.string.override_title)
     GhostlockScreen.AdvancedOverride -> stringResource(R.string.debug_profile_override)
-    GhostlockScreen.About -> "About PhantomSU"
+    GhostlockScreen.About -> stringResource(R.string.mgr_host_about_phantom_su)
 }
 
 @Composable
@@ -825,7 +872,7 @@ private fun ProfileDetail(screen: GhostlockScreen, state: GhostlockUiState, acti
         is GhostlockScreen.UserProfileDetail -> UserProfileDetailScreen(state, actions, screen.name)
         GhostlockScreen.ProfileOverride -> ProfileOverrideScreen(state, actions)
         GhostlockScreen.AdvancedOverride -> AdvancedOverrideScreen(state, actions)
-        GhostlockScreen.About -> Text("PhantomSU")
+        GhostlockScreen.About -> Text(stringResource(R.string.mgr_host_brand))
     }
 }
 
@@ -838,21 +885,29 @@ private fun RunLogsPage(state: GhostlockUiState, actions: GhostlockActions, modi
         if (state.logLines.isNotEmpty()) listState.scrollToItem(state.logLines.lastIndex)
     }
     Column(modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PhantomGroup("Operation output") {
-            Text(if (state.running) "Operation in progress" else if (state.logLines.isEmpty()) "No run logs yet" else "Operation output for this app session",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PhantomGroup(stringResource(R.string.mgr_host_operation_output)) {
+            Text(
+                stringResource(
+                    when {
+                        state.running -> R.string.mgr_host_operation_progress
+                        state.logLines.isEmpty() -> R.string.mgr_host_no_run_logs
+                        else -> R.string.mgr_host_operation_output_session
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (state.running) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = actions::onCopyLogs, enabled = state.logLines.isNotEmpty(),
-                    modifier = Modifier.weight(1f)) { Text("Copy logs") }
-                FilterChip(selected = follow, onClick = { follow = !follow }, label = { Text("Auto-scroll") })
+                    modifier = Modifier.weight(1f)) { Text(stringResource(R.string.mgr_host_copy_logs)) }
+                FilterChip(selected = follow, onClick = { follow = !follow }, label = { Text(stringResource(R.string.mgr_host_auto_scroll)) })
             }
         }
         Card(Modifier.fillMaxWidth().weight(1f), shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             if (state.logLines.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Logs will appear here after an operation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.mgr_host_logs_placeholder), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else SelectionContainer {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
@@ -880,7 +935,7 @@ private fun SoftReboot(running: Boolean) {
     var failure by remember { mutableStateOf<String?>(null) }
     var requesting by remember { mutableStateOf(false) }
     IconButton(enabled = !running, onClick = { failure = null; open = true }) {
-        Icon(Icons.Outlined.PowerSettingsNew, "Power menu")
+        Icon(Icons.Outlined.PowerSettingsNew, stringResource(R.string.mgr_host_power_menu))
     }
     if (!open) return
     val power = context.getSystemService(android.os.PowerManager::class.java)
@@ -888,37 +943,38 @@ private fun SoftReboot(running: Boolean) {
     val permitted = context.checkSelfPermission(android.Manifest.permission.REBOOT) ==
         android.content.pm.PackageManager.PERMISSION_GRANTED
     val unavailable = when {
-        running -> "Wait for the current operation to finish."
-        !supported -> "Unavailable: Android reports that userspace reboot is not supported on this device."
-        !permitted -> "Unavailable: Android userspace reboot requires a privileged system app. " +
-            "PhantomSU is not installed as a system app and does not request the REBOOT permission."
+        running -> stringResource(R.string.mgr_host_power_operation_wait)
+        !supported -> stringResource(R.string.mgr_host_power_userspace_unsupported)
+        !permitted -> stringResource(R.string.mgr_host_power_reboot_permission)
         else -> null
     }
+    val availableText = stringResource(R.string.mgr_host_userspace_reboot_available)
+    val returnedText = stringResource(R.string.mgr_host_restart_returned)
+    val rejectedText = stringResource(R.string.mgr_host_restart_rejected)
     val close = { if (!requesting) { open = false; failure = null } }
-    AlertDialog(onDismissRequest = close, title = { Text("Power menu") },
+    AlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.mgr_host_power_menu)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Android userspace reboot", fontWeight = FontWeight.SemiBold)
-                Text(unavailable ?: failure ?: "Available. Restarting Android userspace closes all apps and ends the current root session. Unsaved work is lost.")
+                Text(stringResource(R.string.mgr_host_userspace_reboot), fontWeight = FontWeight.SemiBold)
+                Text(unavailable ?: failure ?: availableText)
                 Text(
-                    "KernelSU-Next emulated soft restart: Unavailable. This backend has no emulated soft-restart interface. " +
-                        "No full reboot is offered as a substitute.",
+                    stringResource(R.string.mgr_host_soft_restart_unavailable),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
-        dismissButton = { TextButton(enabled = !requesting, onClick = close) { Text("Cancel") } },
+        dismissButton = { TextButton(enabled = !requesting, onClick = close) { Text(stringResource(R.string.mgr_host_cancel)) } },
         confirmButton = {
             if (unavailable == null && power != null) Button(enabled = !requesting, onClick = {
                 requesting = true
                 try {
                     power.reboot("userspace")
                     requesting = false
-                    failure = "Android returned without restarting. The session may still be active."
+                    failure = returnedText
                 } catch (error: RuntimeException) {
                     requesting = false
-                    failure = error.message ?: "Android rejected the restart."
+                    failure = error.message ?: rejectedText
                 }
-            }) { Text(if (requesting) "Restarting…" else "Restart Android userspace") }
+            }) { Text(stringResource(if (requesting) R.string.mgr_host_restarting else R.string.mgr_host_restart_userspace)) }
         })
 }

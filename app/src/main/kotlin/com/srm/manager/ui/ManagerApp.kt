@@ -102,11 +102,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -142,6 +144,8 @@ import com.srm.manager.data.supportsCatalog
 import com.ghostlock.app.ui.PhantomPage
 import com.ghostlock.app.ui.PhantomSuTheme
 import com.srm.manager.ManagerController
+import com.srm.manager.RecoveryResult
+import com.srm.manager.UiMessage
 import com.srm.manager.UiState
 import com.srm.manager.data.ManagerSnapshot
 import com.srm.manager.data.ModuleInfo
@@ -149,10 +153,12 @@ import com.srm.manager.data.NavigationAction
 import com.srm.manager.data.PackageReview
 import com.srm.manager.data.prepareLocalPackageReview
 import com.srm.manager.data.PhantomWebroot
+import com.srm.manager.data.LocalPackageError
+import com.srm.manager.data.LocalPackageException
 import com.srm.manager.data.PolicyRule
-import com.srm.manager.data.ServiceText
+import com.srm.manager.data.ServiceState
 import com.srm.manager.data.SessionInfo
-import com.srm.manager.data.SrmFormat
+import com.srm.manager.data.UpdateState
 import com.srm.manager.data.ZygiskPhase
 import java.io.ByteArrayInputStream
 import java.text.SimpleDateFormat
@@ -173,11 +179,101 @@ fun ManagerTheme(content: @Composable () -> Unit) {
     if (LocalPhantomPage.current != null) content() else PhantomSuTheme(content)
 }
 
-private enum class Page(val title: String, val icon: ImageVector) {
-    Superuser("Superuser", Icons.Outlined.AdminPanelSettings),
-    Modules("Modules", Icons.Outlined.Layers),
-    Diagnostics("Diagnostics", Icons.Outlined.MonitorHeart),
-    About("About", Icons.Outlined.Info),
+private enum class Page(val icon: ImageVector) {
+    Superuser(Icons.Outlined.AdminPanelSettings),
+    Modules(Icons.Outlined.Layers),
+    Diagnostics(Icons.Outlined.MonitorHeart),
+    About(Icons.Outlined.Info),
+}
+
+@Composable
+private fun pageTitle(page: Page): String = stringResource(
+    when (page) {
+        Page.Superuser -> R.string.mgr_page_superuser
+        Page.Modules -> R.string.mgr_page_modules
+        Page.Diagnostics -> R.string.mgr_page_diagnostics
+        Page.About -> R.string.mgr_page_about
+    },
+)
+
+@Composable
+private fun serviceHeadline(state: ServiceState): String = stringResource(
+    when (state) {
+        ServiceState.READY -> R.string.mgr_service_ready_headline
+        ServiceState.DOWN -> R.string.mgr_service_down_headline
+        ServiceState.GATEWAY_UNAVAILABLE -> R.string.mgr_service_gateway_headline
+        ServiceState.SHIZUKU_UNAVAILABLE -> R.string.mgr_service_shizuku_headline
+        ServiceState.PERMISSION_REQUIRED -> R.string.mgr_service_permission_headline
+        ServiceState.VERIFICATION_FAILED -> R.string.mgr_service_verification_headline
+        ServiceState.DENIED -> R.string.mgr_service_denied_headline
+    },
+)
+
+@Composable
+private fun serviceDetail(state: ServiceState, raw: String): String = when (state) {
+    ServiceState.READY -> raw
+    ServiceState.DOWN -> stringResource(R.string.mgr_service_down_detail)
+    ServiceState.GATEWAY_UNAVAILABLE -> stringResource(R.string.mgr_service_gateway_detail)
+    ServiceState.SHIZUKU_UNAVAILABLE -> stringResource(R.string.mgr_service_shizuku_detail)
+    ServiceState.PERMISSION_REQUIRED -> stringResource(R.string.mgr_service_permission_detail)
+    ServiceState.VERIFICATION_FAILED -> raw.ifBlank {
+        stringResource(R.string.mgr_service_verification_detail)
+    }
+    ServiceState.DENIED -> stringResource(R.string.mgr_service_denied_detail)
+}
+
+@Composable
+private fun wantText(want: String): String {
+    val value = want.trim()
+    if (value.isEmpty() || value == "permanent") return stringResource(R.string.mgr_want_always)
+    if (value == "once") return stringResource(R.string.mgr_want_one_use)
+    val seconds = Regex("""^(\d+)s$""").find(value)?.groupValues?.get(1)?.toLongOrNull()
+        ?: return want
+    return when {
+        seconds <= 0L -> stringResource(R.string.mgr_want_expired)
+        seconds < 90L -> stringResource(R.string.mgr_want_seconds, seconds)
+        seconds < 5400L -> stringResource(R.string.mgr_want_minutes, (seconds + 30) / 60)
+        seconds < 172800L -> stringResource(R.string.mgr_want_hours, (seconds + 1800) / 3600)
+        else -> stringResource(R.string.mgr_want_days, (seconds + 43200) / 86400)
+    }
+}
+
+@Composable
+private fun updateStateMessage(state: UpdateState): String = stringResource(
+    when (state) {
+        UpdateState.UPDATE_AVAILABLE -> R.string.mgr_update_state_available
+        UpdateState.CURRENT -> R.string.mgr_update_state_current
+        UpdateState.MISSING_METADATA -> R.string.mgr_update_state_missing
+        UpdateState.RATE_LIMITED -> R.string.mgr_update_state_rate_limited
+        UpdateState.OFFLINE -> R.string.mgr_update_state_offline
+        UpdateState.CANCELLED -> R.string.mgr_update_state_cancelled
+        UpdateState.DNS_ERROR -> R.string.mgr_update_state_dns
+        UpdateState.TIMEOUT -> R.string.mgr_update_state_timeout
+        UpdateState.TLS_ERROR -> R.string.mgr_update_state_tls
+        UpdateState.INVALID_ENDPOINT -> R.string.mgr_update_state_invalid
+        UpdateState.NOT_FOUND -> R.string.mgr_update_state_not_found
+        UpdateState.NO_RELEASE -> R.string.mgr_update_state_no_release
+        UpdateState.SERVER_ERROR -> R.string.mgr_update_state_server
+    },
+)
+
+private fun upgradeErrorText(context: Context, raw: String): String {
+    val res = when (raw) {
+        "The downloaded file is not a readable Android package." -> R.string.mgr_upgrade_unreadable
+        "The downloaded package belongs to another application." -> R.string.mgr_upgrade_other_app
+        "The downloaded package is not newer than the installed Manager." -> R.string.mgr_upgrade_not_newer
+        "The downloaded package signing certificate does not match the installed Manager. Install it manually only if you trust the source." ->
+            R.string.mgr_upgrade_signer_mismatch
+        else -> return raw
+    }
+    return context.getString(res)
+}
+
+private fun localPackageErrorRes(error: LocalPackageError): Int = when (error) {
+    LocalPackageError.CACHE_NOT_DIRECTORY -> R.string.mgr_local_error_cache_not_dir
+    LocalPackageError.REVIEW_STORAGE_UNAVAILABLE -> R.string.mgr_local_error_storage
+    LocalPackageError.ARCHIVE_TOO_LARGE -> R.string.mgr_local_error_too_large
+    LocalPackageError.ARCHIVE_EMPTY -> R.string.mgr_local_error_empty
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -190,7 +286,14 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
         val notice = withContext(Dispatchers.IO) {
             com.srm.manager.data.SettingsBackup.recover(recoveryContext)
         }
-        if (notice != null) controller.inform(notice)
+        if (notice != null) {
+            val result = when {
+                notice.startsWith("Recovered") -> RecoveryResult.RECOVERED
+                notice.startsWith("Recovery journal") -> RecoveryResult.CORRUPT_JOURNAL
+                else -> RecoveryResult.FAILED
+            }
+            controller.inform(UiMessage.Recovery(result))
+        }
     }
     val hostPage = LocalPhantomPage.current
     if (state.webUiModule != null && hostPage == null) {
@@ -237,7 +340,7 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
                         Tab(
                             selected = page == item,
                             onClick = { page = item },
-                            text = { Text(item.title, fontSize = 13.sp, maxLines = 1) },
+                            text = { Text(pageTitle(item), fontSize = 13.sp, maxLines = 1) },
                         )
                     }
                 }
@@ -245,9 +348,11 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
         } else {
             {
                 TopAppBar(
-                    title = { Text("PhantomSU", fontWeight = FontWeight.SemiBold) },
+                    title = { Text(stringResource(R.string.mgr_app_name), fontWeight = FontWeight.SemiBold) },
                     actions = {
-                        TextButton(onClick = { controller.refresh() }, enabled = !state.busy) { Text("Refresh") }
+                        TextButton(onClick = { controller.refresh() }, enabled = !state.busy) {
+                            Text(stringResource(R.string.mgr_action_refresh))
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
@@ -269,7 +374,7 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
                                 if (page == item) controller.refresh() else page = item
                             },
                             icon = { Icon(item.icon, contentDescription = null) },
-                            label = { Text(item.title, fontSize = 11.sp) },
+                            label = { Text(pageTitle(item), fontSize = 11.sp) },
                         )
                     }
                 }
@@ -298,15 +403,15 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
 @Composable
 private fun ManagerFeedback(state: UiState, controller: ManagerController) {
     state.message?.let { message ->
-        MessageCard(message) { controller.consumeMessage() }
+        MessageCard(uiMessageText(message)) { controller.consumeMessage() }
         Spacer(Modifier.height(12.dp))
     }
     if (state.busy) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
             Spacer(Modifier.width(8.dp))
-            Text("Working…", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = { controller.cancelOperation() }) { Text("Cancel") }
+            Text(stringResource(R.string.mgr_action_working), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = { controller.cancelOperation() }) { Text(stringResource(R.string.mgr_action_cancel)) }
         }
         Spacer(Modifier.height(12.dp))
     }
@@ -339,9 +444,9 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
         shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(when {
-                snapshot.serviceDown -> ServiceText.headline(snapshot.service)
-                live -> "Root session active"
-                else -> "No active root session"
+                snapshot.serviceDown -> serviceHeadline(snapshot.service)
+                live -> stringResource(R.string.mgr_overview_active)
+                else -> stringResource(R.string.mgr_overview_inactive)
             }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             val managerSessions = snapshot.sessions.count {
                 it.pkg == state.sessionPkg && it.uid == snapshot.actorUid
@@ -350,8 +455,12 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
             val requests = pluralStringResource(R.plurals.pending_requests, pending, pending)
             Text(
                 when {
-                    snapshot.serviceDown -> ServiceText.detail(snapshot.service, snapshot.serviceDetail)
-                    live && managerSessions > 0 -> "$requests · Manager sessions: $managerSessions"
+                    snapshot.serviceDown -> serviceDetail(snapshot.service, snapshot.serviceDetail)
+                    live && managerSessions > 0 -> stringResource(
+                        R.string.mgr_overview_pending_sessions,
+                        requests,
+                        managerSessions,
+                    )
                     else -> requests
                 },
             )
@@ -372,8 +481,11 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
                     shape = RoundedCornerShape(14.dp), color = colors.secondaryContainer) {
                     Row(Modifier.fillMaxWidth().padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (page == PhantomPage.Apps) "Superusers" else page.title,
-                            modifier = Modifier.weight(1f), maxLines = 2)
+                        Text(
+                            if (page == PhantomPage.Apps) stringResource(R.string.mgr_overview_superusers)
+                            else pageTitle(Page.Modules),
+                            modifier = Modifier.weight(1f), maxLines = 2,
+                        )
                         Text(cardCount(count), style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold)
                     }
@@ -386,7 +498,10 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
                 Surface(onClick = { go(page) }, modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp), color = colors.secondaryContainer) {
                     Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(if (page == PhantomPage.Apps) "Superusers" else page.title)
+                        Text(
+                            if (page == PhantomPage.Apps) stringResource(R.string.mgr_overview_superusers)
+                            else pageTitle(Page.Modules),
+                        )
                         Text(cardCount(count), style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold)
                     }
@@ -394,12 +509,15 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
             }
         }
     }
-    SectionCard("Device") {
-        InfoRow("Model", Build.MODEL.ifBlank { "Unknown device" })
-        InfoRow("Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-        InfoRow("Kernel", snapshot.kernel.release ?: "Unavailable")
+    val modelName = if (Build.MODEL.isBlank()) stringResource(R.string.mgr_overview_unknown_device) else Build.MODEL
+    SectionCard(stringResource(R.string.mgr_overview_device)) {
+        InfoRow(stringResource(R.string.mgr_overview_model), modelName)
+        InfoRow(stringResource(R.string.mgr_overview_android), "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        InfoRow(stringResource(R.string.mgr_overview_kernel), snapshot.kernel.release ?: stringResource(R.string.mgr_overview_unavailable))
         ProviderStatus(snapshot)
-        TextButton(onClick = { controller.refresh() }, enabled = !state.busy) { Text("Refresh status") }
+        TextButton(onClick = { controller.refresh() }, enabled = !state.busy) {
+            Text(stringResource(R.string.mgr_overview_refresh_status))
+        }
     }
 }
 
@@ -412,90 +530,108 @@ private fun DeviceControls(state: UiState, controller: ManagerController) {
      * root service is reachable. The value shown is what the device reports
      * after the attempt (srmd's `selinux` op answers with it), so a refused
      * write leaves the old mode on screen and the message names the failure. */
-    SectionCard("SELinux") {
-        InfoRow("Mode", if (snapshot.serviceDown) "Unavailable" else snapshot.selinux)
+    SectionCard(stringResource(R.string.mgr_selinux_title)) {
+        InfoRow(
+            stringResource(R.string.mgr_selinux_mode),
+            if (snapshot.serviceDown) stringResource(R.string.mgr_overview_unavailable) else snapshot.selinux,
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(
                 onClick = { controller.setSelinux("permissive") },
                 enabled = !state.busy && !snapshot.serviceDown,
-            ) { Text("Permissive") }
+            ) { Text(stringResource(R.string.mgr_selinux_permissive)) }
             TextButton(
                 onClick = { controller.setSelinux("enforcing") },
                 enabled = !state.busy && !snapshot.serviceDown,
-            ) { Text("Enforcing") }
+            ) { Text(stringResource(R.string.mgr_selinux_enforcing)) }
         }
     }
     Spacer(Modifier.height(12.dp))
     /* Jailbreak mode follows what srmd measured: zygote readability, the
      * overlay mount in zygote's mount namespace, and the adbd uid/context. */
-    SectionCard("Jailbreak mode") {
-        InfoRow("Mode", when {
-            snapshot.serviceDown || !jb.available -> "Unavailable"
-            jb.active -> "Active · modified policy loaded"
-            else -> "Inactive · stock policy"
+    SectionCard(stringResource(R.string.mgr_jailbreak_title)) {
+        InfoRow(stringResource(R.string.mgr_selinux_mode), when {
+            snapshot.serviceDown || !jb.available -> stringResource(R.string.mgr_overview_unavailable)
+            jb.active -> stringResource(R.string.mgr_jailbreak_active)
+            else -> stringResource(R.string.mgr_jailbreak_inactive)
         }, tone = if (!snapshot.serviceDown && jb.available && !jb.active) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-        InfoRow("Saved policy", when {
-            snapshot.serviceDown || !jb.available -> "Unavailable"
-            jb.policySaved && jb.firmwareMatches -> "Saved · matches firmware ${jb.buildHash.take(12)}"
-            jb.policySaved -> "Saved for another firmware · Activate rebuilds from stock"
-            else -> "Not saved · Activate builds from stock"
+        InfoRow(stringResource(R.string.mgr_jailbreak_policy), when {
+            snapshot.serviceDown || !jb.available -> stringResource(R.string.mgr_overview_unavailable)
+            jb.policySaved && jb.firmwareMatches -> stringResource(R.string.mgr_jailbreak_policy_matches, jb.buildHash.take(12))
+            jb.policySaved -> stringResource(R.string.mgr_jailbreak_policy_other)
+            else -> stringResource(R.string.mgr_jailbreak_policy_not_saved)
         })
-        InfoRow("Zygote namespace", when {
-            snapshot.serviceDown || !jb.available -> "Unavailable"
-            jb.zygoteAccessible -> "Readable · pids ${jb.zygotePids.ifEmpty { jb.zygotePid }} · ${jb.zygoteCtx}"
-            else -> "Denied · maps=${jb.zygoteMaps} · ns=${jb.zygoteNs}"
+        InfoRow(stringResource(R.string.mgr_jailbreak_zygote_ns), when {
+            snapshot.serviceDown || !jb.available -> stringResource(R.string.mgr_overview_unavailable)
+            jb.zygoteAccessible -> stringResource(
+                R.string.mgr_jailbreak_zygote_readable,
+                jb.zygotePids.ifEmpty { jb.zygotePid },
+                jb.zygoteCtx,
+            )
+            else -> stringResource(R.string.mgr_jailbreak_zygote_denied, jb.zygoteMaps, jb.zygoteNs)
         })
-        InfoRow("Module system overlay", when {
-            snapshot.serviceDown || !jb.available -> "Unavailable"
-            jb.overlay -> "Mounted · ${jb.overlayModules} module tree${if (jb.overlayModules == 1) "" else "s"}"
-            else -> "Not mounted · ${jb.overlayModules} ready"
+        InfoRow(stringResource(R.string.mgr_jailbreak_overlay), when {
+            snapshot.serviceDown || !jb.available -> stringResource(R.string.mgr_overview_unavailable)
+            jb.overlay -> pluralStringResource(
+                R.plurals.mgr_jailbreak_overlay_mounted,
+                jb.overlayModules,
+                jb.overlayModules,
+            )
+            else -> stringResource(R.string.mgr_jailbreak_overlay_not_mounted, jb.overlayModules)
         })
-        InfoRow("ADB root", when {
-            snapshot.serviceDown || !jb.available -> "Unavailable"
-            jb.adbRoot -> "On · adbd uid=${jb.adbdUid.ifEmpty { "0" }} · ${jb.adbdCtx.ifEmpty { "-" }}"
-            else -> "Off · adbd uid=${jb.adbdUid.ifEmpty { "?" }} · ${jb.adbdCtx.ifEmpty { "-" }}"
+        InfoRow(stringResource(R.string.mgr_jailbreak_adb_root), when {
+            snapshot.serviceDown || !jb.available -> stringResource(R.string.mgr_overview_unavailable)
+            jb.adbRoot -> stringResource(
+                R.string.mgr_jailbreak_adb_on,
+                jb.adbdUid.ifEmpty { "0" },
+                jb.adbdCtx.ifEmpty { "-" },
+            )
+            else -> stringResource(
+                R.string.mgr_jailbreak_adb_off,
+                jb.adbdUid.ifEmpty { "?" },
+                jb.adbdCtx.ifEmpty { "-" },
+            )
         })
-        InfoRow("/data/adb", when {
-            snapshot.serviceDown || !jb.available -> "Unavailable"
-            jb.dataAdb -> "Readable"
-            else -> "Denied"
+        InfoRow(stringResource(R.string.mgr_jailbreak_data_adb), when {
+            snapshot.serviceDown || !jb.available -> stringResource(R.string.mgr_overview_unavailable)
+            jb.dataAdb -> stringResource(R.string.mgr_jailbreak_readable)
+            else -> stringResource(R.string.mgr_jailbreak_denied)
         })
         Button(
-            onClick = { controller.jailbreak("activate", null, "Activate jailbreak mode") },
+            onClick = {
+                controller.jailbreak("activate", null)
+            },
             enabled = !state.busy && !snapshot.serviceDown && jb.available,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Activate jailbreak mode") }
+        ) { Text(stringResource(R.string.mgr_jailbreak_activate)) }
         if (!snapshot.serviceDown && jb.active && !jb.policySaved) {
             TextButton(
-                onClick = { controller.jailbreak("save", null, "Save policy") },
+                onClick = { controller.jailbreak("save", null) },
                 enabled = !state.busy && !snapshot.serviceDown,
-            ) { Text("Save policy for reboot") }
+            ) { Text(stringResource(R.string.mgr_jailbreak_save_for_reboot)) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(
-                onClick = { controller.jailbreak("overlay", "on", "Mount modules") },
+                onClick = { controller.jailbreak("overlay", "on") },
                 enabled = !state.busy && !snapshot.serviceDown,
-            ) { Text("Mount modules") }
+            ) { Text(stringResource(R.string.mgr_jailbreak_mount_modules)) }
             TextButton(
-                onClick = { controller.jailbreak("overlay", "off", "Remove overlay") },
+                onClick = { controller.jailbreak("overlay", "off") },
                 enabled = !state.busy && !snapshot.serviceDown,
-            ) { Text("Remove overlay") }
+            ) { Text(stringResource(R.string.mgr_jailbreak_remove_overlay)) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(
-                onClick = { controller.jailbreak("adb-root", "on", "ADB root on") },
+                onClick = { controller.jailbreak("adb-root", "on") },
                 enabled = !state.busy && !snapshot.serviceDown,
-            ) { Text("ADB root on") }
+            ) { Text(stringResource(R.string.mgr_jailbreak_adb_on_button)) }
             TextButton(
-                onClick = { controller.jailbreak("adb-root", "off", "ADB root off") },
+                onClick = { controller.jailbreak("adb-root", "off") },
                 enabled = !state.busy && !snapshot.serviceDown,
-            ) { Text("ADB root off") }
+            ) { Text(stringResource(R.string.mgr_jailbreak_adb_off_button)) }
         }
         Text(
-            "Activate builds the modified policy from the live stock policy with firmware hash checks " +
-                "and libsepol validation when no matching saved policy exists, then loads it and mounts modules. " +
-                "It stays active until reboot. Overlay affects app processes started after the mount. " +
-                "ADB root restarts adbd.",
+            stringResource(R.string.mgr_jailbreak_help),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -512,21 +648,40 @@ private fun ProviderStatus(snapshot: ManagerSnapshot, detailed: Boolean = false)
         zygisk.phase == ZygiskPhase.CONFLICT || zygisk.phase == ZygiskPhase.DEGRADED -> colors.error
         else -> colors.onSurface
     }
-        InfoRow(if (detailed) "State" else "Zygisk", snapshot.providerSummary(), tone)
+        InfoRow(
+            if (detailed) stringResource(R.string.mgr_diag_state) else stringResource(R.string.mgr_status_zygisk),
+            providerSummaryText(snapshot.providerSummary()),
+            tone,
+        )
     if (snapshot.serviceDown) return
     if (zygisk.providerId.isNotBlank() && !zygisk.conflict) {
-        InfoRow("Provider", listOf(zygisk.providerId, zygisk.providerVersion)
-            .filter { it.isNotBlank() }.joinToString(" · "))
+        InfoRow(
+            stringResource(R.string.mgr_provider_label),
+            listOf(zygisk.providerId, zygisk.providerVersion)
+                .filter { it.isNotBlank() }.joinToString(" · "),
+        )
     }
     if (detailed && zygisk.providerName.isNotBlank()) {
-        InfoRow("Provider name", listOf(zygisk.providerName, zygisk.adapter.takeIf { it.isNotBlank() }?.let { "adapter $it" }.orEmpty())
-            .filter { it.isNotBlank() }.joinToString(" · "))
+        val adapter = if (zygisk.adapter.isNotBlank()) {
+            stringResource(R.string.mgr_provider_adapter, zygisk.adapter)
+        } else {
+            ""
+        }
+        InfoRow(
+            stringResource(R.string.mgr_provider_name),
+            listOf(zygisk.providerName, adapter).filter { it.isNotBlank() }.joinToString(" · "),
+        )
     }
     if (detailed) {
-        InfoRow("KernelSU-Next soft restart", snapshot.softRestartState().label)
+        InfoRow(
+            stringResource(R.string.mgr_provider_soft_restart),
+            softRestartLabel(snapshot.softRestartState()),
+        )
     }
     if (detailed && zygisk.phase in setOf(ZygiskPhase.DISABLED, ZygiskPhase.LEGACY_ONLY)) {
-        zygisk.detail.takeIf { it.isNotBlank() }?.let { InfoRow("Detail", it) }
+        zygisk.detail.takeIf { it.isNotBlank() }?.let {
+            InfoRow(stringResource(R.string.mgr_diag_detail), it)
+        }
     }
 }
 
@@ -538,7 +693,7 @@ private fun MessageCard(message: String, onDismiss: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(message, modifier = Modifier.weight(1f), fontSize = 13.sp)
-            TextButton(onClick = onDismiss) { Text("Dismiss") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.mgr_action_dismiss)) }
         }
     }
 }
@@ -559,6 +714,8 @@ private fun InfoRow(label: String, value: String, tone: Color = MaterialTheme.co
 @Composable
 private fun ServiceBanner(snapshot: ManagerSnapshot, onRetry: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
+
     val appearance = remember(context) { AppearancePreferences(context) }
     if (!snapshot.serviceDown || !appearance.bannersEnabled) return
     Card(
@@ -568,18 +725,18 @@ private fun ServiceBanner(snapshot: ManagerSnapshot, onRetry: () -> Unit) {
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(
-                ServiceText.headline(snapshot.service),
+                serviceHeadline(snapshot.service),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.error,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                ServiceText.detail(snapshot.service, snapshot.serviceDetail),
+                serviceDetail(snapshot.service, snapshot.serviceDetail),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(10.dp))
-            Button(onClick = onRetry) { Text("Retry") }
+            Button(onClick = onRetry) { Text(stringResource(R.string.mgr_action_retry)) }
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -589,11 +746,12 @@ private fun untilText(epochSeconds: Long): String =
     SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(epochSeconds * 1000L))
 
 /** `allow until <epoch>` / `allow once` / `allow` in words, so a duration is visible. */
-private fun PolicyRule.durationText(): String = when {
-    !allow -> "deny rule"
-    once -> "one use"
-    expiresAt > 0 -> "until ${untilText(expiresAt)}"
-    else -> "always"
+@Composable
+private fun policyDurationText(rule: PolicyRule): String = when {
+    !rule.allow -> stringResource(R.string.mgr_duration_deny_rule)
+    rule.once -> stringResource(R.string.mgr_duration_one_use)
+    rule.expiresAt > 0 -> stringResource(R.string.mgr_duration_until, untilText(rule.expiresAt))
+    else -> stringResource(R.string.mgr_duration_always)
 }
 
 private fun labelFor(context: Context, pkg: String): String = try {
@@ -654,15 +812,17 @@ private fun dispatchConsent(
 private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
     val context = LocalContext.current
+    val resources = LocalResources.current
+
     ServiceBanner(snapshot) { controller.refresh() }
     Text(
-        "Android user 0 only. Work profiles and other Android users are not supported by this backend.",
+        stringResource(R.string.mgr_superuser_user0_notice),
         fontSize = 12.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     val suStatus = appFacingSuStatus(snapshot.serviceDown, snapshot.jailbreak)
     Text(
-        suStatus.text,
+        appFacingSuText(suStatus),
         fontSize = 12.sp,
         color = if (suStatus.mounted == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -672,19 +832,21 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     var reviewConsent by remember { mutableStateOf<PendingConsent?>(null) }
     val navigate = LocalNavigate.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { picking = true }) { Text("Choose app") }
+        Button(onClick = { picking = true }) { Text(stringResource(R.string.mgr_superuser_choose_app)) }
         if (LocalPhantomPage.current != null) {
-            TextButton(onClick = { navigate(PhantomPage.Audit) }) { Text("SU log") }
+            TextButton(onClick = { navigate(PhantomPage.Audit) }) {
+                Text(stringResource(R.string.mgr_superuser_su_log))
+            }
         }
     }
     if (picking) AppPicker(state, controller) { picking = false }
 
-    SectionCard("Pending requests") {
+    SectionCard(stringResource(R.string.mgr_superuser_pending)) {
         if (snapshot.serviceDown) {
-            Text("No live service — nothing to show.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.mgr_superuser_no_live), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (snapshot.requests.isEmpty()) {
             Text(
-                "No request is waiting. An app that asks for root waits here, and the answers are one use, 10 minutes, always or deny.",
+                stringResource(R.string.mgr_superuser_no_waiting),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -692,9 +854,18 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
             snapshot.requests.forEach { request ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Text(labelFor(context, request.pkg), fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                    Text("${request.pkg} · uid ${request.uid}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        "asks for ${SrmFormat.wantLabel(request.want)} · ${request.left} left · request ${request.id}",
+                        stringResource(R.string.mgr_package_uid_line, request.pkg, request.uid),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        stringResource(
+                            R.string.mgr_superuser_request_line,
+                            wantText(request.want),
+                            request.left,
+                            request.id,
+                        ),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -705,14 +876,14 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
                                 installedAppFor(context, request.uid, request.pkg),
                                 ConsentAction.APPROVE_ONCE, state, request.id, "once",
                             )
-                        }, enabled = !state.busy) { Text("One use") }
+                        }, enabled = !state.busy) { Text(stringResource(R.string.mgr_superuser_one_use)) }
                         Spacer(Modifier.width(8.dp))
                         Button(onClick = {
                             reviewConsent = consentReview(
                                 installedAppFor(context, request.uid, request.pkg),
                                 ConsentAction.APPROVE_TIMED, state, request.id, "600",
                             )
-                        }, enabled = !state.busy) { Text("10 min") }
+                        }, enabled = !state.busy) { Text(stringResource(R.string.mgr_superuser_10_min)) }
                     }
                     Spacer(Modifier.height(6.dp))
                     Row {
@@ -721,14 +892,14 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
                                 installedAppFor(context, request.uid, request.pkg),
                                 ConsentAction.APPROVE_ALWAYS, state, request.id, "",
                             )
-                        }, enabled = !state.busy) { Text("Always") }
+                        }, enabled = !state.busy) { Text(stringResource(R.string.mgr_superuser_always)) }
                         Spacer(Modifier.width(8.dp))
                         OutlinedButton(onClick = {
                             reviewConsent = consentReview(
                                 installedAppFor(context, request.uid, request.pkg),
                                 ConsentAction.REJECT, state, request.id,
                             )
-                        }, enabled = !state.busy) { Text("Deny") }
+                        }, enabled = !state.busy) { Text(stringResource(R.string.mgr_superuser_deny)) }
                     }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
@@ -751,20 +922,23 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
             onValueChange = { search = it },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Search rules by app, package or UID") },
+            label = { Text(stringResource(R.string.mgr_superuser_search_rules)) },
             trailingIcon = if (search.isEmpty()) null else {
-                { TextButton(onClick = { search = "" }) { Text("Clear") } }
+                { TextButton(onClick = { search = "" }) { Text(stringResource(R.string.mgr_action_clear)) } }
             },
         )
     }
     val denied = snapshot.vetoes.matchingRules(search, labels)
     val granted = active.matchingRules(search, labels)
-    SectionCard("Denied apps") {
+    SectionCard(stringResource(R.string.mgr_superuser_denied_apps)) {
         if (snapshot.serviceDown) {
-            Text("No live service — nothing to show.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.mgr_superuser_no_live), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (denied.isEmpty()) {
             Text(
-                if (search.isBlank()) "No denied apps." else "No matching denied apps.",
+                stringResource(
+                    if (search.isBlank()) R.string.mgr_superuser_no_denied
+                    else R.string.mgr_superuser_no_matching_denied,
+                ),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -772,9 +946,13 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
             denied.forEach { rule ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Text(labels[rule.pkg] ?: rule.pkg, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                    Text("${rule.pkg} · uid ${rule.uid}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        "deny rule — overrides any grant for this app",
+                        stringResource(R.string.mgr_package_uid_line, rule.pkg, rule.uid),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        stringResource(R.string.mgr_superuser_deny_rule_note),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -783,12 +961,12 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
                         if (rule.uid == snapshot.actorUid) {
                             Button(onClick = {
                                 reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), ConsentAction.UNDENY, state)
-                            }, enabled = !state.busy) { Text("Lift veto") }
+                            }, enabled = !state.busy) { Text(stringResource(R.string.mgr_superuser_lift_veto)) }
                             Spacer(Modifier.width(8.dp))
                         }
                         OutlinedButton(onClick = {
                             reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), ConsentAction.REVOKE, state)
-                        }, enabled = !state.busy) { Text("Revoke") }
+                        }, enabled = !state.busy) { Text(stringResource(R.string.mgr_superuser_revoke)) }
                     }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
@@ -797,14 +975,28 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
-    if (snapshot.serviceDown || granted.isEmpty()) SectionCard("Authorized apps") {
+    if (snapshot.serviceDown || granted.isEmpty()) SectionCard(stringResource(R.string.mgr_superuser_authorized_apps)) {
         if (snapshot.serviceDown) {
-            Text("Authorized app list unavailable.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                stringResource(R.string.mgr_superuser_auth_list_unavailable),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         } else {
-            Text(if (search.isBlank()) "No authorized apps." else "No matching authorized apps.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                stringResource(
+                    if (search.isBlank()) R.string.mgr_superuser_no_authorized
+                    else R.string.mgr_superuser_no_matching_authorized,
+                ),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     } else {
-        Text("Authorized apps (${granted.size})", style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(R.string.mgr_superuser_authorized_apps_count, granted.size),
+            style = MaterialTheme.typography.titleMedium,
+        )
         granted.forEach { rule ->
             key(rule.uid, rule.pkg) {
                 AuthorizedApp(
@@ -822,18 +1014,25 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     val activeIds = active.mapTo(mutableSetOf()) { it.uid to it.pkg }
     val inactive = snapshot.authorized.filterNot { (it.uid to it.pkg) in activeIds }
         .matchingRules(search, labels)
-    if (!snapshot.serviceDown && inactive.isNotEmpty()) SectionCard("Expired or blocked grants") {
+    if (!snapshot.serviceDown && inactive.isNotEmpty()) SectionCard(stringResource(R.string.mgr_superuser_expired_grants)) {
         inactive.forEach { rule ->
-            Text("${rule.pkg} · UID ${rule.uid} · ${rule.durationText()}")
+            Text(
+                stringResource(
+                    R.string.mgr_superuser_inactive_rule_line,
+                    rule.pkg,
+                    rule.uid,
+                    policyDurationText(rule),
+                ),
+            )
             TextButton(onClick = {
                 reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), ConsentAction.REVOKE, state)
             }, enabled = !state.busy) {
-                Text("Revoke rules for UID ${rule.uid}")
+                Text(stringResource(R.string.mgr_superuser_revoke_uid, rule.uid))
             }
         }
     }
     detailRule?.let { rule ->
-        val status = authorizationStatus(rule, snapshot.audit, rule.durationText())
+        val status = authorizationStatus(rule, snapshot.audit)
         val lastDecision = remember(rule.uid, rule.pkg) {
             DecisionJournal(context).records().lastOrNull { it.uid == rule.uid && it.packageName == rule.pkg }
         }
@@ -847,37 +1046,67 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
             title = { Text(labels[rule.pkg] ?: rule.pkg) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Package: ${rule.pkg}")
-                    Text("UID: ${rule.uid}")
-                    Text("Policy: ${status.policyLabel}")
-                    Text("Expiry: " + when {
-                        rule.once -> "after one use"
-                        rule.expiresAt > 0 -> untilText(rule.expiresAt)
-                        else -> "no expiry (revoke manually)"
-                    })
-                    Text(status.accessLabel, fontWeight = FontWeight.SemiBold)
-                    Text(status.accessDetail,
+                    Text(stringResource(R.string.mgr_policy_package_line, rule.pkg))
+                    Text(stringResource(R.string.mgr_policy_uid_line, rule.uid))
+                    Text(
+                        stringResource(
+                            R.string.mgr_policy_line,
+                            authorizationPolicyLabel(status, policyDurationText(rule)),
+                        ),
+                    )
+                    Text(
+                        stringResource(
+                            R.string.mgr_policy_expiry_line,
+                            when {
+                                rule.once -> stringResource(R.string.mgr_policy_expiry_after_once)
+                                rule.expiresAt > 0 -> untilText(rule.expiresAt)
+                                else -> stringResource(R.string.mgr_policy_no_expiry)
+                            },
+                        ),
+                    )
+                    Text(authorizationAccessLabel(status), fontWeight = FontWeight.SemiBold)
+                    Text(authorizationAccessDetail(status),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     lastDecision?.let { record ->
+                        val actor = if (record.actorUid != null) {
+                            stringResource(R.string.mgr_policy_actor_uid, record.actorUid)
+                        } else {
+                            stringResource(R.string.mgr_common_unknown)
+                        }
+                        val session = record.sessionId?.takeIf { it >= 0 }?.let {
+                            stringResource(R.string.mgr_policy_session_id, it)
+                        } ?: stringResource(R.string.mgr_common_unknown)
+                        val detail = if (record.detail.isNotBlank()) " · ${record.detail}" else ""
                         Text(
-                            "Last local confirmation: ${record.action.name} · ${record.outcome.name} · " +
-                                "actor ${record.actorUid?.let { "UID $it" } ?: "unknown"} · " +
-                                "session ${record.sessionId?.takeIf { it >= 0 }?.let { "#$it" } ?: "unknown"} · " +
-                                "operation ${record.operationId}" +
-                                if (record.detail.isNotBlank()) " · ${record.detail}" else "",
+                            stringResource(
+                                R.string.mgr_policy_last_confirmation,
+                                record.action.name,
+                                record.outcome.name,
+                                actor,
+                                session,
+                                record.operationId,
+                                detail,
+                            ),
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     sharedNotice?.let {
-                        Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                        Text(sharedUidScopeText(it), fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                     }
-                    Text("Module overlay: ${if (hidden) "hidden from this app" else "visible"}")
-                    Text("Permission summary: standard root grant only; app-specific integration is not implied.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        stringResource(
+                            if (hidden) R.string.mgr_policy_overlay_hidden
+                            else R.string.mgr_policy_overlay_visible,
+                        ),
+                    )
+                    Text(
+                        stringResource(R.string.mgr_policy_summary),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Umount modules", Modifier.weight(1f))
+                        Text(stringResource(R.string.mgr_policy_umount_modules), Modifier.weight(1f))
                         Switch(
                             checked = hidden,
                             enabled = !state.busy && !snapshot.serviceDown,
@@ -891,36 +1120,42 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
                     OutlinedButton(onClick = {
                         detailRule = null
                         reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), ConsentAction.DENY, state)
-                    }, enabled = !state.busy) { Text("Deny") }
+                    }, enabled = !state.busy) { Text(stringResource(R.string.mgr_policy_deny)) }
                     Spacer(Modifier.width(8.dp))
                     OutlinedButton(onClick = {
                         detailRule = null
                         reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), ConsentAction.REVOKE, state)
-                    }, enabled = !state.busy) { Text("Revoke") }
+                    }, enabled = !state.busy) { Text(stringResource(R.string.mgr_policy_revoke)) }
                 }
             },
-            dismissButton = { TextButton(onClick = { detailRule = null }) { Text("Close") } },
+            dismissButton = {
+                TextButton(onClick = { detailRule = null }) { Text(stringResource(R.string.mgr_common_close)) }
+            },
         )
     }
-    SectionCard("Refused apps (from the audit log)") {
+    SectionCard(stringResource(R.string.mgr_superuser_refused_apps)) {
         if (snapshot.serviceDown) {
-            Text("No live service — nothing to show.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.mgr_superuser_no_live), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (snapshot.refused.isEmpty()) {
-            Text("No refused app without a rule.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.mgr_superuser_no_refused), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             snapshot.refused.forEach { request ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Text(labelFor(context, request.pkg), fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                    Text("${request.pkg} · uid ${request.uid}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        stringResource(R.string.mgr_package_uid_line, request.pkg, request.uid),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Spacer(Modifier.height(6.dp))
                     Row {
                         Button(onClick = {
                             reviewConsent = consentReview(installedAppFor(context, request.uid, request.pkg), ConsentAction.GRANT, state)
-                        }, enabled = !state.busy) { Text("Grant") }
+                        }, enabled = !state.busy) { Text(stringResource(R.string.mgr_superuser_grant)) }
                         Spacer(Modifier.width(8.dp))
                         OutlinedButton(onClick = {
                             reviewConsent = consentReview(installedAppFor(context, request.uid, request.pkg), ConsentAction.DENY, state)
-                        }, enabled = !state.busy) { Text("Deny") }
+                        }, enabled = !state.busy) { Text(stringResource(R.string.mgr_superuser_deny)) }
                     }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
@@ -929,34 +1164,44 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
-    SectionCard("Sessions") {
-        InfoRow("Manager session", when {
-            snapshot.serviceDown -> "Unavailable"
-            state.sessionId == null -> "Not open"
-            else -> "#${state.sessionId} (${state.sessionPkg})"
+    SectionCard(stringResource(R.string.mgr_superuser_sessions)) {
+        InfoRow(stringResource(R.string.mgr_superuser_manager_session), when {
+            snapshot.serviceDown -> stringResource(R.string.mgr_overview_unavailable)
+            state.sessionId == null -> stringResource(R.string.mgr_superuser_session_not_open)
+            else -> stringResource(R.string.mgr_superuser_session_current, state.sessionId!!, state.sessionPkg)
         })
         if (state.sessionId == null) {
             Button(onClick = { controller.openSession() }, enabled = !state.busy && !snapshot.serviceDown) {
-                Text("Open manager session")
+                Text(stringResource(R.string.mgr_superuser_open_session))
             }
         }
         Spacer(Modifier.height(6.dp))
         if (snapshot.serviceDown || snapshot.sessions.isEmpty()) {
-            val detail = when {
-                snapshot.serviceDown -> "Session list unavailable."
-                snapshot.moduleError != null && state.sessionId == null -> "Could not read the session list."
-                else -> "No open sessions."
-            }
+            val detail = stringResource(
+                when {
+                    snapshot.serviceDown -> R.string.mgr_superuser_session_list_unavailable
+                    snapshot.moduleError != null && state.sessionId == null -> R.string.mgr_superuser_session_list_unreadable
+                    else -> R.string.mgr_superuser_no_open_sessions
+                },
+            )
             Text(detail, style = MaterialTheme.typography.bodyMedium)
         } else {
             snapshot.sessions.forEach { session: SessionInfo ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("session #${session.id} · ${session.pkg}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text("uid ${session.uid} · open", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            stringResource(R.string.mgr_superuser_session_line, session.id, session.pkg),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            stringResource(R.string.mgr_superuser_session_uid_line, session.uid),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     OutlinedButton(onClick = { controller.closeSession(session.id) }, enabled = !state.busy) {
-                        Text("Close")
+                        Text(stringResource(R.string.mgr_common_close))
                     }
                 }
             }
@@ -983,7 +1228,9 @@ private fun AuthorizedApp(
     onReview: (ConsentAction) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val status = authorizationStatus(rule, state.snapshot.audit, rule.durationText())
+    val resources = LocalResources.current
+
+    val status = authorizationStatus(rule, state.snapshot.audit)
     val uidPackages = remember(rule.uid, rule.pkg) {
         runCatching { context.packageManager.getPackagesForUid(rule.uid)?.toList() }.getOrNull().orEmpty()
     }
@@ -995,27 +1242,41 @@ private fun AuthorizedApp(
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "${rule.pkg} · uid ${rule.uid}",
+                    stringResource(R.string.mgr_package_uid_line, rule.pkg, rule.uid),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(status.policyLabel, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                Text(status.accessLabel, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    authorizationPolicyLabel(status, policyDurationText(rule)),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    authorizationAccessLabel(status),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 sharedNotice?.let {
-                    Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(sharedUidCardText(it), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onDetails(rule) }) { Text("Details") }
+            TextButton(onClick = { onDetails(rule) }) { Text(stringResource(R.string.mgr_superuser_details)) }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { onReview(ConsentAction.REVOKE) }, enabled = !state.busy) { Text("Revoke") }
+            OutlinedButton(onClick = { onReview(ConsentAction.REVOKE) }, enabled = !state.busy) {
+                Text(stringResource(R.string.mgr_superuser_revoke))
+            }
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Umount modules", fontWeight = FontWeight.Medium, fontSize = 14.sp)
                 Text(
-                    "Hide the module overlay from this app (provider deny-list)",
+                    stringResource(R.string.mgr_policy_umount_modules),
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                )
+                Text(
+                    stringResource(R.string.mgr_superuser_umount_note),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1032,37 +1293,53 @@ private fun AuthorizedApp(
 // ------------------------------------------------------------------ Modules
 
 private data class LocalPendingPackage(val uri: Uri, val review: PackageReview)
+private data class LocalSelection(val uri: Uri, val ordinal: Int)
 
 @Composable
 private fun ModulesScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
     val context = LocalContext.current
+    val resources = LocalResources.current
+
     ServiceBanner(snapshot) { controller.refresh() }
     val metamodules = snapshot.modules.filter { it.enabled && it.metamodule }
     val pendingRemovals = snapshot.modules.filter { it.removePending }
     if (!snapshot.serviceDown && metamodules.size > 1) {
-        SectionCard("Metamodule conflict") {
-            Text("Multiple metamodules are enabled: ${metamodules.joinToString { it.id }}. Keep one enabled before booting with modules.",
-                color = MaterialTheme.colorScheme.error)
+        SectionCard(stringResource(R.string.mgr_modules_metamodule_conflict)) {
+            Text(
+                stringResource(
+                    R.string.mgr_modules_metamodule_conflict_text,
+                    metamodules.joinToString { it.id },
+                ),
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
     if (!snapshot.serviceDown && pendingRemovals.isNotEmpty()) {
-        SectionCard("Pending changes") {
-            Text("Removal pending for next service start: ${pendingRemovals.joinToString { it.id }}. Open a module to restore it.")
+        SectionCard(stringResource(R.string.mgr_modules_pending_changes)) {
+            Text(
+                stringResource(
+                    R.string.mgr_modules_pending_removal_text,
+                    pendingRemovals.joinToString { it.id },
+                ),
+            )
         }
     }
     val sessionId = state.sessionId
     val canEdit = !snapshot.serviceDown && sessionId != null && snapshot.moduleError == null && !state.busy
     var pendingRemoval by remember { mutableStateOf<String?>(null) }
     var shortcutModule by remember { mutableStateOf<ModuleInfo?>(null) }
-    var localQueue by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var localQueue by remember { mutableStateOf<List<LocalSelection>>(emptyList()) }
+    var localNextOrdinal by remember { mutableStateOf(1) }
     var localPreparing by remember { mutableStateOf(false) }
     var localReview by remember { mutableStateOf<LocalPendingPackage?>(null) }
     var localNotice by remember { mutableStateOf<String?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
-            localQueue = localQueue + uris
+            var ordinal = localNextOrdinal
+            localQueue = localQueue + uris.map { LocalSelection(it, ordinal++) }
+            localNextOrdinal = ordinal
             localNotice = null
         }
     }
@@ -1070,24 +1347,41 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
     // Local selections use the same review screen as catalog packages, one item at a time.
     LaunchedEffect(state.busy, localReview, localQueue) {
         if (!state.busy && localReview == null && localQueue.isNotEmpty()) {
-            val uri = localQueue.first()
+            val selection = localQueue.first()
+            val fallbackName = resources.getString(R.string.mgr_package_selected_default, selection.ordinal)
+            val openFailed = resources.getString(R.string.mgr_package_open_failed)
+            val readFailed = resources.getString(R.string.mgr_package_read_failed)
             localPreparing = true
             try {
                 val outcome = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val input = context.contentResolver.openInputStream(uri)
-                            ?: error("Could not open the selected file.")
-                        val name = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-                            ?: "Selected package"
-                        prepareLocalPackageReview(input, context.cacheDir, name, snapshot.modules)
+                    try {
+                        val displayName = LocalPackageName.resolve(context.contentResolver, selection.uri)
+                            ?: fallbackName
+                        Result.success(
+                            context.contentResolver.openInputStream(selection.uri)?.use { input ->
+                                prepareLocalPackageReview(
+                                    input,
+                                    context.cacheDir,
+                                    displayName,
+                                    snapshot.modules,
+                                )
+                            } ?: error(openFailed),
+                        )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        Result.failure(failure)
                     }
                 }
                 localQueue = localQueue.drop(1)
                 outcome.onSuccess { review ->
-                    localReview = LocalPendingPackage(uri, review)
+                    localReview = LocalPendingPackage(selection.uri, review)
                     localNotice = null
                 }.onFailure { failure ->
-                    localNotice = "Package review failed: ${failure.message ?: "Could not read the selected file."}"
+                    val detail = (failure as? LocalPackageException)?.let {
+                        resources.getString(localPackageErrorRes(it.error))
+                    } ?: readFailed
+                    localNotice = resources.getString(R.string.mgr_package_review_failed, detail)
                 }
             } finally {
                 localPreparing = false
@@ -1096,10 +1390,10 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
     }
 
     val status = when {
-        snapshot.serviceDown -> "Connect to the service to view modules."
+        snapshot.serviceDown -> stringResource(R.string.mgr_modules_connect)
         snapshot.moduleError != null -> snapshot.moduleError
-        sessionId == null -> "Open a manager session to view and manage packages."
-        snapshot.modules.isEmpty() -> "No packages installed."
+        sessionId == null -> stringResource(R.string.mgr_modules_open_session)
+        snapshot.modules.isEmpty() -> stringResource(R.string.mgr_modules_none)
         else -> null
     }
     if (status != null) {
@@ -1110,6 +1404,9 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
             val detail = row.detail
             val title = row.title
             val actionsEnabled = canEdit && module.enabled && !module.removePending
+            val enableDescription = stringResource(R.string.mgr_modules_enable_switch_desc, module.id)
+            val runActionDescription = stringResource(R.string.mgr_modules_run_action_desc, module.id)
+            val openWebUiDescription = stringResource(R.string.mgr_modules_open_webui_desc, module.id)
             SectionCard(null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -1118,14 +1415,17 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                             Text(module.id, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
                         if (module.metamodule) {
-                            Text("Metamodule · provides the module mount", fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                stringResource(R.string.mgr_modules_metamodule_badge),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
                         Text(
                             when {
-                                module.removePending -> "Removal pending"
-                                module.enabled -> "Enabled"
-                                module.state == "disabled" -> "Disabled"
+                                module.removePending -> stringResource(R.string.mgr_modules_removal_pending)
+                                module.enabled -> stringResource(R.string.mgr_modules_enabled)
+                                module.state == "disabled" -> stringResource(R.string.mgr_modules_disabled)
                                 else -> module.state
                             },
                             color = if (module.enabled) MaterialTheme.colorScheme.primary
@@ -1134,8 +1434,11 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                         )
                         val author = detail?.author?.takeIf { it.isNotBlank() }
                         Text(
-                            "Version ${row.version}" +
-                                (author?.let { " · $it" } ?: ""),
+                            if (author != null) {
+                                stringResource(R.string.mgr_modules_version_author, row.version, author)
+                            } else {
+                                stringResource(R.string.mgr_modules_version, row.version)
+                            },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         detail?.description?.takeIf { it.isNotBlank() }?.let { description ->
@@ -1148,29 +1451,40 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                             )
                         }
                         Text(
-                            detail?.sizeBytes?.let { "Storage ${formatByteSize(it)}" }
-                                ?: if (detail != null) "Storage size not reported by this backend" else "",
+                            detail?.sizeBytes?.let {
+                                stringResource(R.string.mgr_modules_storage, formatByteSize(it))
+                            } ?: if (detail != null) {
+                                stringResource(R.string.mgr_modules_storage_not_reported)
+                            } else {
+                                ""
+                            },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         detail?.updatedAt?.takeIf { it.isNotBlank() }?.let { updated ->
-                            Text("Updated $updated", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                stringResource(R.string.mgr_modules_updated, updated),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         if (module.metamodule) {
-                            Text("Metamodule · metamount.sh", color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.mgr_modules_metamodule_script), color = MaterialTheme.colorScheme.primary)
                         }
                         if (module.isZygisk) {
-                            Text("Zygisk provider · late-load", color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.mgr_modules_zygisk_late), color = MaterialTheme.colorScheme.primary)
                         }
                         if (module.isZygiskLegacyProvider) {
-                            Text("Legacy Zygisk provider", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.mgr_modules_zygisk_legacy), color = MaterialTheme.colorScheme.error)
                         }
                     }
                     Switch(
                         checked = module.enabled,
                         enabled = canEdit && !module.removePending,
                         onCheckedChange = { controller.setModuleEnabled(module.id, it) },
-                        modifier = Modifier.semantics { contentDescription = "Enable ${module.id}" },
+                        modifier = Modifier.semantics {
+                            contentDescription = enableDescription
+                        },
                     )
                 }
                 Row(
@@ -1185,7 +1499,7 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                         ) {
                             Icon(
                                 Icons.Outlined.Terminal,
-                                contentDescription = "Run action ${module.id}",
+                                contentDescription = runActionDescription,
                             )
                         }
                     }
@@ -1196,50 +1510,50 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Outlined.Wysiwyg,
-                                contentDescription = "Open WebUI ${module.id}",
+                                contentDescription = openWebUiDescription,
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("WebUI")
+                            Text(stringResource(R.string.mgr_modules_webui))
                         }
                     }
                     if (module.hasWebroot || module.hasAction) {
                         OutlinedButton(
                             onClick = { shortcutModule = module },
                             enabled = actionsEnabled,
-                        ) { Text("Shortcut") }
+                        ) { Text(stringResource(R.string.mgr_modules_shortcut)) }
                     }
                     if (module.removePending) {
                         OutlinedButton(
                             onClick = { controller.restoreModule(module.id) },
                             enabled = canEdit,
-                        ) { Text("Restore") }
+                        ) { Text(stringResource(R.string.mgr_modules_restore)) }
                     } else {
                         OutlinedButton(
                             onClick = { pendingRemoval = module.id },
                             enabled = canEdit,
-                        ) { Text("Remove") }
+                        ) { Text(stringResource(R.string.mgr_modules_remove)) }
                     }
                 }
             }
         }
     }
-    SectionCard("Manage modules") {
+    SectionCard(stringResource(R.string.mgr_modules_manage)) {
         Spacer(Modifier.height(8.dp))
         Button(
             onClick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
             enabled = canEdit,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Install session package(s) (.zip)")
+            Text(stringResource(R.string.mgr_modules_install_packages))
         }
         Text(
-            "Up to 128 MiB per package. Each package is reviewed before explicit confirmation, then installed sequentially.",
+            stringResource(R.string.mgr_modules_install_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (localPreparing) {
             Text(
-                "Validating package and preparing review…",
+                stringResource(R.string.mgr_modules_validating),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -1257,43 +1571,53 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
             enabled = !state.busy && !snapshot.serviceDown,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(if (sessionId == null) "Open manager session" else "Close session #$sessionId")
+            Text(
+                if (sessionId == null) stringResource(R.string.mgr_superuser_open_session)
+                else stringResource(R.string.mgr_modules_close_session, sessionId),
+            )
         }
     }
     Spacer(Modifier.height(12.dp))
 
-    SectionCard("Kernel modules") {
+    val kernelClipLabel = stringResource(R.string.mgr_modules_clip_label)
+    SectionCard(stringResource(R.string.mgr_modules_kernel_title)) {
         val inventory = snapshot.kernel
-        InfoRow("Kernel release", inventory.release ?: "Unavailable")
+        InfoRow(stringResource(R.string.mgr_modules_kernel_release), inventory.release ?: stringResource(R.string.mgr_overview_unavailable))
         val modules = inventory.modules
-        InfoRow("Loaded modules", when {
-            modules == null -> "Inventory unavailable"
-            modules.isEmpty() -> "None reported by /proc/modules"
-            else -> "${modules.size} reported by /proc/modules"
-        })
+        InfoRow(
+            stringResource(R.string.mgr_modules_loaded_modules),
+            when {
+                modules == null -> stringResource(R.string.mgr_modules_inventory_unavailable)
+                modules.isEmpty() -> stringResource(R.string.mgr_modules_none_proc)
+                else -> pluralStringResource(R.plurals.mgr_modules_reported_proc, modules.size, modules.size)
+            },
+        )
         if (!modules.isNullOrEmpty()) {
             Text(modules.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "Read-only inventory. For a signed-module test on a supported kernel, compare this list before and after loading.",
+            stringResource(R.string.mgr_modules_kernel_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (modules != null) {
+            val unavailable = stringResource(R.string.mgr_overview_unavailable)
             TextButton(onClick = {
                 val clipboard = context.getSystemService(ClipboardManager::class.java)
-                val text = listOf("Kernel: ${inventory.release ?: "unavailable"}", "Loaded modules: ${modules.size}")
-                    .plus(modules).joinToString("\n")
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Kernel module inventory", text))
-            }) { Text("Copy inventory") }
+                val text = listOf(
+                    resources.getString(R.string.mgr_modules_kernel_release_line, inventory.release ?: unavailable),
+                    resources.getString(R.string.mgr_modules_kernel_loaded_line, modules.size),
+                ).plus(modules).joinToString("\n")
+                clipboard?.setPrimaryClip(ClipData.newPlainText(kernelClipLabel, text))
+            }) { Text(stringResource(R.string.mgr_modules_copy_inventory)) }
         }
     }
     pendingRemoval?.let { id ->
         AlertDialog(
             onDismissRequest = { pendingRemoval = null },
-            title = { Text("Remove $id?") },
-            text = { Text("This marks the package for removal at the next root service start. You can restore it until then.") },
+            title = { Text(stringResource(R.string.mgr_modules_remove_title, id)) },
+            text = { Text(stringResource(R.string.mgr_modules_remove_text)) },
             confirmButton = {
                 TextButton(
                     enabled = canEdit,
@@ -1301,9 +1625,13 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                         pendingRemoval = null
                         controller.removeModule(id)
                     },
-                ) { Text("Remove") }
+                ) { Text(stringResource(R.string.mgr_modules_remove)) }
             },
-            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = { pendingRemoval = null }) {
+                    Text(stringResource(R.string.mgr_common_cancel))
+                }
+            },
         )
     }
     shortcutModule?.let { module ->
@@ -1320,7 +1648,7 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
             busy = state.busy,
             onCancel = {
                 localReview = null
-                localNotice = "Package install cancelled before changes were made."
+                localNotice = resources.getString(R.string.mgr_modules_cancelled)
             },
             onConfirm = {
                 localReview = null
@@ -1344,6 +1672,7 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
     val activity = view.context.findActivity()
     val full = state.webUiFullScreen
     val appearance = remember(view.context) { AppearancePreferences(view.context) }
+    val downloadUnsupported = stringResource(R.string.mgr_webui_download_unsupported)
     var webView by remember { mutableStateOf<WebView?>(null) }
     var pendingFiles by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -1370,14 +1699,24 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
         topBar = {
             if (!full) {
                 TopAppBar(
-                    title = { Text("WebUI · $id", fontWeight = FontWeight.SemiBold) },
+                    title = {
+                        Text(
+                            stringResource(R.string.mgr_webui_title, id),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    },
                     navigationIcon = {
                         IconButton(onClick = { controller.closeModuleWebUI() }) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Close WebUI")
+                            Icon(
+                                Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = stringResource(R.string.mgr_webui_close_desc),
+                            )
                         }
                     },
                     actions = {
-                        TextButton(onClick = { controller.closeModuleWebUI() }) { Text("Close") }
+                        TextButton(onClick = { controller.closeModuleWebUI() }) {
+                            Text(stringResource(R.string.mgr_common_close))
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
@@ -1393,7 +1732,7 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
         ) {
             val error = state.webUiError
             if (error != null) {
-                Text(error, Modifier.padding(16.dp))
+                Text(uiMessageText(error), Modifier.padding(16.dp))
             } else {
                 AndroidView(
                     factory = { ctx ->
@@ -1422,7 +1761,7 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
                                 "ksu",
                             )
                             setDownloadListener { _, _, _, _, _ ->
-                                Toast.makeText(ctx, "Downloads from module WebUI are not supported; no file was saved.", Toast.LENGTH_LONG).show()
+                                Toast.makeText(ctx, downloadUnsupported, Toast.LENGTH_LONG).show()
                             }
                             webViewClient = object : WebViewClient() {
                                 override fun doUpdateVisitedHistory(
@@ -1629,14 +1968,24 @@ fun ModuleActionScreen(state: UiState, controller: ManagerController) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Action · $id", fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Text(
+                        stringResource(R.string.mgr_action_title, id),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = { controller.closeModuleAction() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Close action")
+                        Icon(
+                            Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = stringResource(R.string.mgr_action_close_desc),
+                        )
                     }
                 },
                 actions = {
-                    TextButton(onClick = { controller.closeModuleAction() }) { Text("Close") }
+                    TextButton(onClick = { controller.closeModuleAction() }) {
+                        Text(stringResource(R.string.mgr_common_close))
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -1655,24 +2004,24 @@ fun ModuleActionScreen(state: UiState, controller: ManagerController) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text("Running action.sh…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.mgr_action_running), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(12.dp))
             }
             state.actionExit?.let { exit ->
                 Text(
-                    "Exit code $exit",
+                    stringResource(R.string.mgr_action_exit, exit),
                     fontWeight = FontWeight.SemiBold,
                     color = if (exit == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 )
                 Spacer(Modifier.height(8.dp))
             }
             state.actionError?.let { error ->
-                Text(error, color = MaterialTheme.colorScheme.error)
+                Text(uiMessageText(error), color = MaterialTheme.colorScheme.error)
                 Spacer(Modifier.height(8.dp))
             }
             Text(
-                state.actionOutput ?: if (state.actionRunning) "" else "No output.",
+                state.actionOutput ?: if (state.actionRunning) "" else stringResource(R.string.mgr_action_no_output),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
             )
@@ -1686,6 +2035,8 @@ fun ModuleActionScreen(state: UiState, controller: ManagerController) {
 private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
     val context = LocalContext.current
+    val resources = LocalResources.current
+
     val appearance = remember(context) { AppearancePreferences(context) }
     val lockPreferences = remember(context) { ManagerLockPreferences(context) }
     var webUiDebug by remember { mutableStateOf(appearance.webUiDebugLogging) }
@@ -1696,48 +2047,68 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
         val text = pendingArchive
         pendingArchive = null
         if (uri == null) {
-            exportNotice = "Diagnostics save cancelled."
+            exportNotice = resources.getString(R.string.mgr_diag_save_cancelled)
         } else if (text != null) {
             exportNotice = runCatching {
                 context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
                     output.write(text.toByteArray(Charsets.UTF_8))
                     output.flush()
-                } ?: error("Could not open the selected file.")
+                } ?: error(resources.getString(R.string.mgr_package_open_failed))
             }.fold(
-                onSuccess = { "Redacted diagnostics saved." },
-                onFailure = { error -> "Could not save diagnostics: ${error.message ?: "write failed."}" },
+                onSuccess = { resources.getString(R.string.mgr_diag_saved) },
+                onFailure = { error ->
+                    resources.getString(
+                        R.string.mgr_diag_save_failed,
+                        error.message ?: resources.getString(R.string.mgr_diag_write_failed),
+                    )
+                },
             )
         }
     }
     ServiceBanner(snapshot) { controller.refresh() }
 
-    SectionCard("Live device facts") {
+    SectionCard(stringResource(R.string.mgr_diag_live_facts)) {
         if (snapshot.serviceDown) {
-            Text("Root service status unavailable — diagnostics cannot be read.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.mgr_diag_unavailable), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             InfoRow(
-                "SELinux",
+                stringResource(R.string.mgr_selinux_title),
                 snapshot.selinux,
                 if (snapshot.selinuxState.effectivePermissive) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.onSurface,
             )
-            InfoRow("srmd uid", snapshot.diag?.euid?.toString() ?: "unknown")
-            InfoRow("Client UID", snapshot.actorUid.takeIf { it >= 0 }?.toString() ?: "Unavailable")
+            InfoRow(stringResource(R.string.mgr_diag_srmd_uid), snapshot.diag?.euid?.toString() ?: stringResource(R.string.mgr_common_unknown))
             InfoRow(
-                "GhostLock session",
-                if (snapshot.sessionLive) "Active" + snapshot.sessionPid.takeIf { it.isNotBlank() }
-                    ?.let { " · service PID $it" }.orEmpty() else "Inactive",
+                stringResource(R.string.mgr_diag_client_uid),
+                snapshot.actorUid.takeIf { it >= 0 }?.toString() ?: stringResource(R.string.mgr_overview_unavailable),
+            )
+            InfoRow(
+                stringResource(R.string.mgr_diag_ghostlock_session),
+                if (snapshot.sessionLive) {
+                    val pid = if (snapshot.sessionPid.isNotBlank()) {
+                        " · " + stringResource(R.string.mgr_diag_service_pid, snapshot.sessionPid)
+                    } else {
+                        ""
+                    }
+                    stringResource(R.string.mgr_diag_active) + pid
+                } else {
+                    stringResource(R.string.mgr_diag_inactive)
+                },
                 if (snapshot.sessionLive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            InfoRow("sessions", snapshot.diag?.sessions?.toString() ?: snapshot.sessions.size.toString())
+            InfoRow(stringResource(R.string.mgr_diag_sessions), snapshot.diag?.sessions?.toString() ?: snapshot.sessions.size.toString())
             val probe = snapshot.probe
-            InfoRow("mount probe", when {
-                probe == null -> "no result"
-                probe.refused -> "refused: ${probe.why}"
-                else -> "mounted=${probe.mounted} skipped=${probe.skipped}"
-            }, if (probe?.refused == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-            InfoRow("db", snapshot.diag?.db ?: "-")
-            InfoRow("session ttl", snapshot.diag?.ttl?.toString() ?: "-")
+            InfoRow(
+                stringResource(R.string.mgr_diag_mount_probe),
+                when {
+                    probe == null -> stringResource(R.string.mgr_diag_no_result)
+                    probe.refused -> stringResource(R.string.mgr_diag_refused, probe.why)
+                    else -> stringResource(R.string.mgr_diag_mounted_skipped, probe.mounted, probe.skipped)
+                },
+                if (probe?.refused == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+            InfoRow(stringResource(R.string.mgr_diag_db), snapshot.diag?.db ?: "-")
+            InfoRow(stringResource(R.string.mgr_diag_session_ttl), snapshot.diag?.ttl?.toString() ?: "-")
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -1745,12 +2116,15 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     DeviceControls(state, controller)
     Spacer(Modifier.height(12.dp))
 
-    SectionCard("Developer diagnostics") {
+    SectionCard(stringResource(R.string.mgr_diag_developer)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("WebUI debug logging", fontWeight = FontWeight.Medium)
-                Text("Off by default. Enables console, asset and command logs for module WebUI.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.mgr_diag_webui_debug), fontWeight = FontWeight.Medium)
+                Text(
+                    stringResource(R.string.mgr_diag_webui_debug_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Switch(
                 checked = webUiDebug,
@@ -1763,54 +2137,74 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
-    SectionCard("Zygisk injection") {
+    SectionCard(stringResource(R.string.mgr_diag_zygisk_injection)) {
         val zygisk = snapshot.zygisk
         val zs = zygisk.status
         if (snapshot.serviceDown) {
             Text(
-                "Root service status unavailable — Zygisk injection state cannot be read.",
+                stringResource(R.string.mgr_diag_zygisk_unavailable),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             ProviderStatus(snapshot, detailed = true)
             InfoRow(
-                "SELinux effective permission",
+                stringResource(R.string.mgr_diag_selinux_effective),
                 snapshot.selinuxState.display,
                 if (zygisk.selinuxEffectivePermissive) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.onSurface,
             )
             if (!zygisk.rootExecAvailable) {
                 InfoRow(
-                    "Root executor",
-                    "Unavailable — srmd needs the root executor to start or stop Zygisk",
+                    stringResource(R.string.mgr_diag_root_executor),
+                    stringResource(R.string.mgr_diag_root_executor_unavailable),
                     MaterialTheme.colorScheme.error,
                 )
             }
             if (zygisk.detail.isNotBlank()) {
-                InfoRow("Detail", zygisk.detail, MaterialTheme.colorScheme.onSurfaceVariant)
+                InfoRow(stringResource(R.string.mgr_diag_detail), zygisk.detail, MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (zygisk.legacyProviders.isNotEmpty()) {
                 InfoRow(
-                    "Legacy providers",
-                    zygisk.legacyProviders.joinToString(", ") + " · no late-load.sh (skipped)",
+                    stringResource(R.string.mgr_diag_legacy_providers),
+                    zygisk.legacyProviders.joinToString(", ") + " · " + stringResource(R.string.mgr_diag_legacy_skipped),
                     MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (zs.available) {
-                InfoRow("Monitor", "${zs.monitorStatus.ifEmpty { "-" }} · socket ${zs.monitorSocket.ifEmpty { "-" }}")
-                InfoRow("Zygote 64", zs.zygote64Status.ifEmpty { "-" } + zs.zygote64Pid.takeIf { it.isNotEmpty() }?.let { " · pid $it" }.orEmpty())
-                if (zs.zygote32Pid.isNotEmpty()) InfoRow("Zygote 32", "pid ${zs.zygote32Pid}")
-                InfoRow("Daemon 64", zs.daemon64Status.ifEmpty { "-" })
-                if (zs.initTracerPid.isNotEmpty()) InfoRow("Init tracer pid", zs.initTracerPid)
-                if (zs.initAgent.isNotEmpty()) InfoRow("Init agent", zs.initAgent)
-                if (zs.rootImplementation.isNotEmpty()) InfoRow("Root implementation", zs.rootImplementation)
-                if (zs.version.isNotEmpty()) InfoRow("Provider version", zs.version)
+                InfoRow(
+                    stringResource(R.string.mgr_diag_monitor),
+                    stringResource(
+                        R.string.mgr_diag_monitor_line,
+                        zs.monitorStatus.ifEmpty { "-" },
+                        zs.monitorSocket.ifEmpty { "-" },
+                    ),
+                )
+                val zygotePid = if (zs.zygote64Pid.isNotEmpty()) {
+                    " · " + stringResource(R.string.mgr_diag_zygote_pid, zs.zygote64Pid)
+                } else {
+                    ""
+                }
+                InfoRow(
+                    stringResource(R.string.mgr_diag_zygote64),
+                    zs.zygote64Status.ifEmpty { "-" } + zygotePid,
+                )
+                if (zs.zygote32Pid.isNotEmpty()) {
+                    InfoRow(
+                        stringResource(R.string.mgr_diag_zygote32),
+                        stringResource(R.string.mgr_diag_pid, zs.zygote32Pid),
+                    )
+                }
+                InfoRow(stringResource(R.string.mgr_diag_daemon64), zs.daemon64Status.ifEmpty { "-" })
+                if (zs.initTracerPid.isNotEmpty()) InfoRow(stringResource(R.string.mgr_diag_init_tracer), zs.initTracerPid)
+                if (zs.initAgent.isNotEmpty()) InfoRow(stringResource(R.string.mgr_diag_init_agent), zs.initAgent)
+                if (zs.rootImplementation.isNotEmpty()) InfoRow(stringResource(R.string.mgr_diag_root_implementation), zs.rootImplementation)
+                if (zs.version.isNotEmpty()) InfoRow(stringResource(R.string.mgr_diag_provider_version), zs.version)
                 val names = zs.moduleNames
                 val count = zs.modulesCount.toIntOrNull()?.takeIf { it >= 0 }
                 if (count != null || names.isNotEmpty()) {
                     InfoRow(
-                        "Modules reported by provider",
+                        stringResource(R.string.mgr_diag_modules_provider),
                         listOfNotNull(count?.toString(), names.takeIf { it.isNotEmpty() }?.joinToString())
                             .joinToString(" · "),
                     )
@@ -1818,7 +2212,7 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
             }
             if (zygisk.umountPackages.isNotEmpty()) {
                 InfoRow(
-                    "Umount modules for",
+                    stringResource(R.string.mgr_diag_umount_for),
                     zygisk.umountPackages.joinToString(", "),
                     MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1833,22 +2227,23 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                     onClick = { controller.startZygiskInjection() },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(if (zygisk.injected) "Re-run Zygisk" else "Start Zygisk")
+                    Text(
+                        stringResource(
+                            if (zygisk.injected) R.string.mgr_diag_rerun_zygisk
+                            else R.string.mgr_diag_start_zygisk,
+                        ),
+                    )
                 }
                 OutlinedButton(
                     enabled = !state.busy && zygisk.canStop && zygisk.rootExecAvailable,
                     onClick = { controller.stopZygiskInjection() },
                 ) {
-                    Text("Stop Zygisk")
+                    Text(stringResource(R.string.mgr_diag_stop_zygisk))
                 }
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "Start runs one srmd transaction (srm zygisk start): validate firmware and the root session, " +
-                    "select one compatible provider adapter, merge and validate its sepolicy.rule, apply the " +
-                    "effective-permissive policy, mount the module overlay, start the provider and wait for bounded " +
-                    "confirmation. Failure rolls back the provider and overlay. The supervisor tracks monitor, daemon, " +
-                    "Zygote PID and SELinux state. Set Umount modules on an app to hide the overlay from that app.",
+                stringResource(R.string.mgr_diag_zygisk_help),
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1856,21 +2251,24 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
-    SectionCard("BPF trace diagnostic") {
+    SectionCard(stringResource(R.string.mgr_diag_bpf_title)) {
         val bpf = snapshot.bpfDiag
         if (snapshot.serviceDown) {
             Text(
-                "Root service status unavailable — the BPF diagnostic cannot be read.",
+                stringResource(R.string.mgr_diag_bpf_unavailable),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             InfoRow(
-                "State",
+                stringResource(R.string.mgr_diag_state),
                 when {
-                    bpf.running -> "running · pid ${bpf.pid}"
-                    bpf.failed -> "error · ${bpf.error.ifBlank { "unknown" }}"
-                    else -> "stopped"
+                    bpf.running -> stringResource(R.string.mgr_diag_running_pid, bpf.pid)
+                    bpf.failed -> stringResource(
+                        R.string.mgr_diag_error_detail,
+                        if (bpf.error.isBlank()) stringResource(R.string.mgr_common_unknown) else bpf.error,
+                    )
+                    else -> stringResource(R.string.mgr_diag_stopped)
                 },
                 when {
                     bpf.running -> MaterialTheme.colorScheme.primary
@@ -1878,17 +2276,29 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                     else -> MaterialTheme.colorScheme.onSurface
                 },
             )
-            InfoRow("Helper", if (bpf.helperPresent) "installed" else "not installed")
-            InfoRow("Samples", "${bpf.samples} total · ${bpf.matches} own getuid")
+            InfoRow(
+                stringResource(R.string.mgr_diag_helper),
+                if (bpf.helperPresent) stringResource(R.string.mgr_diag_installed)
+                else stringResource(R.string.mgr_diag_not_installed),
+            )
+            InfoRow(
+                stringResource(R.string.mgr_diag_samples),
+                stringResource(R.string.mgr_diag_samples_line, bpf.samples, bpf.matches),
+            )
             if (bpf.lastComm.isNotEmpty()) {
                 InfoRow(
-                    "Last sample",
-                    "syscall ${bpf.lastSyscall} · pid ${bpf.lastPid} · tid ${bpf.lastTid} · ${bpf.lastComm}",
+                    stringResource(R.string.mgr_diag_last_sample),
+                    stringResource(
+                        R.string.mgr_diag_last_sample_line,
+                        bpf.lastSyscall,
+                        bpf.lastPid,
+                        bpf.lastTid,
+                        bpf.lastComm,
+                    ),
                 )
             }
             Text(
-                "Read-only tracepoint raw_syscalls:sys_enter on CPU 0. The helper reads the current task name with " +
-                    "probe_read and sends it through a perf ring buffer. Stop removes the helper and closes its kernel objects.",
+                stringResource(R.string.mgr_diag_bpf_help),
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1897,19 +2307,19 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                 Button(
                     enabled = !state.busy && !bpf.running && bpf.helperPresent,
                     onClick = { controller.startBpfDiag() },
-                ) { Text("Start") }
+                ) { Text(stringResource(R.string.mgr_diag_start)) }
                 OutlinedButton(
                     enabled = !state.busy && bpf.running,
                     onClick = { controller.stopBpfDiag() },
-                ) { Text("Stop") }
+                ) { Text(stringResource(R.string.mgr_diag_stop)) }
             }
         }
     }
     Spacer(Modifier.height(12.dp))
 
-    SectionCard("Diagnostics archive") {
+    SectionCard(stringResource(R.string.mgr_diag_archive_title)) {
         Text(
-            "Redacted preview with build identity, device facts, Manager configuration, dependency status, service state, capabilities, inventory counts and errors. It works while the service is offline.",
+            stringResource(R.string.mgr_diag_archive_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1942,12 +2352,12 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                     "module_inventory" to if (snapshot.moduleError == null && state.sessionId != null) "available" else "unavailable",
                 ),
             )
-        }) { Text("Preview redacted archive") }
+        }) { Text(stringResource(R.string.mgr_diag_preview_archive)) }
     }
     archive?.let { text ->
         AlertDialog(
             onDismissRequest = { archive = null },
-            title = { Text("Diagnostics preview") },
+            title = { Text(stringResource(R.string.mgr_diag_preview_title)) },
             text = {
                 SelectionContainer {
                     Text(text, Modifier.verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
@@ -1958,18 +2368,25 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                     TextButton(onClick = {
                         pendingArchive = text
                         archiveSaver.launch("phantomsu-diagnostics.txt")
-                    }) { Text("Save") }
+                    }) { Text(stringResource(R.string.mgr_action_save)) }
                     TextButton(onClick = {
+                        val subject = resources.getString(R.string.mgr_diag_share_subject)
                         val send = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "PhantomSU diagnostics")
+                            putExtra(Intent.EXTRA_SUBJECT, subject)
                             putExtra(Intent.EXTRA_TEXT, text)
                         }
-                        runCatching { context.startActivity(Intent.createChooser(send, "Share diagnostics")) }
-                    }) { Text("Share") }
+                        runCatching {
+                            context.startActivity(
+                                Intent.createChooser(send, resources.getString(R.string.mgr_diag_share_chooser)),
+                            )
+                        }
+                    }) { Text(stringResource(R.string.mgr_action_share)) }
                 }
             },
-            dismissButton = { TextButton(onClick = { archive = null }) { Text("Close") } },
+            dismissButton = {
+                TextButton(onClick = { archive = null }) { Text(stringResource(R.string.mgr_common_close)) }
+            },
         )
     }
     Spacer(Modifier.height(12.dp))
@@ -1980,6 +2397,8 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
 @Composable
 private fun UpdateLaunchEffect() {
     val context = LocalContext.current
+    val resources = LocalResources.current
+
     val prefs = remember(context) { com.srm.manager.data.UpdatePreferences(context) }
     LaunchedEffect(prefs) {
         val now = System.currentTimeMillis()
@@ -2011,6 +2430,8 @@ private fun AboutScreen(state: UiState) {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
+    val resources = LocalResources.current
+
     val updatePrefs = remember(context) { com.srm.manager.data.UpdatePreferences(context) }
     val updateDir = remember(context) { File(context.cacheDir, "updates") }
     var checking by remember { mutableStateOf(false) }
@@ -2037,34 +2458,40 @@ private fun AboutScreen(state: UiState) {
     val checkedLabel = if (lastSuccess > 0L) {
         java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
             .format(java.util.Date(lastSuccess))
-    } else "Never"
-    SectionCard("Root service") {
-        InfoRow("Connection", ServiceText.headline(state.snapshot.service))
+    } else stringResource(R.string.mgr_about_never)
+    SectionCard(stringResource(R.string.mgr_about_root_service)) {
+        InfoRow(stringResource(R.string.mgr_about_connection), serviceHeadline(state.snapshot.service))
         val ttl = state.snapshot.diag?.takeUnless { state.snapshot.serviceDown }?.ttl
-        InfoRow("Session timeout", ttl?.let { "$it seconds" } ?: "Unavailable")
+        InfoRow(
+            stringResource(R.string.mgr_about_session_timeout),
+            if (ttl != null) stringResource(R.string.mgr_about_seconds, ttl)
+            else stringResource(R.string.mgr_overview_unavailable),
+        )
     }
     Spacer(Modifier.height(12.dp))
 
-    SectionCard("About PhantomSU") {
-        InfoRow("App version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-        InfoRow("Manager UID", android.os.Process.myUid().toString())
-        InfoRow("ABI list", android.os.Build.SUPPORTED_ABIS.joinToString())
-        InfoRow("Backend", "SRM userspace service")
+    SectionCard(stringResource(R.string.mgr_about_about_app)) {
+        InfoRow(stringResource(R.string.mgr_about_app_version), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        InfoRow(stringResource(R.string.mgr_about_manager_uid), android.os.Process.myUid().toString())
+        InfoRow(stringResource(R.string.mgr_about_abi_list), android.os.Build.SUPPORTED_ABIS.joinToString())
+        InfoRow(stringResource(R.string.mgr_about_backend), stringResource(R.string.mgr_about_backend_value))
         Spacer(Modifier.height(8.dp))
         Text(
-            "Enabled packages are visible inside managed SRM sessions. Sessions end at reboot. " +
-                "The audited stock SM-G986U1 firmware requires trusted signatures for kernel modules.",
+            stringResource(R.string.mgr_about_app_note),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     Spacer(Modifier.height(12.dp))
-    SectionCard("Manager updates") {
+    SectionCard(stringResource(R.string.mgr_about_updates)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Check on launch")
-                Text("At most once every 6 hours; opt-in.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.mgr_about_check_on_launch))
+                Text(
+                    stringResource(R.string.mgr_about_check_on_launch_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Switch(checked = checkOnLaunch, onCheckedChange = {
                 checkOnLaunch = it
@@ -2073,9 +2500,12 @@ private fun AboutScreen(state: UiState) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Include pre-release builds")
-                Text("Uses the pre-release channel; stable remains the default.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.mgr_about_prereleases))
+                Text(
+                    stringResource(R.string.mgr_about_prereleases_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Switch(checked = includePrereleases, onCheckedChange = {
                 includePrereleases = it
@@ -2109,9 +2539,9 @@ private fun AboutScreen(state: UiState) {
                             }
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             updateResult = UpdateResult(
-                                com.srm.manager.data.UpdateState.CANCELLED,
+                                UpdateState.CANCELLED,
                                 BuildConfig.VERSION_NAME,
-                                message = "Update check cancelled.",
+                                message = "",
                             )
                         } finally {
                             checking = false
@@ -2119,43 +2549,67 @@ private fun AboutScreen(state: UiState) {
                         }
                     }
                 },
-            ) { Text(if (checking) "Checking…" else "Check for updates") }
-            if (checking) TextButton(onClick = { checkJob?.cancel(); checkJob = null }) { Text("Cancel") }
+            ) {
+                Text(
+                    stringResource(
+                        if (checking) R.string.mgr_about_checking else R.string.mgr_about_check_updates,
+                    ),
+                )
+            }
+            if (checking) {
+                TextButton(onClick = { checkJob?.cancel(); checkJob = null }) {
+                    Text(stringResource(R.string.mgr_action_cancel))
+                }
+            }
         }
-        Text("Last successful check: $checkedLabel", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            stringResource(R.string.mgr_about_last_check, checkedLabel),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         updateResult?.let { result ->
-            val isError = result.state !in setOf(
-                com.srm.manager.data.UpdateState.UPDATE_AVAILABLE,
-                com.srm.manager.data.UpdateState.CURRENT,
+            val isError = result.state !in setOf(UpdateState.UPDATE_AVAILABLE, UpdateState.CURRENT)
+            Text(
+                updateStateMessage(result.state),
+                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
-            Text(result.message, color = if (isError) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurface)
             result.latest?.let { release ->
                 Text(
-                    if (release.prerelease) "Channel: Pre-release" else "Channel: Stable",
+                    stringResource(
+                        if (release.prerelease) R.string.mgr_about_channel_prerelease
+                        else R.string.mgr_about_channel_stable,
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (result.state == com.srm.manager.data.UpdateState.UPDATE_AVAILABLE) {
+                if (result.state == UpdateState.UPDATE_AVAILABLE) {
                     val asset = selectUpdateAsset(release, "arm64-v8a")
                     if (asset == null) {
                         Text(
-                            "This release does not contain exactly one PhantomSU-arm64-v8a-release.apk with a valid SHA-256 digest. Open the release page to download it manually.",
+                            stringResource(R.string.mgr_about_apk_missing),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                     } else {
-                        Text("Package: ${updateAssetLabel(asset)}", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            stringResource(R.string.mgr_about_package, updateAssetLabel(asset)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         if (downloading) {
                             val fraction = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
                             LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                             Text(
-                                "Downloading… ${formatByteSize(downloadedBytes)} / ${formatByteSize(totalBytes)}",
+                                stringResource(
+                                    R.string.mgr_about_downloading,
+                                    formatByteSize(downloadedBytes),
+                                    formatByteSize(totalBytes),
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            TextButton(onClick = { downloadJob?.cancel(); downloadJob = null }) { Text("Cancel download") }
+                            TextButton(onClick = { downloadJob?.cancel(); downloadJob = null }) {
+                                Text(stringResource(R.string.mgr_about_cancel_download))
+                            }
                         } else if (verifiedApk == null) {
                             Button(onClick = {
                                 updateNotice = null
@@ -2175,41 +2629,51 @@ private fun AboutScreen(state: UiState) {
                                         }
                                         if (verifyError != null) {
                                             withContext(Dispatchers.IO) { file.delete() }
-                                            reportUpdate(verifyError, true)
+                                            reportUpdate(upgradeErrorText(context, verifyError), true)
                                         } else {
                                             verifiedApk = file
-                                            reportUpdate("Update downloaded. SHA-256 digest and signing certificate verified.")
+                                            reportUpdate(resources.getString(R.string.mgr_about_update_verified))
                                         }
                                     } catch (cancelled: CancellationException) {
-                                        updateNotice = "Update download cancelled. Partial file removed."
+                                        updateNotice = resources.getString(R.string.mgr_about_download_cancelled)
                                         throw cancelled
                                     } catch (failure: Exception) {
-                                        reportUpdate("Download failed: ${failure.message ?: "unknown error"}", true)
+                                        reportUpdate(
+                                            resources.getString(
+                                                R.string.mgr_about_download_failed,
+                                                failure.message ?: resources.getString(R.string.mgr_about_unknown_error),
+                                            ),
+                                            true,
+                                        )
                                     } finally {
                                         downloading = false
                                         downloadJob = null
                                     }
                                 }
-                            }) { Text("Download update") }
+                            }) { Text(stringResource(R.string.mgr_about_download_update)) }
                             Text(
-                                "The download uses public HTTPS. The APK is checked against the release SHA-256 digest and the installed Manager signing certificate before install is offered.",
+                                stringResource(R.string.mgr_about_download_note),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else {
-                            Button(onClick = { installConfirm = verifiedApk }) { Text("Install update") }
+                            Button(onClick = { installConfirm = verifiedApk }) {
+                                Text(stringResource(R.string.mgr_about_install_update))
+                            }
                             TextButton(onClick = {
                                 clearUpdateCache()
                                 verifiedApk = null
                                 downloadedBytes = 0L
-                                updateNotice = "Downloaded update file removed."
-                            }) { Text("Delete downloaded file") }
+                                updateNotice = resources.getString(R.string.mgr_about_update_file_removed)
+                            }) { Text(stringResource(R.string.mgr_about_delete_downloaded)) }
                         }
                     }
                 }
             }
             result.latest?.releaseUrl?.let { url ->
-                TextButton(onClick = { uriHandler.openUri(url) }) { Text("Open release page") }
+                TextButton(onClick = { uriHandler.openUri(url) }) {
+                    Text(stringResource(R.string.mgr_about_open_release))
+                }
             }
             if (!result.latest?.notes.isNullOrBlank()) {
                 Text(result.latest?.notes.orEmpty(), style = MaterialTheme.typography.bodySmall)
@@ -2220,8 +2684,7 @@ private fun AboutScreen(state: UiState) {
                 else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         }
         Text(
-            "Temporary test builds are not upgrade-compatible unless the signing certificate matches. " +
-                "The Android installer verifies package identity, version and signer compatibility.",
+            stringResource(R.string.mgr_about_test_builds_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -2230,14 +2693,18 @@ private fun AboutScreen(state: UiState) {
         val release = updateResult?.latest
         AlertDialog(
             onDismissRequest = { installConfirm = null },
-            title = { Text("Open the package installer?") },
+            title = { Text(stringResource(R.string.mgr_about_installer_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Version ${release?.version ?: "unknown"} is ready to install.")
-                    Text("SHA-256 digest and signing certificate were verified before this step.")
                     Text(
-                        "Android will ask you to confirm the installation. Existing app data is kept on upgrade. " +
-                            "No silent install is performed.",
+                        stringResource(
+                            R.string.mgr_about_install_version,
+                            release?.version ?: stringResource(R.string.mgr_common_unknown),
+                        ),
+                    )
+                    Text(stringResource(R.string.mgr_about_install_verified))
+                    Text(
+                        stringResource(R.string.mgr_about_install_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -2247,25 +2714,43 @@ private fun AboutScreen(state: UiState) {
                 TextButton(onClick = {
                     if (!ManagerUpdateInstaller.canRequestInstalls(context)) {
                         reportUpdate(
-                            "Allow PhantomSU to install unknown apps in Android settings, then try again.",
+                            resources.getString(R.string.mgr_about_allow_unknown),
                             true,
                         )
                         runCatching {
                             context.startActivity(ManagerUpdateInstaller.unknownSourcesSettingsIntent(context))
-                        }.onFailure { reportUpdate("Could not open install settings: ${it.message}", true) }
+                        }.onFailure {
+                            reportUpdate(
+                                resources.getString(
+                                    R.string.mgr_about_open_settings_failed,
+                                    it.message ?: resources.getString(R.string.mgr_about_unknown_error),
+                                ),
+                                true,
+                            )
+                        }
                     } else {
                         runCatching { context.startActivity(ManagerUpdateInstaller.installerIntent(context, file)) }
                             .onSuccess {
                                 installConfirm = null
-                                reportUpdate("Package installer opened. Confirm the installation there.")
+                                reportUpdate(resources.getString(R.string.mgr_about_installer_opened))
                             }
                             .onFailure {
-                                reportUpdate("Could not open the package installer: ${it.message ?: "unknown error"}", true)
+                                reportUpdate(
+                                    resources.getString(
+                                        R.string.mgr_about_installer_failed,
+                                        it.message ?: resources.getString(R.string.mgr_about_unknown_error),
+                                    ),
+                                    true,
+                                )
                             }
                     }
-                }) { Text("Open installer") }
+                }) { Text(stringResource(R.string.mgr_about_open_installer)) }
             },
-            dismissButton = { TextButton(onClick = { installConfirm = null }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = { installConfirm = null }) {
+                    Text(stringResource(R.string.mgr_common_cancel))
+                }
+            },
         )
     }
 }
@@ -2273,6 +2758,8 @@ private fun AboutScreen(state: UiState) {
 @Composable
 private fun AppPicker(state: UiState, controller: ManagerController, close: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
+
     val lifecycleOwner = LocalLifecycleOwner.current
     val source = remember(context) { AndroidAppPackageSource(context) }
     var revision by remember { mutableStateOf(0) }
@@ -2350,72 +2837,125 @@ private fun AppPicker(state: UiState, controller: ManagerController, close: () -
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Superuser", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 2)
+                    Text(
+                        stringResource(R.string.mgr_picker_title),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 2,
+                    )
                     IconButton(onClick = { actionError = null; revision++; controller.refresh() }) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "Refresh")
+                        Icon(
+                            Icons.Outlined.Refresh,
+                            contentDescription = stringResource(R.string.mgr_picker_refresh_desc),
+                        )
                     }
                     IconButton(onClick = close) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close")
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.mgr_picker_close_desc),
+                        )
                     }
                 }
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Search apps by name, package or UID") },
+                    label = { Text(stringResource(R.string.mgr_picker_search)) },
                     trailingIcon = if (query.isEmpty()) null else {
-                        { TextButton(onClick = { query = "" }) { Text("Clear") } }
+                        { TextButton(onClick = { query = "" }) { Text(stringResource(R.string.mgr_action_clear)) } }
                     })
                 FilterChip(selected = showSystem, onClick = { showSystem = !showSystem },
-                    label = { Text("Show system apps") })
+                    label = { Text(stringResource(R.string.mgr_picker_show_system)) })
                 Text(
-                    "Android user 0 only. Work profiles are not supported; existing grants are managed on the Superuser page.",
+                    stringResource(R.string.mgr_picker_user0_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (filter.active) {
+                    val filterDescription = listOfNotNull(
+                        filter.query.trim().takeIf { it.isNotEmpty() }?.let {
+                            stringResource(R.string.mgr_apps_filter_search, it)
+                        },
+                        stringResource(R.string.mgr_apps_filter_system).takeIf { filter.showSystem },
+                    ).joinToString(" · ")
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Active filters: ${filter.description}",
+                            stringResource(R.string.mgr_picker_active_filters, filterDescription),
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
-                        TextButton(onClick = { query = ""; showSystem = false }) { Text("Reset filters") }
+                        TextButton(onClick = { query = ""; showSystem = false }) {
+                            Text(stringResource(R.string.mgr_picker_reset_filters))
+                        }
                     }
                 }
                 actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (snapshot.serviceDown || !snapshot.sessionLive) {
-                    Text("A live root session is required to change access.")
+                    Text(stringResource(R.string.mgr_picker_live_session_required))
                 }
                 when (val result = discovery) {
                     null -> Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text("Reading installed apps…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            stringResource(R.string.mgr_picker_reading),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     is AppDiscovery.Failed -> {
-                        Text(result.message, color = MaterialTheme.colorScheme.error)
-                        Button(onClick = { actionError = null; revision++ }) { Text("Retry") }
+                        Text(stringResource(R.string.mgr_apps_load_error), color = MaterialTheme.colorScheme.error)
+                        Button(onClick = { actionError = null; revision++ }) {
+                            Text(stringResource(R.string.mgr_picker_retry))
+                        }
                     }
                     is AppDiscovery.Ready -> {
                         val matches = remember(result.apps, query, showSystem) {
                             filterInstalledApps(result.apps, query, showSystem)
                         }
                         val hiddenSystem = if (showSystem) 0 else result.apps.count { it.system }
+                        val eligibleText = pluralStringResource(
+                            R.plurals.mgr_apps_eligible_count,
+                            result.apps.size,
+                            result.apps.size,
+                        )
+                        val shownText = pluralStringResource(
+                            R.plurals.mgr_apps_shown_count,
+                            matches.size,
+                            matches.size,
+                        )
+                        val hiddenText = if (hiddenSystem > 0) {
+                            pluralStringResource(R.plurals.mgr_apps_system_hidden, hiddenSystem, hiddenSystem)
+                        } else {
+                            ""
+                        }
+                        val disabledText = if (result.excludedDisabled > 0) {
+                            pluralStringResource(
+                                R.plurals.mgr_apps_disabled_excluded,
+                                result.excludedDisabled,
+                                result.excludedDisabled,
+                            )
+                        } else {
+                            ""
+                        }
+                        val summary = listOf(eligibleText, shownText, hiddenText, disabledText)
+                            .filter { it.isNotEmpty() }
+                            .joinToString(" · ")
                         Text(
-                            "${result.apps.size} eligible apps · ${matches.size} shown" +
-                                (if (hiddenSystem > 0) " · $hiddenSystem system apps hidden" else "") +
-                                (if (result.excludedDisabled > 0) " · ${result.excludedDisabled} disabled excluded" else ""),
+                            summary,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (result.apps.isEmpty()) {
                             Text(
-                                "No eligible apps found for Android user 0. Disabled apps, other users, " +
-                                    "work profiles and protected system UIDs are excluded.",
+                                stringResource(R.string.mgr_picker_no_eligible),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else if (matches.isEmpty()) {
-                            Text("No apps match these filters.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Button(onClick = { query = ""; showSystem = false }) { Text("Reset filters") }
+                            Text(
+                                stringResource(R.string.mgr_picker_no_matches),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Button(onClick = { query = ""; showSystem = false }) {
+                                Text(stringResource(R.string.mgr_picker_reset_filters))
+                            }
                         } else {
                             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(matches, key = { it.identity }) { item ->
@@ -2437,14 +2977,24 @@ private fun AppPicker(state: UiState, controller: ManagerController, close: () -
                                                 Text(item.displayName, style = MaterialTheme.typography.titleMedium,
                                                     fontWeight = FontWeight.Bold)
                                                 Text(item.packageName, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                val uidLine = stringResource(R.string.mgr_picker_uid, item.uid)
+                                                val sharesLine = if (siblings.isNotEmpty()) {
+                                                    stringResource(
+                                                        R.string.mgr_picker_shares_uid,
+                                                        siblings.joinToString(", "),
+                                                    )
+                                                } else {
+                                                    null
+                                                }
+                                                val manageLine = if (existing) {
+                                                    stringResource(R.string.mgr_picker_manage_superuser)
+                                                } else {
+                                                    null
+                                                }
+                                                val details = listOfNotNull(uidLine, sharesLine, manageLine)
+                                                    .joinToString(" · ")
                                                 Text(
-                                                    buildString {
-                                                        append("UID ${item.uid}")
-                                                        if (siblings.isNotEmpty()) {
-                                                            append(" · shares UID with ${siblings.joinToString(", ")}")
-                                                        }
-                                                        if (existing) append(" · Manage on Superuser page")
-                                                    },
+                                                    details,
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = MaterialTheme.colorScheme.primary,
                                                 )

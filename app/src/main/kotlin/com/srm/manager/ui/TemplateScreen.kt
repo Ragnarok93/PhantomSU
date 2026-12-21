@@ -1,7 +1,8 @@
 package com.srm.manager.ui
 
+import android.content.Context
+import android.content.res.Resources
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -30,16 +31,110 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ghostlock.app.R
 import com.ghostlock.app.ui.PhantomGroup
 import com.srm.manager.data.PermissionTemplate
 import com.srm.manager.data.PermissionTemplateCodec
 import com.srm.manager.data.TemplateStore
 import com.srm.manager.data.compareTemplateState
-import com.srm.manager.data.supportedTemplateFieldSummary
 import java.io.ByteArrayOutputStream
+
+private class TemplateLocalizedIoException(message: String) : Exception(message)
+
+internal fun templateValidationTextOrNull(context: Context, message: String): String? {
+    val text = message.trim()
+    val exact = when (text) {
+        "Template id must be 1-64 safe characters." -> R.string.mgr_tpl_err_id
+        "Template name must be 1-80 characters." -> R.string.mgr_tpl_err_name
+        "Template version is out of range." -> R.string.mgr_tpl_err_version
+        "Template timed duration is out of range." -> R.string.mgr_tpl_err_timed
+        "Template must define at least one rule." -> R.string.mgr_tpl_err_rule_required
+        "A template cannot allow and deny at the same time." -> R.string.mgr_tpl_err_conflict
+        "Template source is not supported." -> R.string.mgr_tpl_err_source
+        "Template source URL is too long." -> R.string.mgr_tpl_err_source_url_long
+        "Template source URL must be public HTTPS." -> R.string.mgr_tpl_err_source_url_https
+        "Remote template needs a source URL." -> R.string.mgr_tpl_err_remote_url
+        "Template refresh timestamp is too long." -> R.string.mgr_tpl_err_timestamp
+        "Invalid template JSON." -> R.string.mgr_tpl_err_json
+        "Invalid template file." -> R.string.mgr_tpl_err_file
+        "Unsupported template schema." -> R.string.mgr_tpl_err_schema
+        "Too many templates." -> R.string.mgr_tpl_err_too_many
+        "Invalid template entry." -> R.string.mgr_tpl_err_entry
+        "Unknown template field." -> R.string.mgr_tpl_err_unknown_field
+        "Duplicate template id." -> R.string.mgr_tpl_err_duplicate_id
+        "Template file exceeds 256 KiB." -> R.string.mgr_tpl_file_too_large
+        "Could not open the selected template file." -> R.string.mgr_tpl_open_failed
+        "Could not open the selected file for writing." -> R.string.mgr_tpl_open_write_failed
+        else -> null
+    }
+    if (exact != null) return context.getString(exact)
+    Regex("^Invalid (.+) value\\.$").matchEntire(text)?.let {
+        return context.getString(R.string.mgr_tpl_err_field_value, it.groupValues[1])
+    }
+    return null
+}
+
+private fun templateValidationText(context: Context, message: String): String =
+    templateValidationTextOrNull(context, message)
+        ?: context.getString(R.string.mgr_tpl_err_unknown, message)
+
+private fun templateChangeText(context: Context, line: String): String {
+    val rule = Regex("^(One use|Permanent grant|Deny|Hide module overlay): (allow|off) -> (allow|off)$")
+        .matchEntire(line)
+    if (rule != null) {
+        val label = when (rule.groupValues[1]) {
+            "One use" -> context.getString(R.string.mgr_tpl_change_one_use)
+            "Permanent grant" -> context.getString(R.string.mgr_tpl_change_permanent)
+            "Deny" -> context.getString(R.string.mgr_tpl_change_deny)
+            else -> context.getString(R.string.mgr_tpl_change_overlay)
+        }
+        val old = if (rule.groupValues[2] == "allow") context.getString(R.string.mgr_tpl_change_allow)
+            else context.getString(R.string.mgr_tpl_change_off)
+        val new = if (rule.groupValues[3] == "allow") context.getString(R.string.mgr_tpl_change_allow)
+            else context.getString(R.string.mgr_tpl_change_off)
+        return context.getString(R.string.mgr_tpl_change_rule, label, old, new)
+    }
+    Regex("^Timed grant: (\\d+)s -> (\\d+)s$").matchEntire(line)?.let {
+        return context.getString(R.string.mgr_tpl_change_timed, it.groupValues[1].toInt(), it.groupValues[2].toInt())
+    }
+    return line
+}
+
+private fun templateComparisonText(context: Context, summary: String): String = when (summary) {
+    "No template" -> context.getString(R.string.mgr_tpl_compare_no_template)
+    "No intended template" -> context.getString(R.string.mgr_tpl_compare_no_intended)
+    "No effective template" -> context.getString(R.string.mgr_tpl_compare_no_effective)
+    "no rules" -> context.getString(R.string.mgr_tpl_compare_no_rules)
+    else -> summary
+}
+
+@Composable
+private fun supportedFieldsSummary(): String {
+    val fields = listOf(
+        stringResource(R.string.mgr_tpl_field_allow_once),
+        stringResource(R.string.mgr_tpl_field_timed),
+        stringResource(R.string.mgr_tpl_field_permanent),
+        stringResource(R.string.mgr_tpl_field_deny),
+        stringResource(R.string.mgr_tpl_field_umount),
+    ).joinToString(", ")
+    return stringResource(R.string.mgr_tpl_supported_fields, fields)
+}
+
+private fun templateSummary(template: PermissionTemplate, resources: Resources): String = buildList {
+    if (template.allowOnce) add(resources.getString(R.string.mgr_tpl_allow_once))
+    if (template.allowTimedSeconds > 0) {
+        add(resources.getString(R.string.mgr_tpl_summary_allow_timed, template.allowTimedSeconds))
+    }
+    if (template.allowPermanent) add(resources.getString(R.string.mgr_tpl_allow_permanent))
+    if (template.deny) add(resources.getString(R.string.mgr_tpl_summary_deny))
+    if (template.umountModules) add(resources.getString(R.string.mgr_tpl_summary_hide_overlay))
+}.joinToString(" · ").ifBlank { resources.getString(R.string.mgr_tpl_summary_no_rules) }
 
 /**
  * Local permission-template library. Templates are validated and stored only in
@@ -48,6 +143,7 @@ import java.io.ByteArrayOutputStream
 @Composable
 internal fun TemplateSettingsScreen() {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val store = remember(context) { TemplateStore(context) }
     var templates by remember { mutableStateOf(store.load()) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -59,12 +155,12 @@ internal fun TemplateSettingsScreen() {
     var pendingExport by remember { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var sortMode by rememberSaveable { mutableStateOf(0) }
-    val visibleTemplates = remember(templates, query, sortMode) {
+    val visibleTemplates = remember(templates, query, sortMode, resources) {
         val needle = query.trim()
         val matching = templates.filter { template ->
             needle.isEmpty() || template.name.contains(needle, ignoreCase = true) ||
                 template.id.contains(needle, ignoreCase = true) ||
-                templateSummary(template).contains(needle, ignoreCase = true)
+                templateSummary(template, resources).contains(needle, ignoreCase = true)
         }
         when (sortMode) {
             1 -> matching.sortedByDescending { it.version }
@@ -79,7 +175,7 @@ internal fun TemplateSettingsScreen() {
     }
 
     fun saveAll(next: List<PermissionTemplate>): Boolean {
-        val encoded = PermissionTemplateCodec.encode(next)
+        PermissionTemplateCodec.encode(next)
         if (!store.save(next)) return false
         templates = next
         return true
@@ -89,16 +185,28 @@ internal fun TemplateSettingsScreen() {
         val text = pendingExport
         pendingExport = null
         if (uri == null) {
-            report("Template export cancelled.")
+            report(resources.getString(R.string.mgr_tpl_export_cancelled))
         } else if (text != null) {
             runCatching { writeTemplateText(context, uri, text) }
-                .onSuccess { report("Templates exported.") }
-                .onFailure { report("Export failed: ${it.message ?: "write failed."}", true) }
+                .onSuccess { report(resources.getString(R.string.mgr_tpl_exported)) }
+                .onFailure {
+                    report(
+                        resources.getString(
+                            R.string.mgr_tpl_export_failed,
+                                it.message?.let { message ->
+                                    if (it is TemplateLocalizedIoException) message
+                                    else templateValidationText(context, message)
+                                }
+                                ?: resources.getString(R.string.mgr_tpl_write_failed),
+                        ),
+                        true,
+                    )
+                }
         }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) {
-            report("Template import cancelled.")
+            report(resources.getString(R.string.mgr_tpl_import_cancelled))
         } else {
             runCatching {
                 val raw = readTemplateText(context, uri)
@@ -108,13 +216,39 @@ internal fun TemplateSettingsScreen() {
                 val fresh = imported.filter { it.id.lowercase() !in existing }
                 val skipped = imported.size - fresh.size
                 if (fresh.isEmpty()) {
-                    report("No templates imported: all ids already exist.")
+                    report(resources.getString(R.string.mgr_tpl_no_imported))
                 } else if (runCatching { saveAll(templates + fresh) }.getOrDefault(false)) {
-                    report("Imported ${fresh.size} template(s)" + if (skipped > 0) "; skipped $skipped duplicate id(s)." else ".")
+                    val importedText = resources.getQuantityString(
+                        R.plurals.mgr_tpl_imported,
+                        fresh.size,
+                        fresh.size,
+                    )
+                    val skippedText = if (skipped > 0) {
+                        "; " + resources.getQuantityString(
+                            R.plurals.mgr_tpl_skipped_duplicates,
+                            skipped,
+                            skipped,
+                        )
+                    } else {
+                        ""
+                    }
+                    report(importedText + skippedText)
                 } else {
-                    report("Could not save imported templates.", true)
+                    report(resources.getString(R.string.mgr_tpl_save_import_failed), true)
                 }
-            }.onFailure { report("Import failed: ${it.message ?: "invalid template file."}", true) }
+            }.onFailure {
+                report(
+                    resources.getString(
+                        R.string.mgr_tpl_import_failed,
+                        it.message?.let { message ->
+                                if (it is TemplateLocalizedIoException) message
+                                else templateValidationText(context, message)
+                            }
+                            ?: resources.getString(R.string.mgr_tpl_invalid_file),
+                    ),
+                    true,
+                )
+            }
         }
     }
 
@@ -124,15 +258,14 @@ internal fun TemplateSettingsScreen() {
         }
     }
 
-    PhantomGroup("Permission templates") {
+    PhantomGroup(stringResource(R.string.mgr_tpl_title)) {
         Text(
-            "Create reusable local permission rules for review before granting access. Templates are not applied to apps or device grants automatically. " +
-                "Default device configuration, local templates and custom configuration remain separate.",
+            stringResource(R.string.mgr_tpl_intro),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            supportedTemplateFieldSummary(),
+            supportedFieldsSummary(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -141,11 +274,11 @@ internal fun TemplateSettingsScreen() {
                 modifier = Modifier.weight(1f),
                 onClick = { creating = true },
                 enabled = templates.size < PermissionTemplateCodec.MAX_TEMPLATES,
-            ) { Text("New template") }
+            ) { Text(stringResource(R.string.mgr_tpl_new)) }
             OutlinedButton(
                 modifier = Modifier.weight(1f),
                 onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-            ) { Text("Import") }
+            ) { Text(stringResource(R.string.mgr_tpl_import)) }
             OutlinedButton(
                 onClick = {
                     runCatching { PermissionTemplateCodec.encode(templates) }
@@ -153,16 +286,28 @@ internal fun TemplateSettingsScreen() {
                             pendingExport = encoded
                             exporter.launch("phantomsu-templates.json")
                         }
-                        .onFailure { report("Export failed: ${it.message ?: "invalid templates."}", true) }
+                        .onFailure {
+                            report(
+                                resources.getString(
+                                    R.string.mgr_tpl_export_failed,
+                                    it.message?.let { message ->
+                                            if (it is TemplateLocalizedIoException) message
+                                            else templateValidationText(context, message)
+                                        }
+                                        ?: resources.getString(R.string.mgr_tpl_export_invalid),
+                                ),
+                                true,
+                            )
+                        }
                 },
                 enabled = templates.isNotEmpty(),
-            ) { Text("Export") }
+            ) { Text(stringResource(R.string.mgr_tpl_export)) }
         }
     }
 
     if (templates.isEmpty()) {
         PhantomGroup(null) {
-            Text("No permission templates saved.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.mgr_tpl_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
         OutlinedTextField(
@@ -170,13 +315,22 @@ internal fun TemplateSettingsScreen() {
             onValueChange = { query = it.take(80) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("Search templates by name, id or rule") },
+            label = { Text(stringResource(R.string.mgr_tpl_search_label)) },
             trailingIcon = if (query.isEmpty()) null else {
-                { TextButton(onClick = { query = "" }) { Text("Clear") } }
+                {
+                    TextButton(onClick = { query = "" }) {
+                        Text(stringResource(R.string.mgr_tpl_clear))
+                    }
+                }
             },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "Name A–Z", 1 to "Version", 2 to "Name Z–A").forEach { (index, label) ->
+            val sortLabels = listOf(
+                stringResource(R.string.mgr_tpl_sort_name_asc),
+                stringResource(R.string.mgr_tpl_sort_version),
+                stringResource(R.string.mgr_tpl_sort_name_desc),
+            )
+            sortLabels.forEachIndexed { index, label ->
                 FilterChip(
                     selected = sortMode == index,
                     onClick = { sortMode = index },
@@ -185,14 +339,18 @@ internal fun TemplateSettingsScreen() {
             }
         }
         Text(
-            if (visibleTemplates.size == templates.size) "${templates.size} template(s)"
-            else "${visibleTemplates.size} of ${templates.size} templates",
+            if (visibleTemplates.size == templates.size) {
+                pluralStringResource(R.plurals.mgr_tpl_count, templates.size, templates.size)
+            } else {
+                stringResource(R.string.mgr_tpl_count_filtered, visibleTemplates.size, templates.size)
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (visibleTemplates.isEmpty()) {
             PhantomGroup(null) {
-                Text("No matching templates.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.mgr_tpl_no_matching),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -200,28 +358,40 @@ internal fun TemplateSettingsScreen() {
     visibleTemplates.forEach { template ->
         PhantomGroup(null) {
             Text(template.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text("id: ${template.id} · revision v${template.version}", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                "Source: ${template.source}" +
-                    (if (template.sourceUrl.isNotBlank()) " · ${template.sourceUrl}" else "") +
-                    " · last refresh: ${template.lastRefreshedAt.ifBlank { "not recorded" }}",
+                stringResource(R.string.mgr_tpl_id_revision, template.id, template.version),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(templateSummary(template), style = MaterialTheme.typography.bodyMedium)
+            val refreshed = template.lastRefreshedAt.ifBlank { stringResource(R.string.mgr_tpl_not_recorded) }
+            Text(
+                if (template.sourceUrl.isNotBlank()) {
+                    stringResource(R.string.mgr_tpl_source_with_url, template.source, template.sourceUrl, refreshed)
+                } else {
+                    stringResource(R.string.mgr_tpl_source_no_url, template.source, refreshed)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(templateSummary(template, resources), style = MaterialTheme.typography.bodyMedium)
             Row {
-                TextButton(onClick = { previewing = template }) { Text("Preview") }
-                TextButton(onClick = { editing = template }) { Text("Edit") }
+                TextButton(onClick = { previewing = template }) {
+                    Text(stringResource(R.string.mgr_tpl_preview))
+                }
+                TextButton(onClick = { editing = template }) {
+                    Text(stringResource(R.string.mgr_tpl_edit))
+                }
                 TextButton(onClick = {
                     val copy = PermissionTemplateCodec.duplicate(template, templates.map { it.id }.toSet())
                     if (runCatching { saveAll(templates + copy) }.getOrDefault(false)) {
-                        report("Duplicated ${template.name}.")
+                        report(resources.getString(R.string.mgr_tpl_duplicated, template.name))
                     } else {
-                        report("Could not save the duplicate.", true)
+                        report(resources.getString(R.string.mgr_tpl_duplicate_failed), true)
                     }
-                }) { Text("Duplicate") }
-                TextButton(onClick = { removing = template }) { Text("Delete") }
+                }) { Text(stringResource(R.string.mgr_tpl_duplicate)) }
+                TextButton(onClick = { removing = template }) {
+                    Text(stringResource(R.string.mgr_tpl_delete))
+                }
             }
         }
     }
@@ -239,11 +409,15 @@ internal fun TemplateSettingsScreen() {
                 val next = if (original == null) templates + updated
                 else templates.map { if (it.id == original.id) updated else it }
                 if (runCatching { saveAll(next) }.getOrDefault(false)) {
-                    report(if (original == null) "Template created." else "Template updated.")
+                    report(
+                        resources.getString(
+                            if (original == null) R.string.mgr_tpl_created else R.string.mgr_tpl_updated,
+                        ),
+                    )
                     creating = false
                     editing = null
                 } else {
-                    report("Could not save the template.", true)
+                    report(resources.getString(R.string.mgr_tpl_save_failed), true)
                 }
             },
         )
@@ -255,45 +429,76 @@ internal fun TemplateSettingsScreen() {
             title = { Text(template.name) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Id: ${template.id}")
-                    Text("Revision: v${template.version}")
-                    Text("Source: ${template.source} · last refresh: ${template.lastRefreshedAt.ifBlank { "not recorded" }}")
-                    Text("Rules: ${templateSummary(template)}")
-                    Text(supportedTemplateFieldSummary(), style = MaterialTheme.typography.bodySmall,
+                    Text(stringResource(R.string.mgr_tpl_preview_id, template.id))
+                    Text(stringResource(R.string.mgr_tpl_preview_revision, template.version))
+                    Text(
+                        stringResource(
+                            R.string.mgr_tpl_source_no_url,
+                            template.source,
+                            template.lastRefreshedAt.ifBlank { stringResource(R.string.mgr_tpl_not_recorded) },
+                        ),
+                    )
+                    Text(stringResource(R.string.mgr_tpl_preview_rules, templateSummary(template, resources)))
+                    Text(supportedFieldsSummary(), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val comparison = compareTemplateState(template, template)
-                    Text("Intended: ${comparison.intendedSummary}", style = MaterialTheme.typography.bodySmall)
-                    Text("Effective: ${comparison.effectiveSummary} (applied-profile equivalence is not demonstrated)",
-                        style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        stringResource(
+                            R.string.mgr_tpl_preview_intended,
+                            templateComparisonText(context, comparison.intendedSummary),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        stringResource(
+                            R.string.mgr_tpl_preview_effective,
+                            templateComparisonText(context, comparison.effectiveSummary),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     val validation = PermissionTemplateCodec.validate(template)
-                    Text(if (validation == null) "Validation: valid" else "Validation: $validation",
-                        color = if (validation == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-                    Text("Templates are local only. Applying a template to an app is a separate reviewed action and is not automatic.",
+                    Text(
+                        if (validation == null) stringResource(R.string.mgr_tpl_preview_validation_valid)
+                        else stringResource(
+                            R.string.mgr_tpl_preview_validation,
+                            templateValidationText(context, validation),
+                        ),
+                        color = if (validation == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                    Text(stringResource(R.string.mgr_tpl_preview_local_only),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            confirmButton = { TextButton(onClick = { previewing = null }) { Text("Close") } },
+            confirmButton = {
+                TextButton(onClick = { previewing = null }) {
+                    Text(stringResource(R.string.mgr_common_close))
+                }
+            },
         )
     }
 
     removing?.let { target ->
         AlertDialog(
             onDismissRequest = { removing = null },
-            title = { Text("Delete template?") },
-            text = { Text("Delete ${target.name}? Device grants and apps are not affected.") },
+            title = { Text(stringResource(R.string.mgr_tpl_delete_title)) },
+            text = { Text(stringResource(R.string.mgr_tpl_delete_body, target.name)) },
             confirmButton = {
                 TextButton(onClick = {
                     val next = templates - target
                     if (runCatching { saveAll(next) }.getOrDefault(false)) {
-                        report("Template deleted.")
+                        report(resources.getString(R.string.mgr_tpl_deleted))
                     } else {
-                        report("Could not delete the template.", true)
+                        report(resources.getString(R.string.mgr_tpl_delete_failed), true)
                     }
                     removing = null
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.mgr_tpl_delete)) }
             },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = { removing = null }) {
+                    Text(stringResource(R.string.mgr_common_cancel))
+                }
+            },
         )
     }
 }
@@ -305,6 +510,9 @@ private fun TemplateEditorDialog(
     onDismiss: () -> Unit,
     onSave: (PermissionTemplate) -> Unit,
 ) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+
     var name by remember(original) { mutableStateOf(original?.name ?: "") }
     var id by remember(original) { mutableStateOf(original?.id ?: "") }
     var allowOnce by remember(original) { mutableStateOf(original?.allowOnce ?: false) }
@@ -328,30 +536,42 @@ private fun TemplateEditorDialog(
     )
     val duplicate = existing.any { it.id.equals(draft.id, ignoreCase = true) && it.id != original?.id }
     val validation = when {
-        timed.isNotBlank() && timedSeconds < 0 -> "Timed grant must be a whole number of seconds."
-        duplicate -> "Another template already uses this id."
-        else -> PermissionTemplateCodec.validate(draft)
+        timed.isNotBlank() && timedSeconds < 0 -> stringResource(R.string.mgr_tpl_timed_invalid)
+        duplicate -> stringResource(R.string.mgr_tpl_duplicate_id)
+        else -> PermissionTemplateCodec.validate(draft)?.let { templateValidationText(context, it) }
     }
     val changes = original?.let { PermissionTemplateCodec.differences(it, draft) }.orEmpty()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (original == null) "New template" else "Edit template") },
+        title = {
+            Text(
+                stringResource(
+                    if (original == null) R.string.mgr_tpl_new else R.string.mgr_tpl_editor_edit_title,
+                ),
+            )
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it.take(80) },
-                    label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    label = { Text(stringResource(R.string.mgr_tpl_name_label)) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = id, onValueChange = { id = it.take(64) },
-                    label = { Text("Id") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                RuleToggle("Allow once", allowOnce) { allowOnce = it }
-                RuleToggle("Allow permanently", allowPermanent) { allowPermanent = it }
-                RuleToggle("Deny requests", deny) { deny = it }
-                RuleToggle("Hide module overlay (umount modules)", umount) { umount = it }
+                    label = { Text(stringResource(R.string.mgr_tpl_id_label)) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth())
+                RuleToggle(stringResource(R.string.mgr_tpl_allow_once), allowOnce) { allowOnce = it }
+                RuleToggle(stringResource(R.string.mgr_tpl_allow_permanent), allowPermanent) { allowPermanent = it }
+                RuleToggle(stringResource(R.string.mgr_tpl_deny_requests), deny) { deny = it }
+                RuleToggle(stringResource(R.string.mgr_tpl_hide_overlay), umount) { umount = it }
                 OutlinedTextField(value = timed, onValueChange = { timed = it.filter(Char::isDigit).take(8) },
-                    label = { Text("Timed grant duration (seconds)") }, singleLine = true,
+                    label = { Text(stringResource(R.string.mgr_tpl_timed_label)) }, singleLine = true,
                     modifier = Modifier.fillMaxWidth())
                 if (original != null) {
                     Text(
-                        if (changes.isEmpty()) "Changes: none" else "Changes: ${changes.joinToString("; ")}",
+                        if (changes.isEmpty()) stringResource(R.string.mgr_tpl_changes_none)
+                        else stringResource(
+                            R.string.mgr_tpl_changes,
+                            changes.joinToString("; ") { templateChangeText(context, it) },
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -365,9 +585,11 @@ private fun TemplateEditorDialog(
             Button(
                 enabled = validation == null,
                 onClick = { onSave(draft.copy(version = (original?.version ?: 0) + 1)) },
-            ) { Text("Save") }
+            ) { Text(stringResource(R.string.mgr_tpl_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.mgr_common_cancel)) }
+        },
     )
 }
 
@@ -382,24 +604,18 @@ private fun RuleToggle(label: String, checked: Boolean, onChange: (Boolean) -> U
     }
 }
 
-private fun templateSummary(template: PermissionTemplate): String = buildList {
-    if (template.allowOnce) add("Allow once")
-    if (template.allowTimedSeconds > 0) add("Allow for ${template.allowTimedSeconds}s")
-    if (template.allowPermanent) add("Allow permanently")
-    if (template.deny) add("Deny")
-    if (template.umountModules) add("Hide module overlay")
-}.joinToString(" · ").ifBlank { "No rules" }
-
 private fun readTemplateText(context: android.content.Context, uri: Uri): String {
     val input = context.contentResolver.openInputStream(uri)
-        ?: throw IllegalArgumentException("Could not open the selected template file.")
+        ?: throw TemplateLocalizedIoException(context.getString(R.string.mgr_tpl_open_failed))
     return input.use { stream ->
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         while (true) {
             val count = stream.read(buffer)
             if (count < 0) break
-            require(out.size() + count <= PermissionTemplateCodec.MAX_BYTES) { "Template file exceeds 256 KiB." }
+            if (out.size() + count > PermissionTemplateCodec.MAX_BYTES) {
+                throw TemplateLocalizedIoException(context.getString(R.string.mgr_tpl_file_too_large))
+            }
             out.write(buffer, 0, count)
         }
         out.toString("UTF-8")
@@ -408,7 +624,7 @@ private fun readTemplateText(context: android.content.Context, uri: Uri): String
 
 private fun writeTemplateText(context: android.content.Context, uri: Uri, text: String) {
     val output = context.contentResolver.openOutputStream(uri, "wt")
-        ?: throw IllegalArgumentException("Could not open the selected file for writing.")
+        ?: throw TemplateLocalizedIoException(context.getString(R.string.mgr_tpl_open_write_failed))
     output.use { stream ->
         stream.write(text.toByteArray(Charsets.UTF_8))
         stream.flush()

@@ -2,12 +2,12 @@ package com.srm.manager
 
 import com.srm.manager.data.CommandResult
 import com.srm.manager.data.ManagerRepository
+import com.srm.manager.data.LocalPackageException
 import com.srm.manager.data.ManagerSnapshot
 import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.ModuleZipValidator
 import com.srm.manager.data.ServiceClassifier
 import com.srm.manager.data.ServiceState
-import com.srm.manager.data.ServiceText
 import com.srm.manager.data.ShortcutConfirmResult
 import com.srm.manager.data.ShortcutRequest
 import com.srm.manager.data.SrmFormat
@@ -33,19 +33,19 @@ import kotlinx.coroutines.withContext
 data class UiState(
     val snapshot: ManagerSnapshot = ManagerSnapshot(),
     val busy: Boolean = false,
-    val message: String? = null,
+    val message: UiMessage? = null,
     val sessionId: Long? = null,
     val sessionPkg: String = "com.phantomsu.app",
     val webUiModule: String? = null,
     val webUiHtml: String? = null,
-    val webUiError: String? = null,
+    val webUiError: UiMessage? = null,
     val webUiFullScreen: Boolean = false,
     val webUiInsets: Boolean = true,
     val actionModule: String? = null,
     val actionOutput: String? = null,
     val actionExit: Int? = null,
     val actionRunning: Boolean = false,
-    val actionError: String? = null,
+    val actionError: UiMessage? = null,
     /** Transient launcher shortcut review. It never triggers work by itself. */
     val shortcutRequest: ShortcutRequest? = null,
 )
@@ -79,7 +79,7 @@ class ManagerController(
                 ?: current.serviceDetail.takeIf {
                     current.service != com.srm.manager.data.ServiceState.READY && it.isNotBlank()
                 }
-            failureNote?.let { showMessage(it) }
+            failureNote?.let { showMessage(UiMessage.Plain(it)) }
         }
     }
 
@@ -120,86 +120,98 @@ class ManagerController(
     private val actorUid: Int get() = _state.value.snapshot.actorUid
 
     fun grant(uid: Int, pkg: String, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
-        act("grant", onResult) { repository.grant(uid, pkg, actorUid) }
+        act(ManagerOperation.Access(AccessOperation.GRANT), onResult) { repository.grant(uid, pkg, actorUid) }
 
     fun deny(uid: Int, pkg: String, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
-        act("deny", onResult) { repository.deny(uid, pkg, actorUid) }
+        act(ManagerOperation.Access(AccessOperation.DENY), onResult) { repository.deny(uid, pkg, actorUid) }
 
     fun revoke(uid: Int, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
-        act("revoke", onResult) { repository.revoke(uid, actorUid) }
+        act(ManagerOperation.Access(AccessOperation.REVOKE), onResult) { repository.revoke(uid, actorUid) }
 
     /** Answers a waiting request: "once", seconds as text, or "" for a permanent grant. */
     fun approve(id: Int, spec: String, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
-        act("approve", onResult) { repository.approve(id, spec) }
+        act(ManagerOperation.Access(AccessOperation.APPROVE), onResult) { repository.approve(id, spec) }
 
     fun reject(id: Int, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
-        act("reject", onResult) { repository.reject(id) }
+        act(ManagerOperation.Access(AccessOperation.REJECT), onResult) { repository.reject(id) }
 
     /** Lifts a deny veto, which brings back any unexpired grant below it. */
     fun undeny(pkg: String, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
-        act("undeny", onResult) { repository.undeny(pkg) }
+        act(ManagerOperation.Access(AccessOperation.UNDENY), onResult) { repository.undeny(pkg) }
 
     fun openSession() = runOperation {
         val pkg = _state.value.sessionPkg
         val (id, result) = repository.openSession(pkg)
-        val message = if (id != null) "Session $id opened for $pkg" else describe(result)
+        val message = if (id != null) UiMessage.SessionOpened(id, pkg) else outcomeMessage(result, null)
         _state.value = _state.value.copy(sessionId = id ?: _state.value.sessionId, message = message)
         refreshSnapshot()
     }
 
-    fun closeSession(id: Long) = act("Close session") { repository.closeSession(id) }
+    fun closeSession(id: Long) = act(ManagerOperation.CloseSession) { repository.closeSession(id) }
 
     /**
      * Sets the device SELinux mode through the root service ("permissive" or
      * "enforcing"). The message reports the mode the device answers with after
      * the attempt, so a refused write cannot look like a success.
      */
-    fun setSelinux(mode: String) = act("SELinux $mode") {
+    fun setSelinux(mode: String) = act(ManagerOperation.Selinux(mode)) {
         repository.selinux(_state.value.sessionId, mode)
     }
 
     /** Starts the read-only BPF trace diagnostic; the helper runs until stopped. */
-    fun startBpfDiag() = act("BPF trace start") { repository.bpfDiag("start") }
+    fun startBpfDiag() = act(ManagerOperation.Bpf(true)) { repository.bpfDiag("start") }
 
     /** Stops the BPF trace diagnostic and waits for its kernel objects to close. */
-    fun stopBpfDiag() = act("BPF trace stop") { repository.bpfDiag("stop") }
+    fun stopBpfDiag() = act(ManagerOperation.Bpf(false)) { repository.bpfDiag("stop") }
 
     /** Runs a jailbreak capability action (`overlay` or `adb-root`, with `on` or `off`). */
-    fun jailbreak(action: String, option: String?, label: String) =
-        act(label) { repository.jailbreak(action, option) }
+    fun jailbreak(action: String, option: String?) {
+        val jbOperation = when (action) {
+            "activate" -> JailbreakOperation.ACTIVATE
+            "save" -> JailbreakOperation.SAVE_POLICY
+            "overlay" -> if (option == "on") JailbreakOperation.MOUNT_MODULES else JailbreakOperation.REMOVE_OVERLAY
+            "adb-root" -> if (option == "on") JailbreakOperation.ADB_ROOT_ON else JailbreakOperation.ADB_ROOT_OFF
+            else -> return
+        }
+        act(ManagerOperation.Jailbreak(jbOperation)) { repository.jailbreak(action, option) }
+    }
 
     /**
      * Drives real Zygisk injection through srmd's KernelSU-Next late-load path:
      * effective-permissive policy (zygote included) + module overlay + provider
      * late-load.sh, then verifies the provider reports zygote64 injected.
      */
-    fun startZygiskInjection() = act("Zygisk start") {
+    fun startZygiskInjection() = act(ManagerOperation.Zygisk(true)) {
         repository.startZygiskInjection(_state.value.sessionId, _state.value.sessionPkg)
     }
 
-    fun stopZygiskInjection() = act("Zygisk stop") {
+    fun stopZygiskInjection() = act(ManagerOperation.Zygisk(false)) {
         repository.stopZygiskInjection()
     }
 
-    fun setZygiskUmount(pkg: String, enabled: Boolean) = act(if (enabled) "Umount $pkg" else "Mount $pkg") {
+    fun setZygiskUmount(pkg: String, enabled: Boolean) = act(
+        if (enabled) ManagerOperation.Umount(pkg) else ManagerOperation.Mount(pkg),
+    ) {
         repository.setZygiskUmount(pkg, enabled)
     }
 
     fun setModuleEnabled(id: String, enable: Boolean) {
         val session = packageSession() ?: return
-        act(if (enable) "enable $id" else "disable $id") { repository.setModuleEnabled(session, id, enable) }
+        act(if (enable) ManagerOperation.Enable(id) else ManagerOperation.Disable(id)) {
+            repository.setModuleEnabled(session, id, enable)
+        }
     }
 
     /** KernelSU-Next uninstall semantics: mark for removal, restorable until the next sweep. */
     fun removeModule(id: String) {
         val session = packageSession() ?: return
-        act("remove $id") { repository.removeModule(session, id, immediate = false) }
+        act(ManagerOperation.Remove(id)) { repository.removeModule(session, id, immediate = false) }
     }
 
     /** Undoes a pending removal marker before srmd sweeps it. */
     fun restoreModule(id: String) {
         val session = packageSession() ?: return
-        act("restore $id") { repository.restoreModule(session, id) }
+        act(ManagerOperation.Restore(id)) { repository.restoreModule(session, id) }
     }
 
     /** Runs action.sh on demand and opens a full-screen output screen. */
@@ -226,13 +238,12 @@ class ManagerController(
                     if (isNotEmpty()) append('\n')
                     append(result.stderr)
                 }
-                if (isEmpty()) append(if (ok) "Action finished with no output." else "Action failed.")
             }
             _state.value = _state.value.copy(
-                actionOutput = output,
+                actionOutput = output.takeIf { it.isNotEmpty() },
                 actionExit = if (ok) rc else result.exit,
                 actionRunning = false,
-                actionError = if (ok) null else describe(result, "action $id"),
+                actionError = if (ok) null else outcomeMessage(result, ManagerOperation.ModuleAction(id)),
             )
             refreshSnapshot()
         }
@@ -261,7 +272,9 @@ class ManagerController(
     fun confirmShortcut() {
         val state = _state.value
         when (val result = confirmShortcutRequest(state.shortcutRequest, state.snapshot, state.sessionId)) {
-            is ShortcutConfirmResult.Refuse -> showMessage(result.reason)
+            is ShortcutConfirmResult.Refuse -> {
+                // ShortcutReviewDialog recomputes and displays the structured reason.
+            }
             is ShortcutConfirmResult.Execute -> {
                 _state.value = _state.value.copy(shortcutRequest = null)
                 when (result.kind) {
@@ -287,7 +300,7 @@ class ManagerController(
             _state.value = _state.value.copy(
                 webUiModule = id,
                 webUiHtml = null,
-                webUiError = describe(result, "webroot"),
+                webUiError = outcomeMessage(result, null),
                 webUiFullScreen = false,
             )
         }
@@ -362,38 +375,50 @@ class ManagerController(
         if (openStreams.isEmpty()) return
         val session = packageSession() ?: return
         runOperation {
-            val outcomes = mutableListOf<String>()
+            val outcomes = mutableListOf<PackageInstallResult>()
             for ((index, open) in openStreams.withIndex()) {
                 currentCoroutineContext().ensureActive()
-                val label = "Package ${index + 1}"
-                val result = try {
+                val (installed, failure) = try {
                     withContext(Dispatchers.IO) {
-                        val validationError = checkNotNull(open()) { "Could not open the selected file." }.use { input ->
-                            ModuleZipValidator.validate(input)
+                        val first = open() ?: return@withContext false to PackageInstallFailure.OpenFailed
+                        val validation = first.use { input -> ModuleZipValidator.validate(input) }
+                        if (validation != null) {
+                            return@withContext false to PackageInstallFailure.Validation(validation)
                         }
-                        if (validationError != null) {
-                            CommandResult(1, "", validationError)
+                        val second = open() ?: return@withContext false to PackageInstallFailure.ReopenFailed
+                        val result = second.use { input -> repository.installModuleZip(session, input) }
+                        if (result.exit == 0) {
+                            true to null
                         } else {
-                            checkNotNull(open()) { "Could not reopen the selected file." }.use { input ->
-                                repository.installModuleZip(session, input)
+                            val detail = result.stderr.trim().ifBlank { result.stdout.trim() }
+                            false to if (detail.isNotEmpty()) {
+                                PackageInstallFailure.Backend(detail)
+                            } else {
+                                PackageInstallFailure.Unknown
                             }
                         }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (local: LocalPackageException) {
+                    false to PackageInstallFailure.Local(local.error)
                 } catch (failure: Exception) {
-                    CommandResult(1, "", failure.message ?: "Could not read the selected file.")
+                    val detail = failure.message.orEmpty().trim()
+                    false to if (detail.isNotEmpty()) {
+                        PackageInstallFailure.Backend(detail)
+                    } else {
+                        PackageInstallFailure.Unknown
+                    }
                 }
-                outcomes += if (result.exit == 0) {
-                    "$label: installed"
-                } else {
-                    "$label failed: " + result.stderr.trim().ifBlank { result.stdout.trim().ifBlank { describe(result) } }
-                }
+                outcomes += PackageInstallResult(index + 1, installed, failure)
                 if (!_state.value.snapshot.serviceDown) refreshSnapshot()
             }
-            val summary = outcomes.joinToString(" · ")
-            val failed = outcomes.count { it.contains(" failed: ") }
-            showMessage(if (failed == 0) summary else "$failed failed · $summary")
+            showMessage(
+                UiMessage.InstallSummary(
+                    failed = outcomes.count { !it.installed },
+                    results = outcomes,
+                ),
+            )
         }
     }
 
@@ -407,41 +432,50 @@ class ManagerController(
         openStream: () -> InputStream?,
         cleanup: () -> Unit,
         label: String,
-        onFinished: (Boolean, String) -> Unit,
+        onFinished: (Boolean, UiMessage) -> Unit,
     ) {
-        if (_state.value.busy) {
+        fun fail(failure: PackageInstallFailure) {
             runCatching(cleanup)
-            onFinished(false, "Another operation is running. Try again.")
+            onFinished(false, UiMessage.RepositoryInstall(RepositoryInstallResult(false, label, failure)))
+        }
+        if (_state.value.busy) {
+            fail(PackageInstallFailure.BusyRetry)
             return
         }
         val state = _state.value
         if (state.snapshot.serviceDown || state.snapshot.moduleError != null || state.sessionId == null) {
-            runCatching(cleanup)
-            onFinished(false, "Refresh SRM and open a manager session to manage packages.")
+            fail(PackageInstallFailure.SessionRequired)
             return
         }
         val session = state.sessionId
         runOperation {
             var ok = false
-            var detail = ""
+            var failure: PackageInstallFailure? = null
             try {
                 withContext(Dispatchers.IO) {
-                    val validationError = checkNotNull(openStream()) {
-                        "Could not open the downloaded package."
-                    }.use { input -> ModuleZipValidator.validate(input) }
+                    val first = openStream()
+                    if (first == null) {
+                        failure = PackageInstallFailure.OpenFailed
+                        return@withContext
+                    }
+                    val validationError = first.use { input -> ModuleZipValidator.validate(input) }
                     if (validationError != null) {
-                        detail = "$label failed: $validationError"
-                    } else {
-                        val result = checkNotNull(openStream()) {
-                            "Could not reopen the downloaded package."
-                        }.use { input -> repository.installModuleZip(session, input) }
-                        ok = result.exit == 0
-                        detail = if (ok) {
-                            "$label: installed"
+                        failure = PackageInstallFailure.Validation(validationError)
+                        return@withContext
+                    }
+                    val second = openStream()
+                    if (second == null) {
+                        failure = PackageInstallFailure.ReopenFailed
+                        return@withContext
+                    }
+                    val result = second.use { input -> repository.installModuleZip(session, input) }
+                    ok = result.exit == 0
+                    if (!ok) {
+                        val detail = result.stderr.trim().ifBlank { result.stdout.trim() }
+                        failure = if (detail.isNotEmpty()) {
+                            PackageInstallFailure.Backend(detail)
                         } else {
-                            "$label failed: " + result.stderr.trim().ifBlank {
-                                result.stdout.trim().ifBlank { describe(result) }
-                            }
+                            PackageInstallFailure.Unknown
                         }
                     }
                 }
@@ -455,14 +489,20 @@ class ManagerController(
                     }
                 }
             } catch (cancelled: CancellationException) {
-                detail = "$label failed: cancelled"
+                failure = PackageInstallFailure.Cancelled
                 throw cancelled
-            } catch (failure: Exception) {
-                detail = "$label failed: " + (failure.message ?: "Could not read the downloaded package.")
+            } catch (local: LocalPackageException) {
+                failure = PackageInstallFailure.Local(local.error)
+            } catch (error: Exception) {
+                val detail = error.message.orEmpty().trim()
+                failure = if (detail.isNotEmpty()) {
+                    PackageInstallFailure.Backend(detail)
+                } else {
+                    PackageInstallFailure.Unknown
+                }
             } finally {
                 runCatching(cleanup)
-                if (detail.isBlank()) detail = if (ok) "$label: installed" else "$label failed"
-                onFinished(ok, detail)
+                onFinished(ok, UiMessage.RepositoryInstall(RepositoryInstallResult(ok, label, failure)))
             }
         }
     }
@@ -470,7 +510,7 @@ class ManagerController(
     private fun packageSession(): Long? {
         val state = _state.value
         if (state.snapshot.serviceDown || state.snapshot.moduleError != null || state.sessionId == null) {
-            showMessage("Refresh SRM and open a manager session to manage packages.")
+            showMessage(UiMessage.SessionRequired)
             return null
         }
         return state.sessionId
@@ -478,7 +518,7 @@ class ManagerController(
 
     fun cancelOperation() {
         val job = activeJob ?: return
-        showMessage("Cancelling operation…")
+        showMessage(UiMessage.Cancelling)
         job.cancel()
     }
 
@@ -487,36 +527,43 @@ class ManagerController(
     }
 
     /** Shows a local, non-backend notice such as a rejected stale review. */
-    fun inform(message: String) = showMessage(message)
+    fun inform(message: UiMessage) = showMessage(message)
 
-    private fun showMessage(message: String) {
+    private fun showMessage(message: UiMessage) {
         _state.value = _state.value.copy(message = message)
     }
 
-    /** Human summary of one command; the srm client signals status by exit code. */
-    private fun describe(result: CommandResult, label: String? = null): String {
+    /** Structured command outcome; backend detail is kept as technical data. */
+    private fun outcomeMessage(result: CommandResult, operation: ManagerOperation?): UiMessage {
         val detail = result.stdout.trim().lineSequence().firstOrNull()?.trim().orEmpty()
         if (result.exit == 0) {
-            return if (label != null) {
-                if (detail.isEmpty()) "$label ok" else "$label ok: $detail"
-            } else {
-                detail
-            }
+            return UiMessage.OperationResult(
+                operation = operation,
+                failed = false,
+                detail = detail.takeIf { it.isNotEmpty() },
+                exitCode = result.exit,
+            )
         }
         val state = ServiceClassifier.classify(result)
-        if (state != ServiceState.READY && state != ServiceState.DOWN) return ServiceText.headline(state)
+        if (state != ServiceState.READY && state != ServiceState.DOWN) {
+            return UiMessage.ServiceStateFailure(state)
+        }
         val reason = detail.ifEmpty { result.stderr.trim() }
-            .ifBlank { "Exit code ${result.exit}" }
-        return if (label != null) "$label failed: $reason" else reason
+        return UiMessage.OperationResult(
+            operation = operation,
+            failed = true,
+            detail = reason.takeIf { it.isNotEmpty() },
+            exitCode = result.exit,
+        )
     }
 
     private fun act(
-        label: String,
+        operation: ManagerOperation,
         onResult: ((CommandResult?, Throwable?) -> Unit)? = null,
         block: suspend () -> CommandResult,
     ) {
         if (_state.value.busy) {
-            showMessage("Another operation is running. Wait for it to finish or cancel it.")
+            showMessage(UiMessage.Busy)
             onResult?.invoke(null, IllegalStateException("Another operation is running."))
             return
         }
@@ -525,7 +572,7 @@ class ManagerController(
             var failure: Throwable? = null
             try {
                 result = block()
-                showMessage(describe(result, label))
+                showMessage(outcomeMessage(result, operation))
                 refreshSnapshot()
             } catch (cancelled: CancellationException) {
                 failure = cancelled
@@ -541,7 +588,7 @@ class ManagerController(
 
     private fun runOperation(block: suspend () -> Unit) {
         if (_state.value.busy) {
-            showMessage("Another operation is running. Wait for it to finish or cancel it.")
+            showMessage(UiMessage.Busy)
             return
         }
         _state.value = _state.value.copy(busy = true)
@@ -552,13 +599,16 @@ class ManagerController(
                 if (_state.value.actionModule != null) {
                     _state.value = _state.value.copy(
                         actionRunning = false,
-                        actionError = "Action cancelled.",
+                        actionError = UiMessage.Cancelled,
                     )
                 }
-                showMessage("Operation cancelled.")
+                showMessage(UiMessage.Cancelled)
                 throw cancelled
             } catch (failure: Exception) {
-                val message = failure.message ?: "The requested operation failed."
+                val message = when (failure) {
+                    is LocalPackageException -> UiMessage.OperationFailure(localError = failure.error)
+                    else -> UiMessage.OperationFailure(detail = failure.message)
+                }
                 showMessage(message)
                 if (_state.value.actionModule != null) {
                     _state.value = _state.value.copy(

@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mgr_common_cancel">Cancel</string>
+    <string name="mgr_common_close">Close</string>
+    <string name="mgr_common_unknown">unknown</string>
+
+    <string name="mgr_zip_temp_failed">Could not create a temporary file for package validation.</string>
+    <string name="mgr_zip_empty">Archive is empty.</string>
+    <string name="mgr_zip_invalid">Invalid ZIP archive.</string>
+    <string name="mgr_zip_too_large">Archive exceeds 128 MiB.</string>
+    <string name="mgr_zip_too_many_entries">Archive has too many entries.</string>
+    <string name="mgr_zip_unnamed">Archive contains an unnamed entry.</string>
+    <string name="mgr_zip_empty_name">Archive contains an empty entry name.</string>
+    <string name="mgr_zip_invalid_name">Archive contains an invalid entry name.</string>
+    <string name="mgr_zip_backslash">Archive contains a backslash path.</string>
+    <string name="mgr_zip_absolute">Archive contains an absolute path.</string>
+    <string name="mgr_zip_traversal">Archive contains a path traversal entry.</string>
+    <string name="mgr_zip_duplicate">Archive contains a duplicate entry: %1$s.</string>
+    <string name="mgr_zip_symlink">Archive contains a symbolic link: %1$s.</string>
+    <string name="mgr_zip_device_node">Archive contains a device node: %1$s.</string>
+    <string name="mgr_zip_entry_large">Archive entry is too large: %1$s.</string>
+    <string name="mgr_zip_entry_ratio">Archive entry expands too much: %1$s.</string>
+    <string name="mgr_zip_expanded_large">Archive expands beyond 512 MiB.</string>
+    <string name="mgr_zip_size_mismatch">Archive entry size mismatch: %1$s.</string>
+
+    <string name="mgr_review_risk_structural">Structural check only: a valid ZIP archive is not proof that this package is safe or trusted.</string>
+    <string name="mgr_review_risk_scripts">Installing a module can execute scripts as root (including customize.sh, action.sh and service scripts). Review the source and the files before confirming.</string>
+    <string name="mgr_review_risk_no_signature">No package signature or verified publisher identity is available.</string>
+    <string name="mgr_review_risk_local">Local provenance is unknown: the archive is only the file selected on this device.</string>
+    <string name="mgr_review_risk_catalog">Catalog provenance: %1$s. The repository owner and catalog index control the archive and its metadata; neither is a trust verdict.</string>
+
+    <string name="mgr_review_block_digest_mismatch">Archive digest does not match the expected SHA-256.</string>
+    <string name="mgr_review_block_digest_unavailable">Could not compute the archive SHA-256.</string>
+    <string name="mgr_review_block_archive_unreadable">Could not read the archive.</string>
+
+    <string name="mgr_prop_missing">The archive has no module.prop at its root.</string>
+    <string name="mgr_prop_directory">module.prop is a directory, not a file.</string>
+    <string name="mgr_prop_too_large">module.prop exceeds 64 KiB.</string>
+    <string name="mgr_prop_no_id">module.prop has no module id.</string>
+    <string name="mgr_prop_invalid_id">module.prop has an invalid module id: %1$s.</string>
+    <string name="mgr_prop_invalid_code">module.prop has an invalid versionCode.</string>
+    <string name="mgr_prop_id_mismatch">Archive module id %1$s does not match catalog module id %2$s.</string>
+
+    <string name="mgr_review_warn_downgrade">This archive is older than the installed version (%1$s to %2$s).</string>
+
+    <string name="mgr_unknown_expected_digest">Expected digest: not provided by the source. Computed SHA-256 is shown for record only.</string>
+    <string name="mgr_unknown_publisher">Publisher identity: unavailable.</string>
+    <string name="mgr_unknown_device">Device compatibility: not verified for this device.</string>
+    <string name="mgr_unknown_version_code">Installed versionCode: unavailable; version comparison uses version names only.</string>
+    <string name="mgr_unknown_version_code_archive">Installed versionCode: unavailable; the archive reports versionCode %1$d.</string>
+
+    <string name="mgr_version_new">New installation</string>
+    <string name="mgr_version_upgrade">Upgrade</string>
+    <string name="mgr_version_downgrade">Older than installed version</string>
+    <string name="mgr_version_same">Same version as installed</string>
+    <string name="mgr_version_unknown">Version change unknown</string>
+
+    <string name="mgr_provenance_local">Local file</string>
+    <string name="mgr_provenance_catalog">Repository catalog</string>
+
+    <string name="mgr_local_error_cache_not_dir">Cache path is not a directory.</string>
+    <string name="mgr_local_error_storage">Could not create review storage.</string>
+    <string name="mgr_local_error_too_large">Archive exceeds 128 MiB.</string>
+    <string name="mgr_local_error_empty">Archive is empty.</string>
+
+    <string name="mgr_review_title">Review package</string>
+    <string name="mgr_review_title_blocked">Package cannot be installed</string>
+    <string name="mgr_review_unnamed">Unnamed package</string>
+    <string name="mgr_review_module_inline">Module %1$s</string>
+    <string name="mgr_review_version">Version %1$s</string>
+    <string name="mgr_review_version_not_provided">not provided</string>
+    <string name="mgr_review_source">Source: %1$s (%2$s)</string>
+    <string name="mgr_review_archive">Archive: %1$s · %2$s</string>
+    <string name="mgr_review_change">Change: %1$s</string>
+    <string name="mgr_review_sha">SHA-256: %1$s</string>
+    <string name="mgr_review_unavailable">unavailable</string>
+    <string name="mgr_review_expected_digest">Expected digest from source: %1$s</string>
+    <string name="mgr_review_expected_digest_missing">Expected digest: not provided by the source (digest unavailable).</string>
+    <string name="mgr_review_installation_blocked">Installation blocked</string>
+    <string name="mgr_review_warnings">Warnings</string>
+    <string name="mgr_review_risk_reasons">Risk reasons</string>
+    <string name="mgr_review_unknown_evidence">Unknown evidence</string>
+    <string name="mgr_review_installing">Installing…</string>
+    <string name="mgr_review_install">Install package</string>
+    <string name="mgr_review_bullet">• %1$s</string>
+    <string name="mgr_review_status_ready">Ready for explicit confirmation</string>
+    <string name="mgr_review_status_blocked">Installation blocked</string>
+
+    <string name="mgr_consent_action_grant">Grant permanent access</string>
+    <string name="mgr_consent_action_deny">Deny access</string>
+    <string name="mgr_consent_action_revoke">Revoke access</string>
+    <string name="mgr_consent_action_undeny">Lift deny rule</string>
+    <string name="mgr_consent_action_once">Allow one use</string>
+    <string name="mgr_consent_action_timed">Allow for 10 minutes</string>
+    <string name="mgr_consent_action_always">Allow permanently</string>
+    <string name="mgr_consent_action_reject">Deny this request</string>
+
+    <string name="mgr_consent_reject_no_decision">No app decision was confirmed. Nothing was saved.</string>
+    <string name="mgr_consent_reject_in_progress">A decision is already in progress. Nothing was saved.</string>
+    <string name="mgr_consent_reject_expired">This review has expired. Open the review again. Nothing was saved.</string>
+    <string name="mgr_consent_reject_service">The root service is not available. Nothing was saved.</string>
+    <string name="mgr_consent_reject_session">A live root session is required to change access. Nothing was saved.</string>
+    <string name="mgr_consent_reject_user">Android user changed or is unsupported. Review the app again. Nothing was saved.</string>
+    <string name="mgr_consent_reject_session_changed">The provider session changed. Review the app again. Nothing was saved.</string>
+    <string name="mgr_consent_reject_actor_changed">The Manager actor changed. Review the app again. Nothing was saved.</string>
+    <string name="mgr_consent_reject_uid">This UID is outside the supported app range. Nothing was saved.</string>
+    <string name="mgr_consent_reject_identity">App identity is no longer available. Select the app again. Nothing was saved.</string>
+    <string name="mgr_consent_reject_scope">App identity or shared-UID scope changed. Review the app again. Nothing was saved.</string>
+    <string name="mgr_consent_reject_rule_exists">A policy rule for UID %1$d already exists. Nothing was saved.</string>
+    <string name="mgr_consent_reject_rule_missing">No saved policy rule exists for UID %1$d. Refresh and try again. Nothing was saved.</string>
+    <string name="mgr_consent_reject_request_gone">The pending request is no longer waiting. Nothing was saved.</string>
+
+    <string name="mgr_consent_actor_uid">Manager actor UID %1$d</string>
+    <string name="mgr_consent_actor_unknown">Manager actor unknown</string>
+    <string name="mgr_consent_session">session #%1$d</string>
+    <string name="mgr_consent_session_unknown">session unknown</string>
+    <string name="mgr_consent_meta">%1$s · %2$s · operation %3$s</string>
+    <string name="mgr_consent_identity">%1$s\n%2$s\nUID %3$d</string>
+    <string name="mgr_consent_scope_single">Single-package UID %1$d. Only %2$s uses this UID.</string>
+    <string name="mgr_consent_actor_unknown_warning">Actor identity is unknown. The decision will be recorded with actor=unknown.</string>
+    <string name="mgr_consent_scope_confirmed">Confirmed scope: %1$s</string>
+    <string name="mgr_consent_journal_save_failed">Could not save the decision journal. Nothing was sent.</string>
+    <string name="mgr_consent_journal_update_failed">The decision was sent, but its journal status could not be saved.</string>
+    <string name="mgr_consent_consequence_grant">This saves an allow rule for %1$s until revoked. A saved rule is policy state only; access remains unverified until the app itself reports a successful root result.</string>
+    <string name="mgr_consent_consequence_once">This allows one use for %1$s.</string>
+    <string name="mgr_consent_consequence_timed">This allows access for %1$s for 10 minutes.</string>
+    <string name="mgr_consent_consequence_revoke">This removes the saved policy rule for UID %1$d.</string>
+    <string name="mgr_consent_consequence_deny">This adds a deny rule for %1$s. This affects every app with UID %2$d.</string>
+    <string name="mgr_consent_consequence_undeny">This lifts the deny rule for %1$s.</string>
+    <string name="mgr_consent_consequence_reject">This denies the waiting request from %1$s.</string>
+    <string name="mgr_consent_confirm_shared_uid">Allow for UID %1$d</string>
+
+    <string name="mgr_shared_uid_scope">Shared UID %1$d is used by %2$s. Provider root checks are per UID, so this decision affects every app with UID %1$d; PhantomSU cannot isolate %3$s. The saved rule names %3$s.</string>
+    <string name="mgr_shared_uid_card">Shares UID %1$d with %2$s · provider root scope is the whole UID</string>
+
+    <string name="mgr_auth_policy_allowed">Allowed by policy</string>
+    <string name="mgr_auth_policy_denied">Denied by policy</string>
+    <string name="mgr_auth_policy_line">%1$s · %2$s</string>
+    <string name="mgr_auth_access_unverified">Access unverified</string>
+    <string name="mgr_auth_access_denied_request">Denied for that recorded request</string>
+    <string name="mgr_auth_detail_deny_rule">A deny rule does not prove whether the app tried to use root.</string>
+    <string name="mgr_auth_detail_denied">A request from this package was denied at %1$s. This applies only to that recorded request, not to every later attempt.</string>
+    <string name="mgr_auth_detail_unverified">No trustworthy app-specific success result is recorded. A saved policy rule, an active Manager service or another app’s result does not prove that this app completed a root request.</string>
+
+    <string name="mgr_su_unavailable">App-facing su status unavailable. A saved policy rule does not install su.</string>
+    <string name="mgr_su_mounted">App-facing su: /system/bin/su is mounted for new app processes.</string>
+    <string name="mgr_su_not_mounted">App-facing su unavailable: /system/bin/su is not mounted for app processes (jailbreak overlay is off). Apps that call su can report that su is missing. A saved policy rule does not install su.</string>
+
+    <string name="mgr_apps_load_error">Could not read installed apps. Check package access and try again.</string>
+    <string name="mgr_apps_filter_search">Search \"%1$s\"</string>
+    <string name="mgr_apps_filter_system">Showing system apps</string>
+
+    <string name="mgr_module_order_default">Default</string>
+    <string name="mgr_module_order_name_asc">Name A–Z</string>
+    <string name="mgr_module_order_name_desc">Name Z–A</string>
+    <string name="mgr_module_order_enabled">Enabled first</string>
+    <string name="mgr_module_order_action">Actions first</string>
+    <string name="mgr_module_order_webui">WebUI first</string>
+    <string name="mgr_module_order_size_asc">Smallest first</string>
+    <string name="mgr_module_order_size_desc">Largest first</string>
+
+    <string name="mgr_soft_shizuku_unavailable">Unavailable: Shizuku is unavailable</string>
+    <string name="mgr_soft_permission_required">Unavailable: Shizuku permission is missing</string>
+    <string name="mgr_soft_service_unavailable">Unavailable: root service is unavailable</string>
+    <string name="mgr_soft_installation_incomplete">Unavailable: installation or provider metadata is incomplete</string>
+    <string name="mgr_soft_session_ended">Unavailable: root session ended</string>
+    <string name="mgr_soft_unsupported_profile">Unavailable: unsupported profile or provider</string>
+    <string name="mgr_soft_not_implemented">Unavailable: this provider does not expose KernelSU-Next soft restart</string>
+
+    <string name="mgr_provider_unavailable">Unavailable</string>
+    <string name="mgr_provider_unconfirmed">Unconfirmed</string>
+    <string name="mgr_provider_injected_running">Injected · monitor and daemon running</string>
+    <string name="mgr_provider_injected">Injected</string>
+    <string name="mgr_provider_ready">Provider ready · injection unconfirmed</string>
+    <string name="mgr_provider_inventory_unavailable">Provider inventory unavailable</string>
+    <string name="mgr_provider_no_compatible">No compatible provider found</string>
+    <string name="mgr_provider_selinux_unavailable">SELinux status unavailable</string>
+
+    <string name="mgr_msg_session_opened">Session %1$d opened for %2$s</string>
+    <string name="mgr_msg_op_ok">%1$s: OK</string>
+    <string name="mgr_msg_op_ok_detail">%1$s: OK · %2$s</string>
+    <string name="mgr_msg_op_failed">%1$s failed</string>
+    <string name="mgr_msg_op_failed_detail">%1$s failed: %2$s</string>
+    <string name="mgr_msg_exit_code">exit code %1$d</string>
+    <string name="mgr_msg_busy">Another operation is running. Wait for it to finish or cancel it.</string>
+    <string name="mgr_msg_cancelling">Cancelling operation…</string>
+    <string name="mgr_msg_cancelled">Operation cancelled.</string>
+    <string name="mgr_msg_session_required">Refresh SRM and open a manager session to manage packages.</string>
+    <string name="mgr_msg_operation_failed">The requested operation failed.</string>
+    <string name="mgr_msg_open_failed">Could not open the selected file.</string>
+    <string name="mgr_msg_reopen_failed">Could not reopen the selected file.</string>
+    <string name="mgr_msg_busy_retry">Another operation is running. Try again.</string>
+    <string name="mgr_msg_pkg_installed">Package %1$d: installed</string>
+    <string name="mgr_msg_pkg_failed">Package %1$d failed: %2$s</string>
+    <string name="mgr_msg_summary_failed">%1$d failed · %2$s</string>
+    <string name="mgr_msg_repo_installed">%1$s: installed</string>
+    <string name="mgr_msg_repo_failed">%1$s failed: %2$s</string>
+    <string name="mgr_msg_recovery_recovered">Recovered the previous settings after an interrupted restore.</string>
+    <string name="mgr_msg_recovery_corrupt">Recovery journal is unreadable. Settings were not changed; inspect the backup journal file.</string>
+    <string name="mgr_msg_recovery_failed">Could not recover the previous settings. The recovery journal was kept for retry.</string>
+
+    <string name="mgr_op_grant">grant</string>
+    <string name="mgr_op_deny">deny</string>
+    <string name="mgr_op_revoke">revoke</string>
+    <string name="mgr_op_approve">approve</string>
+    <string name="mgr_op_reject">reject</string>
+    <string name="mgr_op_undeny">undeny</string>
+    <string name="mgr_op_close_session">Close session</string>
+    <string name="mgr_op_selinux">SELinux %1$s</string>
+    <string name="mgr_op_bpf_start">BPF trace start</string>
+    <string name="mgr_op_bpf_stop">BPF trace stop</string>
+    <string name="mgr_op_jb_activate">Activate jailbreak mode</string>
+    <string name="mgr_op_jb_save">Save policy for reboot</string>
+    <string name="mgr_op_jb_mount">Mount modules</string>
+    <string name="mgr_op_jb_remove_overlay">Remove overlay</string>
+    <string name="mgr_op_jb_adb_on">ADB root on</string>
+    <string name="mgr_op_jb_adb_off">ADB root off</string>
+    <string name="mgr_op_zygisk_start">Start Zygisk</string>
+    <string name="mgr_op_zygisk_stop">Stop Zygisk</string>
+    <string name="mgr_op_umount">Umount modules for %1$s</string>
+    <string name="mgr_op_mount">Mount modules for %1$s</string>
+    <string name="mgr_op_enable">Enable %1$s</string>
+    <string name="mgr_op_disable">Disable %1$s</string>
+    <string name="mgr_op_remove">Remove %1$s</string>
+    <string name="mgr_op_restore">Restore %1$s</string>
+    <string name="mgr_op_action">Run action %1$s</string>
+</resources>

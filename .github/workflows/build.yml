@@ -141,7 +141,6 @@ jobs:
             build/app/reports/tests/testDebugUnitTest
             build/app/reports/lint-results-debug.html
           if-no-files-found: warn
-          archive: false
 
       - name: Build Release APK
         env:

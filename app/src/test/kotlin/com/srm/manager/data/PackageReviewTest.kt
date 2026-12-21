@@ -57,10 +57,11 @@ class PackageReviewTest {
         assertEquals(12, review.moduleVersionCode)
         assertEquals(64, review.computedSha256.length)
         assertFalse(review.digestAvailable)
-        assertTrue(review.unknownEvidence.any { it.contains("Expected digest") })
-        assertTrue(review.riskReasons.any { it.contains("not proof") })
-        assertTrue(review.riskReasons.any { it.contains("root") })
-        assertTrue(review.riskReasons.any { it.contains("Local provenance") })
+        assertTrue(review.unknownEvidence.contains(PackageUnknownEvidence.EXPECTED_DIGEST_NOT_PROVIDED))
+        assertTrue(review.riskReasons.contains(PackageRisk.STRUCTURAL_ONLY))
+        assertTrue(review.riskReasons.contains(PackageRisk.ROOT_SCRIPTS))
+        assertTrue(review.riskReasons.contains(PackageRisk.NO_PUBLISHER_SIGNATURE))
+        assertTrue(review.riskReasons.contains(PackageRisk.LOCAL_PROVENANCE))
         assertEquals("valid.zip", review.archiveName)
     }
 
@@ -76,8 +77,9 @@ class PackageReviewTest {
         assertEquals(VersionChange.UPGRADE, review("1.3.0", "13").versionChange)
         val down = review("1.1.0", "11")
         assertEquals(VersionChange.DOWNGRADE, down.versionChange)
-        assertTrue(down.warnings.any { it.contains("older") })
-        assertTrue(down.unknownEvidence.any { it.contains("Installed versionCode") })
+        assertTrue(down.warnings.contains(PackageWarning.Downgrade("1.2.0", "1.1.0")))
+        assertTrue(down.unknownEvidence.contains(PackageUnknownEvidence.INSTALLED_VERSION_CODE_UNAVAILABLE))
+        assertTrue(down.unknownEvidence.contains(PackageUnknownEvidence.ARCHIVE_VERSION_CODE_AVAILABLE))
         assertEquals(VersionChange.UPGRADE, review("9.9.9", "3", installedCode = 2).versionChange)
         assertEquals(VersionChange.DOWNGRADE, review("9.9.9", "1", installedCode = 2).versionChange)
         assertEquals(VersionChange.SAME_VERSION, review("1.2.3", "2", installedCode = 2).versionChange)
@@ -88,7 +90,7 @@ class PackageReviewTest {
         val text = File(dir, "not-a.zip").apply { writeText("this is not a zip archive") }
         val corruptReview = reviewModulePackage(text, local, emptyList())
         assertFalse(corruptReview.confirmEnabled)
-        assertTrue(corruptReview.blockingReasons.any { it.contains("Invalid ZIP") })
+        assertTrue(corruptReview.blockingReasons.contains(PackageBlockingReason.Archive(ZipValidationProblem.InvalidZip)))
         assertEquals(VersionChange.UNKNOWN, corruptReview.versionChange)
 
         val truncated = zipFile("truncated.zip", mapOf("module.prop" to prop()), extraBytes = byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4))
@@ -101,19 +103,23 @@ class PackageReviewTest {
     fun malformedModuleMetadataAndMissingPropAreBlocked() {
         val missing = reviewModulePackage(zipFile("missing.zip", mapOf("readme.txt" to "inert")), local, emptyList())
         assertFalse(missing.confirmEnabled)
-        assertTrue(missing.blockingReasons.any { it.contains("no module.prop") })
+        assertTrue(missing.blockingReasons.contains(PackageBlockingReason.ModuleProp(ModulePropProblem.MissingProp)))
 
         val noId = reviewModulePackage(zipFile("noid.zip", mapOf("module.prop" to "name=No Id\nversion=1\n")), local, emptyList())
         assertFalse(noId.confirmEnabled)
-        assertTrue(noId.blockingReasons.any { it.contains("no module id") })
+        assertTrue(noId.blockingReasons.contains(PackageBlockingReason.ModuleProp(ModulePropProblem.NoModuleId)))
 
         val badId = reviewModulePackage(zipFile("badid.zip", mapOf("module.prop" to prop(id = "../bad"))), local, emptyList())
         assertFalse(badId.confirmEnabled)
-        assertTrue(badId.blockingReasons.any { it.contains("invalid module id") })
+        assertTrue(
+            badId.blockingReasons.contains(
+                PackageBlockingReason.ModuleProp(ModulePropProblem.InvalidModuleId("../bad")),
+            ),
+        )
 
         val badCode = reviewModulePackage(zipFile("badcode.zip", mapOf("module.prop" to prop(code = "-4"))), local, emptyList())
         assertFalse(badCode.confirmEnabled)
-        assertTrue(badCode.blockingReasons.any { it.contains("invalid versionCode") })
+        assertTrue(badCode.blockingReasons.contains(PackageBlockingReason.ModuleProp(ModulePropProblem.InvalidVersionCode)))
     }
 
     @Test
@@ -121,12 +127,16 @@ class PackageReviewTest {
         val file = zipFile("catalog.zip", mapOf("module.prop" to prop()))
         val ok = reviewModulePackage(file, catalog, installed)
         assertTrue(ok.confirmEnabled)
-        assertTrue(ok.riskReasons.any { it.contains("Catalog provenance") })
+        assertTrue(ok.riskReasons.contains(PackageRisk.CATALOG_PROVENANCE))
         assertEquals(VersionChange.UPGRADE, ok.versionChange)
 
         val mismatch = reviewModulePackage(file, catalog.copy(expectedModuleId = "other-module"), installed)
         assertFalse(mismatch.confirmEnabled)
-        assertTrue(mismatch.blockingReasons.any { it.contains("does not match catalog module id") })
+        assertTrue(
+            mismatch.blockingReasons.contains(
+                PackageBlockingReason.ModuleProp(ModulePropProblem.CatalogIdMismatch("m3probe", "other-module")),
+            ),
+        )
 
         val digest = ok.computedSha256
         val verified = reviewModulePackage(file, catalog, installed, expectedDigest = digest.uppercase())
@@ -134,7 +144,7 @@ class PackageReviewTest {
         assertTrue(verified.digestAvailable)
         val badDigest = reviewModulePackage(file, catalog, installed, expectedDigest = "0".repeat(64))
         assertFalse(badDigest.confirmEnabled)
-        assertTrue(badDigest.blockingReasons.any { it.contains("digest does not match") })
+        assertTrue(badDigest.blockingReasons.contains(PackageBlockingReason.DigestMismatch))
     }
 
     @Test

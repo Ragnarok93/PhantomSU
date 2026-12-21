@@ -48,11 +48,8 @@ internal sealed interface AppDiscovery {
         val excludedSelf: Int = 0,
     ) : AppDiscovery
 
-    data class Failed(val message: String) : AppDiscovery
+    data object Failed : AppDiscovery
 }
-
-internal const val APP_PICKER_LOAD_ERROR =
-    "Could not read installed apps. Check package access and try again."
 
 internal fun discoverInstalledApps(source: AppPackageSource, callerUid: Int): AppDiscovery {
     val raw = try {
@@ -60,7 +57,7 @@ internal fun discoverInstalledApps(source: AppPackageSource, callerUid: Int): Ap
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        return AppDiscovery.Failed(APP_PICKER_LOAD_ERROR)
+        return AppDiscovery.Failed
     }
     var disabled = 0
     var unsupported = 0
@@ -105,11 +102,6 @@ internal data class AppPickerFilter(
     val showSystem: Boolean = false,
 ) {
     val active: Boolean get() = query.isNotBlank() || showSystem
-    val description: String
-        get() = listOfNotNull(
-            query.trim().takeIf { it.isNotEmpty() }?.let { "Search \"$it\"" },
-            "Showing system apps".takeIf { showSystem },
-        ).joinToString(" · ").ifEmpty { "No filters" }
 
     fun reset(): AppPickerFilter = AppPickerFilter()
 }

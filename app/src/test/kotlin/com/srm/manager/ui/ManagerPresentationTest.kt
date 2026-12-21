@@ -83,7 +83,7 @@ class ManagerPresentationTest {
             service = ServiceState.READY,
             zygisk = ZygiskState(phase = ZygiskPhase.NEEDS_PERMISSIVE),
         )
-        assertEquals("SELinux status unavailable", unknown.providerSummary())
+        assertEquals(ProviderSummary.SelinuxUnavailable, unknown.providerSummary())
     }
 
     private val audit = listOf(
@@ -112,16 +112,25 @@ class ManagerPresentationTest {
 
     @Test fun disconnectedAndUnverifiedReportsCannotShowSuccess() {
         val active = report(ZygiskStatus(available = true, zygote64Status = "injected"))
-        assertEquals("Unavailable", active.copy(service = ServiceState.DOWN).providerSummary())
-        assertEquals("Unconfirmed", report(ZygiskStatus()).providerSummary())
-        assertEquals("Unconfirmed", report(ZygiskStatus(available = true, daemon64Status = "running")).providerSummary())
+        assertEquals(ProviderSummary.Unavailable, active.copy(service = ServiceState.DOWN).providerSummary())
+        assertEquals(ProviderSummary.Unconfirmed, report(ZygiskStatus()).providerSummary())
+        assertEquals(
+            ProviderSummary.Unconfirmed,
+            report(ZygiskStatus(available = true, daemon64Status = "running")).providerSummary(),
+        )
     }
 
     @Test fun partialActivityDoesNotClaimBothComponentsRunning() {
         val status = ZygiskStatus(available = true, zygote64Status = "injected", monitorStatus = "tracing")
-        assertEquals("Injected", report(status).providerSummary())
-        assertEquals("Injected", report(status.copy(monitorStatus = "", daemon64Status = "running")).providerSummary())
-        assertEquals("Injected · monitor and daemon running", report(status.copy(daemon64Status = "running")).providerSummary())
+        assertEquals(ProviderSummary.Injected, report(status).providerSummary())
+        assertEquals(
+            ProviderSummary.Injected,
+            report(status.copy(monitorStatus = "", daemon64Status = "running")).providerSummary(),
+        )
+        assertEquals(
+            ProviderSummary.InjectedRunning,
+            report(status.copy(daemon64Status = "running")).providerSummary(),
+        )
     }
 
     @Test fun softRestartReportsDependencyStatesWithoutSubstitutingReboot() {
@@ -142,15 +151,14 @@ class ManagerPresentationTest {
             base.copy(zygisk = ZygiskState(phase = ZygiskPhase.UNSUPPORTED)).softRestartState())
         val ready = base.copy(zygisk = ZygiskState(phase = ZygiskPhase.READY))
         assertEquals(SoftRestartState.NOT_IMPLEMENTED, ready.softRestartState())
-        assertTrue(ready.softRestartState().label.contains("soft restart"))
     }
 
     @Test fun distinguishesMissingInventoryFromEmptyInventory() {
         val live = ManagerSnapshot(service = ServiceState.READY)
-        assertEquals("Provider inventory unavailable", live.providerSummary())
-        assertEquals("No compatible provider found", live.copy(moduleSessionId = 1).providerSummary())
-        assertEquals("Provider inventory unavailable", live.copy(moduleSessionId = 1, moduleError = "offline").providerSummary())
+        assertEquals(ProviderSummary.InventoryUnavailable, live.providerSummary())
+        assertEquals(ProviderSummary.NoProvider, live.copy(moduleSessionId = 1).providerSummary())
+        assertEquals(ProviderSummary.InventoryUnavailable, live.copy(moduleSessionId = 1, moduleError = "offline").providerSummary())
         val ready = live.copy(zygisk = ZygiskState(phase = ZygiskPhase.READY))
-        assertEquals("Provider ready · injection unconfirmed", ready.providerSummary())
+        assertEquals(ProviderSummary.Ready, ready.providerSummary())
     }
 }
