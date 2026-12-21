@@ -33,6 +33,17 @@ It is not a release announcement.
   handoff) not run; Compose UI tests blocked by missing offline
   `ui-test-junit4`/`ui-test-manifest`; provider metadata recovery and failed
   provider rollback remain; 03:14:52Z incident attribution remains open.
+- CI flakiness observed on the docs/evidence-only commit `71d3e71` (no code or
+  `srm` changes after `cd89efc8`): `Manager checks (non-release)` run
+  `50853126176` failed attempts 1-2 in the pre-existing timing-sensitive SRM
+  integration check `srm/tests/integration.sh:703` (`teardown T=100/288ms`
+  below the `>=500ms` assertion; it passed on `cd89efc8` with `823ms`), and
+  attempt 3 passed SRM but hit Maven Central HTTP 429 while resolving test
+  dependencies. `Build PhantomSU APK` and the optimized smoke job passed.
+  Attempt 4 passed both jobs, so run `50853126176` concluded `success` and
+  both workflows on `71d3e71` are green. The code commit `cd89efc8` also has
+  both workflows green; the SRM integration timing check and external Maven
+  availability remain known CI reliability limits.
 
 ## Eleventh-pass status update (2026-12-21)
 

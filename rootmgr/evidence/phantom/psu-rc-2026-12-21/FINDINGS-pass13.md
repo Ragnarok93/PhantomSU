@@ -66,6 +66,23 @@ download requires GitHub authentication in this environment (anonymous API
 returned HTTP 401), so the archive was not opened to inspect the HTML files;
 the workflow run, job and artifact creation/size were verified through the API.
 
+Note on the later docs/evidence commit `71d3e71` (same code, adds the
+`pass13-device/` PNGs, so the push workflows ran again): `Build PhantomSU APK`
+run `50853126172` succeeded. `Manager checks (non-release)` run `50853126176`
+hit unrelated infrastructure/timing failures in `Manager checks (no signing)`:
+attempts 1 and 2 failed in the pre-existing timing-sensitive SRM integration
+check `srm/tests/integration.sh:703` (`the teardown did not take a real window`,
+`T=100ms` and `T=288ms` against the `T>=500ms` assertion; the same test passed
+on `cd89efc8` with `T=823ms`), and attempt 3 passed the SRM tests
+(`T=816ms`, `integration ok`) but failed in `:app:testDebugUnitTest` because
+Maven Central returned HTTP 429 (`Too Many Requests`) while resolving
+`junit:junit:4.13.2` / the Kotlin Compose plugin. The optimized smoke job passed
+on all attempts. Attempt 4 passed both jobs (`Manager checks (no signing)`
+and the smoke job), so run `50853126176` concluded `success` on the rerun and
+both workflows on `71d3e71` are green. No `srm` or Gradle code changed after
+`cd89efc8`; the authorized code commit `cd89efc8` also has both workflows
+green.
+
 ## Device install
 
 - Device: Samsung Galaxy S20+ `SM-G986U1`, Android 13 (API 33), kernel
