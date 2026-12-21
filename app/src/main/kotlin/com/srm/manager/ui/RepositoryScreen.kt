@@ -37,7 +37,11 @@ import com.srm.manager.data.CatalogSource
 import com.srm.manager.data.CatalogStore
 import com.srm.manager.data.MAX_SOURCES
 import com.srm.manager.data.ModuleInfo
+import com.srm.manager.data.PackageProvenance
+import com.srm.manager.data.PackageProvenanceKind
+import com.srm.manager.data.PackageReview
 import com.srm.manager.data.RepositoryDownloader
+import com.srm.manager.data.reviewModulePackage
 import com.srm.manager.data.catalogRows
 import com.srm.manager.data.defaultSources
 import com.srm.manager.data.encodeSources
@@ -52,8 +56,15 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private data class CatalogPendingPackage(
+    val row: CatalogRow,
+    val file: File,
+    val review: PackageReview,
+)
 
 @Composable
 internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier = Modifier) {
@@ -69,6 +80,8 @@ internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier 
     var revision by remember { mutableIntStateOf(0) }
     var installingKey by remember { mutableStateOf<String?>(null) }
     var installStage by remember { mutableStateOf("") }
+    var installJob by remember { mutableStateOf<Job?>(null) }
+    var pendingReview by remember { mutableStateOf<CatalogPendingPackage?>(null) }
     var installNotice by remember { mutableStateOf<String?>(null) }
     var installFailed by remember { mutableStateOf(false) }
     var testingUrl by remember { mutableStateOf<String?>(null) }
@@ -166,30 +179,32 @@ internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier 
         }
         installingKey = key
         installStage = "Resolving download…"
-        scope.launch {
+        installJob = scope.launch {
             var file: File? = null
-            var handedOff = false
+            var retained = false
             try {
                 file = withContext(Dispatchers.IO) {
                     downloader.download(module, File(appContext.cacheDir, "repository-install"))
                 }
-                installStage = "Installing…"
+                installStage = "Reviewing package…"
                 val target = file
-                handedOff = true
-                controller.installRepositoryModule(
-                    openStream = { target.inputStream() },
-                    cleanup = { target.delete() },
-                    label = module.name.ifBlank { module.moduleId },
-                    onFinished = { ok, detail ->
-                        installingKey = null
-                        installStage = ""
-                        installNotice = detail
-                        installFailed = !ok
-                        if (ok) revision++
-                    },
-                )
+                val review = withContext(Dispatchers.IO) {
+                    reviewModulePackage(
+                        file = target,
+                        provenance = PackageProvenance(
+                            kind = PackageProvenanceKind.CATALOG,
+                            label = row.source.label,
+                            sourceUrl = module.project.takeIf { it.isNotBlank() },
+                            expectedModuleId = module.moduleId,
+                        ),
+                        installed = controller.state.value.snapshot.modules,
+                    )
+                }
+                pendingReview = CatalogPendingPackage(row, target, review)
+                installStage = "Review required"
+                retained = true
             } catch (cancelled: CancellationException) {
-                if (!handedOff) file?.delete()
+                if (!retained) file?.delete()
                 throw cancelled
             } catch (failure: Exception) {
                 runCatching { file?.delete() }
@@ -198,12 +213,45 @@ internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier 
                 installingKey = null
                 installStage = ""
             } finally {
-                if (!handedOff) {
+                if (!retained) {
                     installingKey = null
                     installStage = ""
                 }
             }
         }
+    }
+
+    fun cancelCatalogInstall() {
+        val pending = pendingReview
+        if (pending != null) {
+            runCatching { pending.file.delete() }
+            pendingReview = null
+            installingKey = null
+            installStage = ""
+            installNotice = "Installation cancelled before changes were made."
+            installFailed = false
+            return
+        }
+        installJob?.cancel()
+        if (controller.state.value.busy) controller.cancelOperation()
+    }
+
+    fun confirmCatalogInstall() {
+        val pending = pendingReview ?: return
+        pendingReview = null
+        installStage = "Installing…"
+        controller.installRepositoryModule(
+            openStream = { pending.file.inputStream() },
+            cleanup = { pending.file.delete() },
+            label = pending.row.module.name.ifBlank { pending.row.module.moduleId },
+            onFinished = { ok, detail ->
+                installingKey = null
+                installStage = ""
+                installNotice = detail
+                installFailed = !ok
+                if (ok) revision++
+            },
+        )
     }
 
     Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -222,8 +270,14 @@ internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier 
                 enabled = !pending && sources.any { it.enabled },
             ) { Icon(Icons.Outlined.Refresh, "Refresh repositories") }
         }
-        if (pending || managerState.busy || installingKey != null) {
+        if (pending || managerState.busy || (installingKey != null && pendingReview == null)) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        if (installingKey != null && pendingReview == null) {
+            OutlinedButton(
+                onClick = { cancelCatalogInstall() },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Cancel installation") }
         }
         managerState.message?.let { message ->
             if (installNotice == null) {
@@ -300,6 +354,14 @@ internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier 
                 )
             }
         }
+    }
+    pendingReview?.let { pending ->
+        PackageReviewDialog(
+            review = pending.review,
+            busy = managerState.busy,
+            onCancel = { cancelCatalogInstall() },
+            onConfirm = { confirmCatalogInstall() },
+        )
     }
     pendingImport?.let { imported ->
         AlertDialog(

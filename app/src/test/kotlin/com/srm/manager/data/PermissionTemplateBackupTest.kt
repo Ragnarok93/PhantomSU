@@ -113,6 +113,41 @@ class PermissionTemplateBackupTest {
     }
 
     @Test
+    fun templateProvenanceComparisonAndRemoteRefreshKeepLocalCopies() {
+        val remote = PermissionTemplate("remote-read", "Remote read", allowTimedSeconds = 600)
+        val local = sampleTemplate.copy(version = 2)
+        val remoteJson = PermissionTemplateCodec.encode(
+            listOf(remote, sampleTemplate.copy(name = "Remote newer", allowOnce = false, deny = true)),
+        )
+        val refreshed = applyRemoteTemplates(
+            listOf(local), remoteJson, "https://example.org/templates.json", "2026-12-21T00:00:00Z",
+        )
+        assertEquals(1, refreshed.added)
+        assertEquals(0, refreshed.updated)
+        assertEquals(1, refreshed.conflicts.size)
+        assertTrue(refreshed.conflicts.single().contains("local copy kept"))
+        val added = refreshed.templates.first { it.id == "remote-read" }
+        assertEquals("remote", added.source)
+        assertEquals("https://example.org/templates.json", added.sourceUrl)
+        assertEquals("2026-12-21T00:00:00Z", added.lastRefreshedAt)
+        val cached = TemplateCacheCodec.decode(
+            TemplateCacheCodec.encode(
+                TemplateCache("https://example.org/templates.json", "2026-12-21T00:00:00Z", refreshed.templates),
+            ),
+        )
+        assertEquals(refreshed.templates, cached.templates)
+        assertThrows(IllegalArgumentException::class.java) {
+            TemplateCacheCodec.encode(TemplateCache("http://example.org/x", "now", emptyList()))
+        }
+        val comparison = compareTemplateState(sampleTemplate, sampleTemplate.copy(deny = true))
+        assertTrue(!comparison.equivalent)
+        assertTrue(comparison.changes.any { it.contains("Deny") })
+        assertTrue(compareTemplateState(sampleTemplate, sampleTemplate).equivalent)
+        assertTrue(supportedTemplateFieldSummary().contains("Unsupported fields are rejected"))
+        assertTrue(compareTemplateState(local, local).equivalent)
+    }
+
+    @Test
     fun updateCheckerParsesAndComparesVersions() {
         val release = UpdateChecker.parseRelease(
             """{"tag_name":"v0.2","body":"Notes","html_url":"https://github.com/Ragnarok93/PhantomSU/releases/tag/v0.2","assets":[]}""",

@@ -44,6 +44,29 @@ class ManagerPresentationTest {
         assertEquals(listOf("b", "z", "a"), ids(ModuleOrder.ORIGINAL))
     }
 
+    @Test fun sizeSortOrderKeepsUnknownSizesLastAndNeverZero() {
+        val sized = mapOf(
+            "a" to ModuleDetail("a", "remove-pending", "3", 3, "", "", "", "", false, false, false, sizeBytes = 4096),
+            "b" to ModuleDetail("b", "disabled", "1", 1, "", "", "", "", false, true, false, sizeBytes = null),
+            "z" to ModuleDetail("z", "enabled", "2", 2, "", "", "", "", false, false, true, sizeBytes = 1024),
+        )
+        assertEquals(listOf("z", "a", "b"), moduleRows(modules, sized, "", ModuleOrder.SIZE_ASC).map { it.module.id })
+        assertEquals(listOf("a", "z", "b"), moduleRows(modules, sized, "", ModuleOrder.SIZE_DESC).map { it.module.id })
+        val summary = moduleInventorySummary(modules, sized)
+        assertEquals(3, summary.totalModules)
+        assertEquals(2, summary.measuredModules)
+        assertEquals(1, summary.unknownModules)
+        assertEquals(5120L, summary.measuredBytes ?: -1L)
+        val none = moduleInventorySummary(modules, emptyMap())
+        assertEquals(3, none.unknownModules)
+        assertTrue(none.measuredBytes == null)
+        val partial = moduleInventorySummary(listOf(ModuleInfo("a", "enabled", "1")), mapOf("a" to sized.getValue("a")))
+        assertEquals(4096L, partial.measuredBytes ?: -1L)
+        val empty = moduleInventorySummary(emptyList(), emptyMap())
+        assertEquals(0, empty.totalModules)
+        assertTrue(empty.measuredBytes == null)
+    }
+
     @Test fun ruleSearchKeepsTheOriginalPackageAndUid() {
         val grant = PolicyRule(10023, "org.one", true)
         val deny = PolicyRule(10025, "org.two", false)
@@ -99,6 +122,27 @@ class ManagerPresentationTest {
         assertEquals("Injected", report(status).providerSummary())
         assertEquals("Injected", report(status.copy(monitorStatus = "", daemon64Status = "running")).providerSummary())
         assertEquals("Injected · monitor and daemon running", report(status.copy(daemon64Status = "running")).providerSummary())
+    }
+
+    @Test fun softRestartReportsDependencyStatesWithoutSubstitutingReboot() {
+        val base = ManagerSnapshot(service = ServiceState.READY, sessionLive = true, moduleSessionId = 7)
+        assertEquals(SoftRestartState.SHIZUKU_UNAVAILABLE,
+            base.copy(service = ServiceState.SHIZUKU_UNAVAILABLE).softRestartState())
+        assertEquals(SoftRestartState.PERMISSION_REQUIRED,
+            base.copy(service = ServiceState.PERMISSION_REQUIRED).softRestartState())
+        assertEquals(SoftRestartState.SERVICE_UNAVAILABLE,
+            base.copy(service = ServiceState.DOWN).softRestartState())
+        assertEquals(SoftRestartState.INSTALLATION_INCOMPLETE,
+            base.copy(moduleError = "metadata missing").softRestartState())
+        assertEquals(SoftRestartState.INSTALLATION_INCOMPLETE,
+            base.copy(moduleSessionId = null).softRestartState())
+        assertEquals(SoftRestartState.SESSION_ENDED,
+            base.copy(sessionLive = false).softRestartState())
+        assertEquals(SoftRestartState.UNSUPPORTED_PROFILE,
+            base.copy(zygisk = ZygiskState(phase = ZygiskPhase.UNSUPPORTED)).softRestartState())
+        val ready = base.copy(zygisk = ZygiskState(phase = ZygiskPhase.READY))
+        assertEquals(SoftRestartState.NOT_IMPLEMENTED, ready.softRestartState())
+        assertTrue(ready.softRestartState().label.contains("soft restart"))
     }
 
     @Test fun distinguishesMissingInventoryFromEmptyInventory() {

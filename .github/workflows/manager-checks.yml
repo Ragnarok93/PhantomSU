@@ -79,3 +79,87 @@ jobs:
           name: manager-lint-report
           path: build/app/reports/lint-results-debug.html
           if-no-files-found: ignore
+
+  manager-smoke:
+    name: Optimized nonproduction Manager smoke (debug-signed, not distributable)
+    runs-on: ubuntu-latest
+    env:
+      ONDK_VERSION: "r30.1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: 21
+          distribution: zulu
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            build/extract
+          key: cargo-${{ runner.os }}-${{ hashFiles('tools/extract_rs/Cargo.lock') }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4.0.3
+        with:
+          packages: 'platform-tools platforms;android-37.2 build-tools;36.0.0'
+
+      - name: Cache ONDK
+        id: ondk-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/ondk
+          key: ondk-${{ env.ONDK_VERSION }}-linux
+
+      - name: Download ONDK
+        if: steps.ondk-cache.outputs.cache-hit != 'true'
+        run: |
+          url="https://github.com/topjohnwu/ondk/releases/download/${ONDK_VERSION}/ondk-${ONDK_VERSION}-linux.tar.xz"
+          mkdir -p "${{ runner.temp }}/ondk"
+          curl -fL "$url" -o "${{ runner.temp }}/ondk.tar.xz"
+          tar -C "${{ runner.temp }}/ondk" --strip-components=1 -xf "${{ runner.temp }}/ondk.tar.xz"
+
+      - name: Link ONDK Rust toolchain
+        run: rustup toolchain link ondk "${{ runner.temp }}/ondk/toolchains/rust"
+
+      - name: Build debug-signed optimized smoke APK
+        run: |
+          echo "Nonproduction Manager smoke: optimized release APK signed with the debug key. Not distributable and not an in-place update." >> "$GITHUB_STEP_SUMMARY"
+          export ONDK_HOME="${{ runner.temp }}/ondk"
+          export ANDROID_NDK_HOME="$ONDK_HOME"
+          export NDK_ROOT="$ONDK_HOME"
+          ./gradlew :app:assembleRelease -PallowDebugSignedRelease=true --no-daemon -Dorg.gradle.jvmargs='-Xmx4096m -Dfile.encoding=UTF-8' -Dorg.gradle.workers.max=2
+
+      - name: Verify and stage nonproduction smoke APK
+        run: |
+          apk=$(ls build/app/outputs/apk/release/*.apk)
+          test -f "$apk"
+          unzip -tq "$apk"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$apksigner" verify --min-sdk-version 33 --max-sdk-version 33 "$apk"
+          sha256sum "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+          name="PhantomSU-nonrelease-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.apk"
+          cp "$apk" "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+        id: apk
+
+      - name: Upload nonproduction smoke APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: PhantomSU-nonrelease-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.apk.outputs.name }}
+          if-no-files-found: error
+          archive: false

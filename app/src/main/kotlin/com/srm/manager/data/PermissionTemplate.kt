@@ -19,7 +19,61 @@ internal data class PermissionTemplate(
     val allowPermanent: Boolean = false,
     val deny: Boolean = false,
     val umountModules: Boolean = false,
+    /** Origin of this copy: local, imported or a read-only remote cache entry. */
+    val source: String = "local",
+    val sourceUrl: String = "",
+    val lastRefreshedAt: String = "",
 )
+
+internal val SUPPORTED_TEMPLATE_FIELDS = listOf(
+    "allowOnce" to "Allow one use",
+    "allowTimedSeconds" to "Timed grant duration",
+    "allowPermanent" to "Allow permanently",
+    "deny" to "Deny requests",
+    "umountModules" to "Hide module overlay",
+)
+
+internal fun supportedTemplateFieldSummary(): String =
+    "Supported fields: ${SUPPORTED_TEMPLATE_FIELDS.joinToString(", ") { it.second }}. " +
+        "Unsupported fields are rejected; none are silently applied."
+
+/** Intended versus effective state for a reviewed template selection. */
+internal data class TemplateComparison(
+    val intendedSummary: String,
+    val effectiveSummary: String,
+    val changes: List<String>,
+    val conflicts: List<String>,
+    val equivalent: Boolean,
+)
+
+internal fun compareTemplateState(intended: PermissionTemplate?, effective: PermissionTemplate?): TemplateComparison {
+    val changes = PermissionTemplateCodec.differences(effective, intended ?: effective ?: intended ?: return TemplateComparison(
+        "No template", "No effective template", emptyList(), emptyList(), false,
+    ))
+    val conflicts = buildList {
+        if (intended != null && effective != null && intended.id != effective.id) {
+            add("Template id differs: intended ${intended.id}, effective ${effective.id}")
+        }
+        if (intended != null && effective != null && intended.source == "remote" && intended.version != effective.version) {
+            add("Remote revision changed: cached v${intended.version}, effective v${effective.version}")
+        }
+    }
+    return TemplateComparison(
+        intendedSummary = intended?.let(::templateFieldSummary) ?: "No intended template",
+        effectiveSummary = effective?.let(::templateFieldSummary) ?: "No effective template",
+        changes = changes,
+        conflicts = conflicts,
+        equivalent = intended != null && effective != null && changes.isEmpty() && conflicts.isEmpty(),
+    )
+}
+
+internal fun templateFieldSummary(template: PermissionTemplate): String = buildList {
+    if (template.allowOnce) add("allowOnce=true")
+    if (template.allowTimedSeconds > 0) add("allowTimedSeconds=${template.allowTimedSeconds}")
+    if (template.allowPermanent) add("allowPermanent=true")
+    if (template.deny) add("deny=true")
+    if (template.umountModules) add("umountModules=true")
+}.joinToString(" · ").ifBlank { "no rules" }
 
 internal object PermissionTemplateCodec {
     const val SCHEMA = 1
@@ -37,6 +91,13 @@ internal object PermissionTemplateCodec {
             !template.deny && !template.umountModules
         ) return "Template must define at least one rule."
         if (template.allowOnce && template.deny) return "A template cannot allow and deny at the same time."
+        if (template.source !in setOf("local", "imported", "remote")) return "Template source is not supported."
+        if (template.sourceUrl.length > 512) return "Template source URL is too long."
+        if (template.sourceUrl.isNotEmpty() && indexUrl(template.sourceUrl) == null) {
+            return "Template source URL must be public HTTPS."
+        }
+        if (template.source == "remote" && template.sourceUrl.isEmpty()) return "Remote template needs a source URL."
+        if (template.lastRefreshedAt.length > 64) return "Template refresh timestamp is too long."
         return null
     }
 
@@ -56,6 +117,9 @@ internal object PermissionTemplateCodec {
                 append(",\"allowPermanent\":").append(t.allowPermanent)
                 append(",\"deny\":").append(t.deny)
                 append(",\"umountModules\":").append(t.umountModules)
+                append(",\"source\":").append(quote(t.source))
+                append(",\"sourceUrl\":").append(quote(t.sourceUrl))
+                append(",\"lastRefreshedAt\":").append(quote(t.lastRefreshedAt))
                 append('}')
             }
             append("]}")
@@ -76,7 +140,10 @@ internal object PermissionTemplateCodec {
         require(root.getInt("schema") == SCHEMA) { "Unsupported template schema." }
         val entries = root.getList("templates")
         require(entries.size <= MAX_TEMPLATES) { "Too many templates." }
-        val allowed = setOf("id", "name", "version", "allowOnce", "allowTimedSeconds", "allowPermanent", "deny", "umountModules")
+        val allowed = setOf(
+            "id", "name", "version", "allowOnce", "allowTimedSeconds", "allowPermanent", "deny", "umountModules",
+            "source", "sourceUrl", "lastRefreshedAt",
+        )
         val seen = HashSet<String>()
         return entries.map { value ->
             val map = value.unwrapped() as? Map<*, *> ?: throw IllegalArgumentException("Invalid template entry.")
@@ -100,6 +167,9 @@ internal object PermissionTemplateCodec {
                 allowPermanent = bool("allowPermanent"),
                 deny = bool("deny"),
                 umountModules = bool("umountModules"),
+                source = string("source") ?: "local",
+                sourceUrl = string("sourceUrl") ?: "",
+                lastRefreshedAt = string("lastRefreshedAt") ?: "",
             )
             validate(template)?.let { throw IllegalArgumentException(it) }
             require(seen.add(template.id.lowercase(Locale.ROOT))) { "Duplicate template id." }

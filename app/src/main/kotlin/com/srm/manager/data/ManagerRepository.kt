@@ -104,7 +104,7 @@ class ManagerRepository(
             gateway.shell("cat $db/policy.conf 2>/dev/null").stdout,
         )
         val audit = SrmFormat.parseAudit(
-            gateway.shell("tail -n 200 $db/audit.log 2>/dev/null").stdout,
+            gateway.shell("tail -n $AUDIT_TAIL_LIMIT $db/audit.log 2>/dev/null").stdout,
         )
         // `srm pending` is the request table itself: a client is waiting now.
         val pendingReply = gateway.srm(null, "pending")

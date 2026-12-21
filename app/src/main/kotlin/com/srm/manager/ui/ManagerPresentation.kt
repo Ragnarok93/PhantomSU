@@ -5,6 +5,7 @@ import com.srm.manager.data.ManagerSnapshot
 import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.ModuleInfo
 import com.srm.manager.data.PolicyRule
+import com.srm.manager.data.ServiceState
 import com.srm.manager.data.ZygiskPhase
 import com.srm.manager.data.auditLine
 
@@ -15,6 +16,8 @@ internal enum class ModuleOrder(val label: String) {
     ENABLED("Enabled first"),
     ACTION("Actions first"),
     WEB_UI("WebUI first"),
+    SIZE_ASC("Smallest first"),
+    SIZE_DESC("Largest first"),
 }
 
 internal data class ModuleRow(val module: ModuleInfo, val detail: ModuleDetail?) {
@@ -43,7 +46,36 @@ internal fun moduleRows(
         ModuleOrder.ENABLED -> rows.sortedWith(compareByDescending<ModuleRow> { it.module.enabled }.then(byName))
         ModuleOrder.ACTION -> rows.sortedWith(compareByDescending<ModuleRow> { it.module.hasAction }.then(byName))
         ModuleOrder.WEB_UI -> rows.sortedWith(compareByDescending<ModuleRow> { it.module.hasWebroot }.then(byName))
+        ModuleOrder.SIZE_ASC -> rows.sortedWith(
+            compareBy<ModuleRow> { it.detail?.sizeBytes == null }
+                .thenBy { it.detail?.sizeBytes ?: Long.MAX_VALUE }
+                .then(byName),
+        )
+        ModuleOrder.SIZE_DESC -> rows.sortedWith(
+            compareBy<ModuleRow> { it.detail?.sizeBytes == null }
+                .thenByDescending { it.detail?.sizeBytes ?: 0L }
+                .then(byName),
+        )
     }
+}
+
+/** Measured storage summary; unknown sizes stay unknown and are never counted as zero. */
+internal data class ModuleInventorySummary(
+    val totalModules: Int,
+    val measuredModules: Int,
+    val unknownModules: Int,
+    val measuredBytes: Long?,
+)
+
+internal fun moduleInventorySummary(modules: List<ModuleInfo>, details: Map<String, ModuleDetail>): ModuleInventorySummary {
+    val sizes = modules.map { details[it.id]?.sizeBytes?.takeIf { size -> size >= 0L } }
+    val known = sizes.filterNotNull()
+    return ModuleInventorySummary(
+        totalModules = modules.size,
+        measuredModules = known.size,
+        unknownModules = sizes.size - known.size,
+        measuredBytes = if (known.isEmpty()) null else known.sum(),
+    )
 }
 
 internal fun List<PolicyRule>.matchingRules(query: String, labels: Map<String, String>): List<PolicyRule> {
@@ -67,6 +99,34 @@ internal fun visibleEvents(
         (operation == null || operation == it.op) &&
             (needle.isEmpty() || it.auditLine().contains(needle, ignoreCase = true))
     }
+}
+
+internal enum class SoftRestartState(val label: String) {
+    SHIZUKU_UNAVAILABLE("Unavailable: Shizuku is unavailable"),
+    PERMISSION_REQUIRED("Unavailable: Shizuku permission is missing"),
+    SERVICE_UNAVAILABLE("Unavailable: root service is unavailable"),
+    INSTALLATION_INCOMPLETE("Unavailable: installation or provider metadata is incomplete"),
+    SESSION_ENDED("Unavailable: root session ended"),
+    UNSUPPORTED_PROFILE("Unavailable: unsupported profile or provider"),
+    NOT_IMPLEMENTED("Unavailable: this provider does not expose KernelSU-Next soft restart"),
+}
+
+/**
+ * Reports KernelSU-Next soft-restart readiness independently of Android userspace
+ * or physical reboot. It never maps a missing capability to a full reboot.
+ */
+internal fun ManagerSnapshot.softRestartState(): SoftRestartState = when {
+    service == ServiceState.SHIZUKU_UNAVAILABLE -> SoftRestartState.SHIZUKU_UNAVAILABLE
+    service == ServiceState.PERMISSION_REQUIRED || service == ServiceState.DENIED ->
+        SoftRestartState.PERMISSION_REQUIRED
+    service == ServiceState.GATEWAY_UNAVAILABLE || service == ServiceState.DOWN ->
+        SoftRestartState.SERVICE_UNAVAILABLE
+    service == ServiceState.VERIFICATION_FAILED -> SoftRestartState.INSTALLATION_INCOMPLETE
+    !sessionLive -> SoftRestartState.SESSION_ENDED
+    moduleError != null || moduleSessionId == null -> SoftRestartState.INSTALLATION_INCOMPLETE
+    zygisk.phase == ZygiskPhase.UNSUPPORTED || zygisk.phase == ZygiskPhase.DISABLED ->
+        SoftRestartState.UNSUPPORTED_PROFILE
+    else -> SoftRestartState.NOT_IMPLEMENTED
 }
 
 /** Present only the current snapshot. A configured provider alone cannot confirm activity. */

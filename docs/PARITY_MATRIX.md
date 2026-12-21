@@ -42,13 +42,51 @@ required behavior is still missing; **missing** = not implemented;
 > open. See `FINDINGS-pass5.md`, `FINDINGS-pass4.md`, `FINDINGS-pass3.md` and
 > `FINDINGS-pass2.md` for evidence.
 
-## Ninth-pass verification (uncommitted, 2026-12-21)
+## Current summary — eleventh pass (uncommitted working tree on `b844628`, 2026-12-21)
+
+Start revision `b844628741f381ed2271c0e4ac21cd0eda824eb7`; end is the
+uncommitted tree on that HEAD (git rev-list count 38). Device-verified artifact
+remains the pass-8/9 build 37 debug APK `0078f14c...` (26,397,442 bytes). No
+new APK was installed this pass. All eleventh-pass rows are host-tested only
+unless stated. The clean candidate is `394d4938...` (4,223,595 bytes, debug
+signer `c5228023...`); production signing/build-readiness is still incomplete
+(`docs/DEVICE_VALIDATION_CHECKLIST.md`, `KNOWN_ISSUES.md`).
+
+| Capability | Upstream source | PhantomSU implementation | Artifact | Test | Result | Remaining limitation |
+| --- | --- | --- | --- | --- | --- | --- |
+| Manager shortcuts | KernelSU-Next Manager shortcut patterns | Contract, availability recheck (service, module, session, actor, feature), review dialog, pinned-shortcut receiver `exported=false`, optional icon; launch effect `NONE` | Current tree + candidate APK | `ManagerShortcutsTest` (6) | partial/host pass | Pin/launcher runtime not exercised on device/emulator |
+| Shared package review | KernelSU-Next module install review | Shared local/catalog review: ZIP structure, `module.prop`, SHA-256, version/catalog/digest/provenance, blocking/unknown reasons, explicit confirm, cancel cleanup | Current tree + candidate APK | `PackageReviewTest` (6), catalog tests | partial/host pass | Optimized APK ZIP/UI runtime untested; no Compose tests |
+| Consent journal integrity | KernelSU-Next SuperUser consent | Sync commit before dispatch; record failure blocks call; first callback settles; duplicate guard; journal update failure report | Current tree | `ConsentObservabilityTest` (4) | partial/host pass | No Compose UI test; provider refresh/failure unverified on device |
+| Build candidate and checks | Release build and checks | Clean WSL build with NDK 27.2, R8, `verifyS20Payload`; full debug tests/lint/compile | `PhantomSU-v0.1(38)-arm64-v8a-release.apk`, 4,223,595 B, SHA-256 `394d49388...`, debug cert `c5228023...` | 323 tests/52 suites; lint 0 errors/36 warnings/8 hints | pass build/host | Debug-signed only; not installed; no isolated upgrade; production signing absent |
+
+### Prior summary — tenth pass (historical, uncommitted working tree on `b844628`, 2026-12-21)
+
+Start revision `b844628741f381ed2271c0e4ac21cd0eda824eb7`; end is the
+uncommitted tree on that HEAD (git rev-list count 38). Device-verified artifact
+remains the pass-8/9 build 37 debug APK `0078f14c...` (26,397,442 bytes); no new
+APK was installed this pass. All tenth-pass Manager rows are host-tested only.
+
+| Capability | Upstream source | PhantomSU implementation | Artifact | Test | Result | Remaining limitation |
+| --- | --- | --- | --- | --- | --- | --- |
+| Consent integrity and shared-UID decisions | KernelSU-Next v3.4.2 SuperUser/request review | Unified review dialog; identity/user 0/actor/session/request revalidation; 120 s expiry; double-tap lock; non-sensitive operation-ID decision journal; audit separates policy changes vs system bookkeeping and labels unknown correlation; shared-UID disclosure | Current uncommitted tree; build 37 device artifact for prior shared-UID baseline | `AuthorizationConsentTest`, `AuthorizationStatusTest`, audit tests; host checks 302 tests/49 suites | partial | Fake-backend and host tests pass; no Compose UI tests; provider-failure/refresh unverified on device; backend lacks operation-ID field so 03:14:52Z incident attribution remains impossible/open |
+| Build and update compatibility | Release/update flow and GitHub release metadata | Canonical `PhantomSU-arm64-v8a-release.apk` shared by `gradle.properties`, CI staging and exact-name selector; digest/package/version/signer gates; tag/versionCode parsing; explicit prerelease channel; opt-in 6 h rate-limited launch check; 404 vs empty releases; cancellation/incomplete download | Host smoke metadata (`PhantomSU-v0.1(38)-arm64-v8a-release.apk`, 4,204,259 bytes, SHA-256 `b691d333...`, debug signer `37a33801...`, v2 verified) | `ManagerUpdateTest`, `ManagerUpdateContractTest`, `UpgradeRejection` tests | partial | Contract fixtures pass and matching fixture reaches installer review; live GitHub download, installer handoff and in-place upgrade blocked/unverified; no published release or production signer |
+| Reproducible release and R8 | Release build contract and toolchain | Fixed lint-model task dependency; reproduced missing commons-compress zstd/xz classes; four narrow `-dontwarn` rules; CI non-release checks/reports on `Release-Candidate`; debug-signed optimized smoke job | Debug-signed optimized smoke APK above; logs `/tmp/psu-release-build8.log`, `/tmp/psu-final-gradle3.log` | `:app:assembleRelease` host smoke BUILD SUCCESSFUL (6m4s); `:app:testDebugUnitTest :app:lintDebug :app:compileReleaseKotlin :verifyS20Payload` BUILD SUCCESSFUL (4m11s); `make -C srm test-c` passed | partial | Native tasks excluded, placeholder NDK path used; clean NDK/Rust rebuild missing; production signing/certificate continuity absent; shrunk APK not installed/device-checked; serialization/WebUI/navigation on shrunk APK not run |
+| Backup, restore and recovery | Backup/restore UI (Manager scope) | Durable atomic recovery journal with previous-snapshot restore on restart; journal corruption reported; routine backups exclude credentials/tokens/live authorizations; settings/appearance/sources/templates coverage explicit | Current uncommitted tree | `BackupRecoveryTest`, `PermissionTemplateBackupTest`; interruption-after-each-section restart tests | partial | Settings recovery is tested; provider metadata loss/manual recovery and failed/interrupted provider updates remain open release blocker; disconnected/incompatible/stale provider recovery UI unverified; module/profile restoration unsupported/review-only |
+| Profiles and templates | KernelSU-Next AppProfile/Template screens | Source, revision, last refresh, supported-field summary, intended-vs-effective comparison; conflict-retaining read-only remote refresh with public-HTTPS validation and offline cache; no silent apply | Current uncommitted tree | `PermissionTemplateBackupTest` template provenance/comparison/refresh tests | partial | Actual applied-profile equivalence not independently demonstrated; provider/profile state unverified on device |
+| Module inventory and ordering | KernelSU-Next Module/ModuleRepo screens | Size ascending/descending with unknown last; measured totals and unknown counts; enabled/action/WebUI ordering preserved; stable identity/search/conflict warnings retained | Current uncommitted tree | `ManagerPresentationTest`, `ManagerBrowser` tests | partial | Current backend has no size field; measured size totals real device pending backend change; user-named WebUI/action shortcuts with stale/disabled checks missing |
+| Restart and dependencies | KernelSU-Next soft restart | Distinct unavailable reasons (`NOT_IMPLEMENTED`, Shizuku unavailable, permission missing, incomplete installation, service unavailable, session ended, unsupported profile); never substitutes full reboot | Current uncommitted tree | `ManagerPresentationTest` soft-restart reason tests | unsupported | KernelSU-Next soft restart itself is not implemented; unavailable label leaves feature gap open |
+| Audit, WebUI, repositories, risk review and P2 UI | KernelSU-Next audit/WebUI/ModuleRepo/security | Bounded 200-line audit with explicit coverage/truncation/completeness-unknown and JSON category; repository/cache/risk tests retained; existing WebUI/backup/update flows | Current uncommitted tree; prior device screenshots | Host unit tests; prior pass screenshots under `rootmgr/evidence/phantom/psu-rc-2026-12-21/` (no new tenth-pass screenshots) | partial | No real history paging/stable cursors/native retention; WebUI stale-tab/rotation/disabled-module and external link checks need device retest; automated screenshot suite, Compose/instrumentation and TalkBack/reduced-motion checks missing |
+
+## History — earlier uncommitted snapshots (dated)
+
+
+### Ninth-pass verification (uncommitted, 2026-12-21)
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
 | Metamodule `metamount` stage SELinux context | verified, device checked | No code or artifact change (`0078f14c...`, `srmd` `14e2cf7a...`). Production `boot_hook.sh metamount` with an isolated probe metamodule in a fake ADB tree printed `STAGE_BEGIN ... uid=0 ctx=u:r:su:s0`, `META_PROBE uid=0 ctx=u:r:su:s0 child=u:r:su:s0` in both zygote mount namespaces (`pid=15748` mnt `4026535149`, `pid=15749` mnt `4026534236`), `META_RESULT ok=2 failed=0`, root marker `0:0`. Probe tree/marker/command file removed; six original modules remain. Policy `56dfe6a8...` and loaded/saved `adc10cc7...` unchanged; no grants, no reboot. Evidence `FINDINGS-pass9.md`, transcript `98`. |
 
-## Eighth-pass stabilization (uncommitted, 2026-12-21)
+### Eighth-pass stabilization (uncommitted, 2026-12-21)
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -56,7 +94,7 @@ required behavior is still missing; **missing** = not implemented;
 | Full automated verification | passed | Host `make test-c` passed (`test_srm` 165, `test_ksud` 67, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, policy and integration). Gradle `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL (4m26s, exit 0): **283 tests in 47 suites**, 0 failures/errors/skipped; lint **0 errors, 35 warnings, 8 hints**; payload check passed. No CI run for uncommitted tree. |
 | Final eighth-pass artifact | installed, device verified | Debug APK sha256 `0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e` (26,397,442 bytes) installed; packaged/deployed `srmd` `14e2cf7a...`, `libjailbreak.so` `9d2148e1...`, `su` `b1a6aaf0...`, `busybox` `c8526f58...` match; `srmd` PID 18574 TCP 40821. |
 
-## Seventh-pass stabilization (uncommitted, 2026-12-21)
+### Seventh-pass stabilization (uncommitted, 2026-12-21)
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -65,7 +103,7 @@ required behavior is still missing; **missing** = not implemented;
 | Full automated verification | passed | Host `make test-c` passed (`test_srm` 165, `test_ksud` 67, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, policy and integration). Gradle `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL (4m19s, exit 0): **283 tests in 47 suites**, 0 failures/errors/skipped; lint **0 errors, 35 warnings, 8 hints**; payload check passed. No CI run for uncommitted tree. |
 | Final seventh-pass artifact | installed, device verified | Debug APK sha256 `915a16b91df26d0be9b9b80d93a19ad21050dac0450a9ca8a62344a87bfbf2d3` (26,397,440 bytes) installed; packaged/deployed `srmd` `e51bdb8b...`, `libjailbreak.so` `9d2148e1...`, `su` `b1a6aaf0...`, `busybox` `09e3d616...` match; `srmd` PID 11112 TCP 59101. |
 
-## Sixth-pass stabilization (uncommitted, 2026-12-21)
+### Sixth-pass stabilization (uncommitted, 2026-12-21)
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -74,7 +112,7 @@ required behavior is still missing; **missing** = not implemented;
 | Full automated verification | passed | Host `make test-c` passed (`test_srm` 165, `test_ksud` 67, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, policy and integration). Gradle `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL (6m3s, exit 0): **283 tests in 47 suites**, 0 failures/errors/skipped; lint **0 errors, 35 warnings, 8 hints**; payload check passed. No CI run for uncommitted tree. |
 | Final sixth-pass artifact | installed, device verified | Debug APK sha256 `847b24b2c8f03afbf90e7aad7503c9a4d9dbeda18f41d5c09d0672aced944ca7` (26,397,440 bytes) installed; packaged/deployed `srmd` `a5ee7139...` and `libjailbreak.so` `9d2148e1...` match; `srmd` PID 5297 TCP 59313. |
 
-## Fifth-pass stabilization (uncommitted, 2026-12-21)
+### Fifth-pass stabilization (uncommitted, 2026-12-21)
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -85,7 +123,7 @@ required behavior is still missing; **missing** = not implemented;
 
 
 
-## Fourth-pass stabilization (uncommitted, 2026-12-21)
+### Fourth-pass stabilization (uncommitted, 2026-12-21)
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -94,7 +132,7 @@ required behavior is still missing; **missing** = not implemented;
 | Real Termux root result | superseded by fifth pass | Fourth pass had no Termux allow rule and the pending request timed out. Fifth pass adds the rule and verifies real Termux uid 0; see the fifth-pass table above. |
 | Full automated verification | passed | `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL, exit 0; **283 tests in 47 suites**, 0 failures/errors/skipped; lint **35 warnings, 0 errors**; payload check passed. No CI run for uncommitted tree. |
 
-## Third-pass stabilization (uncommitted, 2026-12-21)
+### Third-pass stabilization (uncommitted, 2026-12-21)
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -106,7 +144,7 @@ required behavior is still missing; **missing** = not implemented;
 | Large-font and landscape navigation | pass (label matrix); accessibility partial | Both styles × portrait/landscape × 1.0/1.15/1.3/1.5/1.75/2.0: 24/24 label checks passed, screenshots `matrix-*`; representative images visually checked. TalkBack, dynamic colors, reduced motion, translated layouts remain not run. |
 | Full automated verification | passed | `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL, exit 0; **283 tests in 47 suites**, 0 failures/errors/skipped; lint **35 warnings, 0 errors**; payload check passed. No CI run for uncommitted tree. |
 
-## Second-pass stabilization (uncommitted, 2026-12-21)
+### Second-pass stabilization (uncommitted, 2026-12-21)
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -119,7 +157,7 @@ required behavior is still missing; **missing** = not implemented;
 | Unexpected Termux grant during validation | reverted; cause open | Audit showed `op=grant ... com.termux via=root-delegation` at 03:14:52Z with no Allow action issued by validation. Restored with `gateway.sh revoke 10414`; policy file matches the original two rules. See `71-termux-revoke.txt`. |
 | Full automated verification | passed | `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug :verifyS20Payload` BUILD SUCCESSFUL, exit 0; 268 tests, 0 failures/errors/skipped; lint 35 warnings, 0 errors; `:verifyS20Payload` passed. Native rebuild tasks excluded (no Windows NDK). |
 
-### Remaining gaps after the second pass
+#### Remaining gaps after the second pass
 
 - Production signing, independent clean native build, and release R8 validation
   (still missing zstd/xz classes) remain blocked.
@@ -132,7 +170,7 @@ required behavior is still missing; **missing** = not implemented;
   unimplemented in part or unverified as listed below.
 - Cause of the unexpected `com.termux` grant was not identified.
 
-## Final parity pass (uncommitted working tree, after `4c8d435`)
+### Final parity pass (uncommitted working tree, after `4c8d435`)
 
 This pass adds the remaining Manager-level items that do not need new privileged
 behavior or device access. Nothing in this pass was installed or observed on the
@@ -152,7 +190,7 @@ SM-G986U1; verification is limited to JVM unit tests, compilation and lint.
 | Settings organization | Added Navigation, Audit history and Developer options groups; backup, templates, repositories, diagnostics and About entries remain grouped. Strings are still mostly English. | Compiles; not device-verified. |
 | Update/install safety boundaries | Update download requires an explicit SHA-256 digest and matching signer; non-matching package, older version or wrong package ID is rejected; the installer is opened only after user confirmation. | Unit-tested pure logic; Android installer path not device-verified. |
 
-### Remaining gaps after the final parity pass
+#### Remaining gaps after the final parity pass
 
 - No current-build device screenshots, visual confirmation or before/after baseline.
 - No Compose UI, Robolectric screenshot or automated visual regression suite.
@@ -169,7 +207,7 @@ SM-G986U1; verification is limited to JVM unit tests, compilation and lint.
   are not verified on device; production signing credentials and external
   ignored native helper libraries are still absent.
 
-## Current working tree reassessment (uncommitted, after `4c8d435`)
+### Current working tree reassessment (uncommitted, after `4c8d435`)
 
 | Finding / requirement | Working-tree state | Verification |
 | --- | --- | --- |
@@ -192,7 +230,7 @@ SM-G986U1; verification is limited to JVM unit tests, compilation and lint.
 | Docs for release, security, issues, recovery and devices | Added `CHANGELOG.md`, `SECURITY.md`, `KNOWN_ISSUES.md`, `RECOVERY.md`, `SUPPORTED_DEVICES.md`; updated README/README_ZH/checkpoint/matrix. | Reviewed. |
 | Historical device findings 1–9 | Addressed in source where listed above; current build has no device retest. | Historical evidence remains build 36 only. |
 
-### Remaining gaps in the working tree
+#### Remaining gaps in the working tree
 
 - No current-build device screenshots or visual confirmation; before/after baseline
   images for the new build are still missing.
@@ -207,7 +245,7 @@ SM-G986U1; verification is limited to JVM unit tests, compilation and lint.
 - Release signing credentials and external ignored native helper libraries are
   still prerequisites for an independent production release.
 
-## Historical P0-A — Manager UI recovery (build 36 at `4c8d435`)
+### Historical P0-A — Manager UI recovery (build 36 at `4c8d435`)
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -219,7 +257,7 @@ SM-G986U1; verification is limited to JVM unit tests, compilation and lint.
 | Internal details in Diagnostics | source, device verified | SELinux mode controls, jailbreak controls, ADB root, Zygisk status/controls and BPF diagnostic are on Diagnostics. Live values observed: SELinux effective permissive, jailbreak active, Zygisk `Skipped · legacy provider only`, BPF stopped, `/data/adb` readable, mount probe refused. No privileged control was tapped. |
 | Visual comparisons at all viewport/theme/state combinations | partial (device captures; pending baseline/harness) | Device captures recorded in `docs/device-screenshots/sm-g986u1/` using `adb exec-out screencap -p` and `uiautomator dump`: 1080×2400 override, density 450, gesture navigation (`navigation_mode=2`), system font scale 1.3, portrait and landscape, light/dark/AMOLED/dynamic, loading/permission-required/active, empty, error and dialog states. Still missing: before/after images from the earlier `6f81f74` revision, font scale 1.0 comparison, emulator/rendered-preview checks, and automated screenshot tests. |
 
-## P0-B — Reliability and compatibility
+### P0-B — Reliability and compatibility
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -233,7 +271,7 @@ SM-G986U1; verification is limited to JVM unit tests, compilation and lint.
 | Disable vs uninstall lifecycle and preserved data | tested (host C); device not exercised | `srm/tests/test_srm.c` lifecycle test: disable/enable/restore keep data and do not run `uninstall.sh`; immediate removal runs it. Device module cards showed enabled/disabled states; enable/disable/remove were deliberately not applied. Shipped ARM64 behavior remains unverified beyond this observation. |
 | Userspace reboot vs emulated soft restart | source, unsupported (emulated), device verified (unsupported) | Screenshot 32: both restart options accurately shown unavailable; no full reboot offered. |
 
-## P1 — Module management
+### P1 — Module management
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -250,7 +288,7 @@ SM-G986U1; verification is limited to JVM unit tests, compilation and lint.
 | WebUI presentation/insets/navigation/file chooser/downloads | source (partial); device verified (chooser/insets) | Device test used a temporary inert page in the existing Web Probe fixture (restored to `<html>ok</html>` afterwards). File input opened DocumentsUI (`com.google.android.documentsui`); selecting `Connect_debug_log.txt` returned to WebUI and the page displayed the selected filename. `ksu.fullScreen(true)` + `ksu.enableInsets(true)` hid the app bar/status/nav bars and applied safe top padding; OFF restored the app bar/status/nav bars. WebUI Back/Close returned to Modules. Download rejection and external navigation were not exercised. Screenshots 27–30. |
 | WebUI debug opt-in, off by default | source; device verified **failed** | Diagnostics shows WebUI debug logging off by default (screenshot 54). **Finding:** with the toggle off, opening Web Probe still emitted logcat lines `I PhantomWebUI: asset webprobe/index.html -> 200 15B text/html` and `W PhantomWebUI: asset webprobe/favicon.ico -> 404 srm: ERR webroot file not found`. The WebViewClient asset/external-navigation logs in `ManagerApp.kt` are not gated by `webUiDebugLogging` (the bridge logs are gated). This does not meet the opt-in requirement. |
 
-## P2 — Application management and Manager access
+### P2 — Application management and Manager access
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -262,7 +300,7 @@ SM-G986U1; verification is limited to JVM unit tests, compilation and lint.
 | User 0 vs work profile clarity | source, device verified | Superuser and picker state user 0 only and work profiles unsupported; backend still cannot enforce other users/work profiles. |
 | Biometric/device-credential Manager lock; immediate/1/5 min relock | source; device unavailable (blocked) | Device has no secure Android screen lock, so Settings shows the Manager lock toggle disabled with `Set an Android screen lock to enable the Manager lock.` (screenshots 06, 43). The credential prompt, immediate/1/5 minute relock, backgrounding, process recreation and cancellation paths could not be exercised without setting a device screen lock. This is a device prerequisite, not a passing runtime result. |
 
-## P3 — Recovery, audit and diagnostics
+### P3 — Recovery, audit and diagnostics
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -272,7 +310,7 @@ SM-G986U1; verification is limited to JVM unit tests, compilation and lint.
 | Redacted diagnostics archive and preview offline | source, tested, device verified | Preview dialog showed `PhantomSU diagnostics archive v1 (redacted by default)` with build `0.1`/`36`, model `SM-G986U1`, Android 13 (SDK 33), kernel `4.19.113-27095354`, service `READY`, capabilities, inventory counts and pending/error sections; Close/Share buttons present. No credentials or session tokens were visible in the viewed preview. Screenshot 15. |
 | Power menu completion | source, device verified (unsupported) | See P0-A/P0-B; screenshot 32. |
 
-## P4 — Manager experience
+### P4 — Manager experience
 
 | Item | Status | Evidence / gap |
 | --- | --- | --- |
@@ -285,7 +323,7 @@ SM-G986U1; verification is limited to JVM unit tests, compilation and lint.
 | WebUI debug opt-in disabled by default | source; device verified **failed** | Toggle visually off by default, but asset logs still appear in logcat; see P1 and Finding 1 below. |
 | Re-run P0 visual comparison | partial (device captures) | Device screenshots captured after screen changes; before/after baseline images from `6f81f74` and automated screenshot diff checks remain missing. |
 
-## Device verification — SM-G986U1 (2026-12-20)
+### Device verification — SM-G986U1 (2026-12-20)
 
 Environment observed:
 - Device `R5CN102RCQZ`: `SM-G986U1`, Android 13 (API 33), kernel
@@ -326,7 +364,7 @@ checked with `uiautomator dump`). Key references:
   `48`, `49` (restored state verified by UI dump after 46/48).
 - About/update error/Run logs empty: `18`, `19`, `20`, `52`.
 
-### Findings from the device pass
+#### Findings from the device pass
 
 1. **WebUI debug logging leaks while off (P4/P1).** With the Diagnostics toggle
    off, logcat recorded `I PhantomWebUI: asset webprobe/index.html -> 200 15B
@@ -365,7 +403,7 @@ checked with `uiautomator dump`). Key references:
    backup export/import/selective-restore UI, no per-module size display, and no
    in-app Manager APK download/installer handoff was present.
 
-## Verification summary
+### Verification summary
 
 - Host C/integration tests: clean rebuild and `make -C srm test-c` passed at
   `ed6a627` (`test_srm`: 161 checks, `test_ksud`: 67, `test_selinux_stage`: 100,
@@ -392,7 +430,7 @@ checked with `uiautomator dump`). Key references:
 - Release-variant assembly/lint and automated Compose screenshot checks were
   not run in this environment; see remaining prerequisites.
 
-## Remaining device checks / missing prerequisites
+### Remaining device checks / missing prerequisites
 
 1. **Visual baseline and automation** — no before/after images from `6f81f74`,
    no font-scale-1.0 capture, and no repeatable automated screenshot/diff
@@ -426,7 +464,7 @@ checked with `uiautomator dump`). Key references:
    run was triggered for this branch (production signing stays restricted to
    `main`).
 
-## Out of scope / excluded
+### Out of scope / excluded
 
 - Zygisk implementation and provider behavior (existing controls, per-app
   settings and interfaces preserved; no parser/device compatibility inferred

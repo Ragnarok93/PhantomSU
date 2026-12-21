@@ -3,6 +3,25 @@
 This file records limitations of the current `Release-Candidate` working tree.
 It is not a release announcement.
 
+## Eleventh-pass status update (2026-12-21)
+
+- Current tree HEAD is `b844628` (uncommitted); installed device artifact is
+  still build 37 (`0078f14c...`, 26,397,442 bytes). The eleventh-pass candidate
+  `PhantomSU-v0.1(38)-arm64-v8a-release.apk` (4,223,595 bytes, SHA-256
+  `394d4938...`) is debug-signed (`c5228023...`) and not installed.
+- Production signing is still absent; the candidate is not distributable. Keep
+  the build internal.
+- New eleventh-pass work (shortcuts, shared package review, consent journal
+  blocking, recovery/audit tests) is host-tested only: 323 tests/52 suites,
+  lint 0 errors/36 warnings/8 hints, clean native release build passed.
+- Open gaps: no isolated device/AVD upgrade or runtime test (primary build 37
+  must not change; available emulator is x86_64 and APK is arm64-only); Compose
+  UI tests blocked by missing offline `ui-test-junit4`/`ui-test-manifest`;
+  optimized APK runtime ZIP/shortcut/review/lock checks not run; provider
+  metadata recovery gap and failed provider rollback remain; 03:14:52Z incident
+  attribution remains open; CI run `50754211957` covers only `b844628`, so
+  revised workflows are unrun. The detailed list below retains pass-10 text.
+
 ## Release blockers
 
 1. **Production signing is not configured in this checkout.** A production release
@@ -10,86 +29,112 @@ It is not a release announcement.
    `KEYSTORE_PASS`, `KEY_ALIAS`, `KEY_PASSWORD`) plus signing-certificate
    continuity. Without them, `assembleRelease` fails unless the explicit
    non-production opt-in `-PallowDebugSignedRelease=true` is passed. That opt-in
-   produces a test APK, not a distributable release.
-2. **Current working tree is only partially device-verified.** The eighth-pass
-   debug artifact (sha256 `0078f14c...`, 26,397,442 bytes) was installed on the
-   SM-G986U1 and verified for module boot-stage context (a probe module through
-   production `boot_hook.sh` stages reports `u:r:su:s0` for stage, parent and
-   child, exit 0, root marker `0:0`; grants and policy unchanged). The
-   seventh-pass result remains: module action `action.sh` runs in `u:r:su:s0`.
-   The sixth-pass result remains: app-facing `su` runs in `u:r:su:s0` (real
-   Termux `su -c id` and `su cat /proc/self/attr/current` report
-   `u:r:su:s0`, child shells inherit it). The fifth-pass results remain:
-   effective-permissive policy (all concrete `untrusted_app` targetSdk
-   domains), loopback TCP app `su` identity/output and a real Termux root
-   shell. The setup-only `prepare` stage and admin `srm` shells stay in
-   `u:r:shell:s0`. The ninth pass verified `metamount` with an isolated probe
-   metamodule in both zygote mount namespaces (`ctx=u:r:su:s0`, `ok=2
-   failed=0`; probe removed, grants and policy unchanged); the artifact is
-   unchanged. Earlier passes covered Zygisk
-   overlay remount, Superuser policy/access status separation, shared-UID
-   review/cancel, large-font picker and the 24-combination navigation/font
-   matrix (283 unit tests in 47 suites, lint 35 warnings/0 errors). Most P1/P2
-   workflows, authentication and the wider visual/accessibility matrix remain
-   unverified; see `FINDINGS-pass8.md`, `FINDINGS-pass7.md`,
-   `FINDINGS-pass6.md`, `FINDINGS-pass5.md`, `FINDINGS-pass4.md`,
-   `FINDINGS-pass3.md` and `FINDINGS-pass2.md`.
+   produces a test APK, not a distributable release. The canonical publication
+   asset name is `PhantomSU-arm64-v8a-release.apk`. The tenth-pass host smoke
+   built a debug-signed optimized APK (`PhantomSU-v0.1(38)-arm64-v8a-release.apk`,
+   4,204,259 bytes, sha256
+   `b691d333511a7903eebbd21757338985e5f0ad78c4902b00bad6d5aba29b1a65`, signer
+   `37a33801...`, debug certificate); it is not installed and cannot update the
+   device debug artifact (`c5228023...`).
+2. **Current tenth-pass working tree is host-tested only; the installed artifact
+   remains the pass-8/9 build 37 debug APK.** The installed artifact (sha256
+   `0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e`,
+   26,397,442 bytes) was verified for module boot-stage context, including
+   `metamount` in both zygote mount namespaces (`ok=2 failed=0`), module action
+   `action.sh`, app-facing `su` (real Termux `su -c id` / context
+   `u:r:su:s0`), effective-permissive policy, shared-UID review and the
+   24-combination navigation/font matrix. The setup-only `prepare` stage and
+   admin `srm` shells stay in `u:r:shell:s0`. No new APK was installed in the
+   tenth pass. Final tenth-pass host checks passed: `make -C srm test-c` (unit
+   and integration), 302 unit tests in 49 suites with 0 failures, lint 0 errors/
+   41 warnings/8 hints, `:verifyS20Payload`, and a debug-signed optimized release
+   smoke probe (native tasks excluded, not distributable). Manager lock runtime,
+   Compose/instrumentation tests, live in-app update handoff, provider-failure
+   and recovery UI, applied-profile equivalence and wider visual/accessibility
+   checks remain unverified; see `FINDINGS-pass10.md` and `FINDINGS-pass2.md`
+   through `FINDINGS-pass9.md`.
 3. **Native prerequisites for an independent clean APK build are incomplete.**
    `liba59_server.so`, `liba55_root_client.so`, `libperf_target.so` and
    `libhybrid_exp32.so` are external ignored files, and the GhostLock chain at
    `/data/local/tmp/gl` is not staged by this repository. The pinned
    `libghostlock_s20.so` checksum still gates APK packaging. Release assembly also
-   needs the documented NDK and Rust target.
+   needs the documented NDK and Rust target. The tenth-pass release smoke
+   excluded the native tasks, packaged checked-in prebuilt jniLibs and supplied
+   a placeholder NDK configuration path; it is not a clean native rebuild.
 4. **Manager lock runtime is unverified.** The test device has no secure Android
    screen lock, so biometric/device-credential unlock, immediate/1/5-minute
    relock, background timeout, cancellation, process recreation and Recent Apps
    protection could not be exercised. `FLAG_SECURE` and prompt cancellation are
    source-tested only by compilation/review.
-5. **Release-variant R8/resource-shrinking output is not verified on device.**
-   Debug unit tests do not prove the shrunk release APK keeps all Manager
-   screens, reflection-sensitive paths and WebUI behavior.
+5. **Release-variant R8 now builds on the host smoke path but is not verified on
+   device.** Reproduced missing `commons-compress` optional zstd/xz classes; four
+   narrowly scoped `-dontwarn` rules let R8 and resource shrinking complete with
+   `-PallowDebugSignedRelease=true`. The resulting 4,204,259-byte debug-signed
+   APK (v2 signature verified, package `com.phantomsu.app`, versionName 0.1,
+   versionCode 38) was not installed or exercised on the SM-G986U1. Production
+   signing and device checks of shrunk Manager screens/WebUI remain blockers.
 6. **Zygisk Next module install backup remains open.** SRM's manual module
    install does not create Zygisk Next's `module.prop.orig` as its `customize.sh`
    does. After `zygisk stop`, the next start failed in pass 4 until the original
    prop was restored from the bundled ZIP and `module.prop.orig` was created
    manually. A backend/installer fix is still needed so fresh stop/start works
-   without manual recovery.
+   without manual recovery. Failed or interrupted provider metadata updates and
+   autonomous provider recovery/rollback are not implemented or verified with
+   inert fixtures; this remains a release blocker tracked separately from
+   Manager settings recovery.
 7. **The 03:14:52Z grant is still unattributed.** Audit recorded
    `uid=2000 pid=18265 op=grant decision=allow com.termux via=root-delegation`
    with no matching automation tap; it was reverted at 03:20:03Z. The cause,
    actor and confirmation remain unknown and this stays a release blocker
-   separate from later reported user-authorized activity.
+   separate from the later revocation and user-authorized activity; do not
+   attribute it to Cancel. Tenth-pass prevention/detection controls now include
+   an explicit review dialog with identity/user/session revalidation, 120-second
+   expiry, synchronous double-tap lock, operation-ID decision journal entries
+   and audit separation of policy changes vs system bookkeeping. The backend
+   still has no Manager operation-ID/confirmation field, so historical
+   attribution cannot be established. See
+   `rootmgr/evidence/phantom/psu-rc-2026-12-21/INCIDENT-termux-grant-2026-12-21.md`.
 
 ## Verified limitations of the current tree
 
-- **Manager update download/installer handoff is device-unverified.** The update
-  screen can download an arm64-v8a release APK only when the release provides a
-  SHA-256 digest, then verifies the digest and signing certificate before an
-  explicit confirmation opens the Android package installer. Live GitHub asset
-  availability, download progress and installer handoff were not exercised on
-  device. Releases without an arm64-v8a APK with a digest open the release page
-  only; installation is never silent.
+- **Manager update download/installer handoff is contract-tested but device-unverified.**
+  Selection now requires exactly one canonical `PhantomSU-arm64-v8a-release.apk`
+  with a valid SHA-256 digest; wrong ABI, test/debug assets, missing digests,
+  ambiguity, equal/lower version codes and signer mismatches are rejected before
+  installer handoff. Launch checks are opt-in and rate-limited; prerelease
+  support is an explicit option; HTTP 404 is not reported as conclusive absence
+  of releases. Fixture tests reach installer review for matching metadata, but
+  live GitHub asset availability, download progress, installer rejection and a
+  successful in-place upgrade were not exercised on device.
 - **Audit clear and native retention are unavailable.** The Manager can filter
   by date range, operation and retention window, paginate, copy, save as text or
-  JSON and share the bounded recent audit view. The Manager keeps no local
-  history. It cannot clear device `audit.log` records or configure native log
-  rotation, and says so in the UI.
-- **Permission templates are local only.** Create/edit/duplicate/delete/import/
-  export/preview works in the template screen, but templates are not applied to
-  app grants or synchronized automatically.
+  JSON and share the bounded recent audit view; coverage, truncation and
+  completeness unknown are shown explicitly. A local non-sensitive decision
+  journal records Manager confirmations and operation IDs, but the Manager keeps
+  no complete local native audit history, cannot clear device `audit.log`
+  records or configure native log rotation, and never presents a display filter
+  as retention or deletion.
+- **Permission templates are local plus optional read-only remote refresh.**
+  Create/edit/duplicate/delete/import/export/preview/search works, with source,
+  revision, last refresh, intended-vs-effective comparison and supported-field
+  summary. Remote refresh validates public HTTPS, retains local conflicts, keeps
+  provenance and an offline cache, and never applies templates automatically.
+  Actual applied-profile equivalence remains partial until independently
+  demonstrated.
 - **Last-access filtering is inventory-limited.** Application details show the
   last access from the loaded audit view only; there is no complete historical
   per-app access database.
 - **Per-module size is not reported by the current backend.** The Manager parses
-  an optional `size` field and shows storage size/total when present. The
+  an optional `size` field, supports smallest/largest ordering and reports
+  measured totals plus unknown counts without treating unknown as zero. The
   current `srmd` `module-info` reply has no size field, so module cards show an
-  explicit unavailable state. User-created shortcuts to Manager screens are not
-  implemented.
+  explicit unavailable state. User-named module WebUI/action review shortcuts
+  with stale/disabled/removed checks are not implemented.
 - **Localization is partial.** English strings are still hardcoded in many
   Manager screens. Existing Chinese translation is incomplete, and dates now
   use the device locale in the audit log and sync/update labels.
 - **Large-font navigation is matrix-verified; other accessibility checks remain partial.** Floating and Standard navigation were checked in portrait and landscape at font scales 1.0/1.15/1.3/1.5/1.75/2.0 (24 combinations, labels present); representative screenshots were visually checked and the picker was checked at 2.0 with the keyboard open. TalkBack, dynamic colors, reduced motion, translated layouts and touch-target measurements were not run.
-- **Superuser status, consent and shared-UID scope are implemented and tested; provider-failure states are unit-tested only.** Saved rules show `Allowed by policy` separately from `Access unverified` (or `Denied for that recorded request` when a matching denial follows the latest decision). Shared-UID review/card text states that provider root checks affect the whole UID and does not claim package isolation. The app-facing `su` warning comes from existing jailbreak status.    Picker review/Cancel/close on the final artifact left policy unchanged; a stale confirmation is rejected on identity/scope changes in tests. Real provider-failure/refresh on device remains open.
+- **Superuser consent integrity is implemented and unit-tested; provider-failure states are unit-tested only.** Saved rules show `Allowed by policy` separately from `Access unverified` (or `Denied for that recorded request` when a matching denial follows the latest decision); historical green outcomes are shown only when a trustworthy existing event binds app, decision and session, otherwise unknown is shown. Explicit review, expiry, revalidation, double-tap lock, zero writes during browsing/cancel/dismiss/rotation/restoration/reconnect/scope changes and one matching write per confirmation are fake-backend tested. Shared-UID text states provider root checks affect the whole UID and does not claim package isolation. Picker review/Cancel/close on the final artifact left policy unchanged. Real provider-failure/refresh on device remains open.
 - **Update check reaches the service, but no release exists to download.** The
   live check returns `No published release was found for this project.`;
   download progress, cancellation and installer handoff remain untested on
@@ -97,8 +142,11 @@ It is not a release announcement.
 - **Users and work profiles.** Only Android user 0 is supported. Other users and
   work profiles are reported unsupported; backend enforcement is not added.
 - **Power menu.** Android userspace reboot is accurately reported unavailable
-  on a normal install because `REBOOT` is not granted. KernelSU-Next emulated
-  soft restart is not implemented and no full reboot is substituted.
+  on a normal install because `REBOOT` is not granted. KernelSU-Next soft
+  restart is tracked separately and reports distinct unavailable reasons
+  (including `NOT_IMPLEMENTED`, Shizuku unavailable, permission missing,
+  incomplete installation, service unavailable, session ended and unsupported
+  profile); no full reboot is substituted.
 - **Zygisk fresh start is device-verified; supervisor and module-install
   backup remain open.** On the fourth-pass artifact, stop then fresh start of
   Zygisk Next made Zygote restart from PID 22466 to 15748 and kept
@@ -114,10 +162,12 @@ It is not a release announcement.
 - **Repository ZIP install compatibility** is not verified for the S20+.
   Downloads are HTTPS-pinned and validated, but end-to-end install/update on a
   live device is not part of this change.
-- **Settings restore is transactional per preference file but not a single
-  cross-file database transaction.** It captures current values and rolls back
-  already-applied sections if a later section fails. A process kill during the
-  restore itself can leave a partial restore; re-import the backup to recover.
+- **Settings restore uses a durable recovery journal, not a single cross-file
+  database transaction.** Before mutation, the complete previous snapshot is
+  written atomically; a failed section rolls back applied sections, and a process
+  kill is recovered on the next Manager or Backup screen launch to the complete
+  previous snapshot. Corrupt journals are reported without changing settings.
+  Provider metadata recovery is separate and remains blocked/unverified.
 
 ## Device prerequisites not available in this validation environment
 

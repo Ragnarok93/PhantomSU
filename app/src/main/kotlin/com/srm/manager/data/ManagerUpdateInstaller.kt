@@ -53,14 +53,37 @@ internal object ManagerUpdateInstaller {
             apkFile.absolutePath,
             PackageManager.GET_SIGNING_CERTIFICATES,
         ) ?: return "The downloaded file is not a readable Android package."
-        if (archive.packageName != context.packageName) {
+        return upgradeRejectionReason(
+            installedPackage = context.packageName,
+            candidatePackage = archive.packageName,
+            currentVersionCode = currentVersionCode,
+            candidateVersionCode = archive.longVersionCode,
+            currentSigners = currentSigners,
+            candidateSigners = signerDigests(archive.signingInfo),
+        )
+    }
+
+    /** Pure pre-handoff gate used by tests and [verifyUpgrade]. */
+    internal fun upgradeRejectionReason(
+        installedPackage: String,
+        candidatePackage: String?,
+        currentVersionCode: Long,
+        candidateVersionCode: Long?,
+        currentSigners: List<String>,
+        candidateSigners: List<String>,
+    ): String? {
+        if (candidatePackage.isNullOrBlank()) {
+            return "The downloaded file is not a readable Android package."
+        }
+        if (candidatePackage != installedPackage) {
             return "The downloaded package belongs to another application."
         }
-        if (archive.longVersionCode <= currentVersionCode) {
+        if (candidateVersionCode == null || candidateVersionCode <= currentVersionCode) {
             return "The downloaded package is not newer than the installed Manager."
         }
-        val candidate = signerDigests(archive.signingInfo)
-        if (candidate.isEmpty() || currentSigners.isEmpty() || candidate.none { it in currentSigners }) {
+        val installed = currentSigners.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val candidate = candidateSigners.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        if (candidate.isEmpty() || installed.isEmpty() || candidate.none { it in installed }) {
             return "The downloaded package signing certificate does not match the installed Manager. " +
                 "Install it manually only if you trust the source."
         }

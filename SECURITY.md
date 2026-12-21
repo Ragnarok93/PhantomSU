@@ -1,5 +1,17 @@
 # Security policy and model
 
+## Eleventh-pass note (2026-12-21)
+
+Consent decisions now commit the journal synchronously before dispatch; a failed
+record blocks the backend call. Shortcut launches have no privileged effect and
+pinned-shortcut results return through a non-exported receiver. Local and
+catalog packages go through a shared review with explicit confirm. The
+`c5228023...` candidate is debug-signed and stays internal; production signing
+and certificate continuity remain required before distribution. The historical
+03:14:52Z Termux grant stays unresolved and separate from revoke; a new operation
+ID cannot identify the old actor. See
+`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass11.md`.
+
 ## Scope
 
 PhantomSU is research software for a narrowly validated stock-kernel device.
@@ -29,7 +41,17 @@ release and reproduction steps with sensitive values removed.
 - `RELEASE_CERT_SHA256` and `apksigner` checks protect signing-certificate
   continuity. Keep the original keystore backed up privately.
 - Debug builds always use the debug key so they cannot replace a production
-  installation.
+  installation. A debug-signed optimized smoke APK is test-only; its signer is
+  not the release signer and cannot update a production installation.
+- Production release assets use the canonical name
+  `PhantomSU-arm64-v8a-release.apk`. Actions test artifacts use a distinct
+  `PhantomSU-test-...` or `PhantomSU-nonrelease-smoke-...` name and are never
+  eligible for in-app update selection.
+- Update selection requires exactly one eligible canonical asset with a valid
+  SHA-256 digest, checks package, version code and signing certificate before
+  installer handoff, and rejects missing digests, wrong ABI/test/debug assets,
+  ambiguous assets, equal/lower version codes and signer mismatches. HTTP 404
+  is not treated as proof that no release exists.
 
 ## Manager protection
 
@@ -45,13 +67,34 @@ release and reproduction steps with sensitive values removed.
 - Runtime testing requires a device with a secure screen lock. Do not claim the
   lock is verified on devices without one.
 
+## Consent and audit integrity
+
+- Every action that changes another app's authorization policy or approves a
+  pending request goes through one explicit review dialog showing the exact
+  package, UID, user 0 scope, shared-UID disclosure, action and duration.
+- The Manager revalidates package, UID, user, actor, session, pending request
+  and existing-rule guards at confirmation. Stale UI expires after 120 seconds,
+  and a synchronous double-tap lock plus operation ID prevent duplicate writes
+  after retries, rotation or restoration.
+- Each confirmation records a local non-sensitive decision journal entry (action,
+  scope, actor or unknown, session or unknown, outcome, timestamps and operation
+  ID); session credentials and sensitive payloads are excluded. Audit display
+  separates policy changes from system bookkeeping and labels unknown
+  confirmation correlation instead of inferring it.
+- The Manager's shared-UID warning discloses that packages sharing an Android
+  UID share provider root checks; it does not claim package isolation. The
+  historical 03:14:52Z Termux grant remains an unresolved incident; see
+  `rootmgr/evidence/phantom/psu-rc-2026-12-21/INCIDENT-termux-grant-2026-12-21.md`.
+
 ## Data handling
 
 - **Settings backup** supports appearance, Manager settings, repository source
   configuration and local permission templates only. It never exports or
   restores credentials, tokens, live sessions, authorization grants or module
   inventory. Files include schema identity and SHA-256 integrity checks, and the
-  importer rejects tampered or unknown files.
+  importer rejects tampered or unknown files. A durable recovery journal protects
+  an interrupted restore; routine backups exclude live authorizations, and
+  module/profile manifests remain review-only and non-executable.
 - **Diagnostics** are redacted before preview/export. Redaction covers package
   names, email addresses, long hexadecimal tokens, bearer values and common
   secret assignments. Review the preview before sharing.

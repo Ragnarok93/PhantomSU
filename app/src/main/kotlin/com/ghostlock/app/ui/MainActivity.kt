@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.net.toUri
@@ -31,6 +33,8 @@ import com.srm.manager.data.AndroidHarnessSource
 import com.srm.manager.data.HarnessDeployer
 import com.srm.manager.data.ManagerRepository
 import com.srm.manager.data.ShizukuGateway
+import com.srm.manager.data.ShortcutContract
+import com.srm.manager.data.ShortcutRequest
 import com.srm.manager.ui.ManagerApp
 import com.srm.manager.ui.ManagerTheme
 import com.srm.manager.ui.ModuleActionScreen
@@ -44,6 +48,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var pendingDocumentRequest: DocumentRequest? = null
+    private var pendingShortcut by mutableStateOf<ShortcutRequest?>(null)
     /** `available` is checked per call, so a Shizuku server that starts after
      * this controller was built is picked up without restarting the app. */
     private val managerController: ManagerController by lazy {
@@ -91,8 +96,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         viewModel.initialize()
+        if (savedInstanceState == null) pendingShortcut = parseShortcutIntent(intent)
         setContent {
-            PhantomSuRoute(viewModel, managerController, ::handleEffect)
+            PhantomSuRoute(viewModel, managerController, ::handleEffect, pendingShortcut) {
+                pendingShortcut = null
+            }
         }
         // System bar colors and icon appearance are applied by PhantomSuTheme so
         // they follow the selected light, dark, AMOLED and dynamic palette.
@@ -110,6 +118,27 @@ class MainActivity : ComponentActivity() {
      */
     private fun consumeRunRequest(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_RUN_NOW, false) == true) viewModel.onAutostartRun()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        parseShortcutIntent(intent)?.let { pendingShortcut = it }
+    }
+
+    /** Only explicit launcher shortcuts are parsed. No action runs here. */
+    private fun parseShortcutIntent(intent: Intent?): ShortcutRequest? {
+        if (intent?.action != ShortcutContract.ACTION_OPEN_SHORTCUT) return null
+        val actorUid = if (intent.hasExtra(ShortcutContract.EXTRA_ACTOR_UID)) {
+            intent.getIntExtra(ShortcutContract.EXTRA_ACTOR_UID, -1)
+        } else {
+            null
+        }
+        return ShortcutContract.parse(
+            intent.getStringExtra(ShortcutContract.EXTRA_KIND),
+            intent.getStringExtra(ShortcutContract.EXTRA_MODULE_ID),
+            actorUid,
+        )
     }
 
     override fun onResume() {
@@ -202,11 +231,19 @@ private fun PhantomSuRoute(
     viewModel: GhostlockViewModel,
     managerController: ManagerController,
     onEffect: (GhostlockEffect) -> Unit,
+    shortcut: ShortcutRequest?,
+    onShortcutConsumed: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val managerState by managerController.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel.effects) {
         viewModel.effects.collect(onEffect)
+    }
+    LaunchedEffect(shortcut) {
+        if (shortcut != null) {
+            managerController.requestShortcut(shortcut)
+            onShortcutConsumed()
+        }
     }
     val actions = object : GhostlockActions {
             override fun onRun() = viewModel.onRun()

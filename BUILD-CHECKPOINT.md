@@ -1,5 +1,133 @@
 # PhantomSU build checkpoint — installed and verified on SM-G986U1
 
+## Eleventh-pass checkpoint (2026-12-21, base `b844628`, uncommitted working tree)
+
+- **Revision:** HEAD `b844628741f381ed2271c0e4ac21cd0eda824eb7`, branch
+  `Release-Candidate`, 38 commits; end is the uncommitted working tree on the
+  same HEAD. No commit/push. Final tree digests are in
+  `rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass11.md`.
+- **Installed device artifact unchanged:** build 37 debug APK
+  `0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e`
+  (26,397,442 bytes). No device command, install or device state change in pass
+  11. The installed debug signer is `c5228023...`.
+- **Candidate artifact:** `build/app/outputs/apk/release/PhantomSU-v0.1(38)-arm64-v8a-release.apk`,
+  4,223,595 bytes, SHA-256
+  `394d49388c1cddb9bac0433bf77785add9c6e978ab97cb3f19d79575ebc0d098`,
+  package `com.phantomsu.app`, versionCode 38, versionName 0.1, targetSdk 37,
+  arm64-v8a only, v2 debug signature `c5228023...`, zipalign valid. This is a
+  nonproduction test artifact, not installed and not distributable.
+- **Clean native build:** WSL Ubuntu 24.04, JDK 21.0.13.1, Gradle 9.7.1, AGP
+  9.1.0, Kotlin 2.4.20, SDK platform 37.2, NDK 27.2.12479018, rustc/cargo
+  1.99.1. `clean :app:assembleRelease -PallowDebugSignedRelease=true --offline
+  --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx1700m
+  -XX:MaxMetaspaceSize=768m"` with `CARGO_BUILD_JOBS=1`: BUILD SUCCESSFUL in
+  10m 12s, 57 tasks (`build-release-pass11.log`). AGP warns `CXX1104` (expects
+  NDK 28.2.13676358; local 27.2 used). Initial WSL build stalled under memory
+  pressure and needed WSL reset and reduced heap.
+- **Final checks:** `:app:assembleRelease :app:testDebugUnitTest :app:lintDebug
+  :app:compileReleaseKotlin :verifyS20Payload` after fixing the manifest
+  receiver name: BUILD SUCCESSFUL in 11m 50s, 97 tasks, exit 0
+  (`checks-pass11.log`). 323 tests in 52 suites, 0 failures; lint 0 errors,
+  36 warnings, 8 hints. Host `make -C srm test-c` passed in WSL (`integration
+  ok`, `MAKE=0`); count log was lost in WSL reset.
+- **Native hashes:** rebuilt `libghostlock.so`
+  `cdae7ce8af563cdbf630e29dbd187df3d4d06cdbf6a79d8e5ce24dd0cb9ca658`;
+  rebuilt `libextract.so`
+  `4de93fdc3de6f71cc657f3cc63e122fede01cc8349e85a9b0ea9b27256447be4`;
+  supplied prebuilt `libghostlock_s20.so`
+  `7bea6a61fd3bbbd0c75ee994661690952201ab7e89b0b703b115787578061a6e`.
+  `liba55_root_client`, `liba59_server`, `libhybrid_exp32`, `libperf_target`
+  come from ignored prebuilts.
+- **R8:** four narrow zstd/xz `-dontwarn` rules remain. R8 usage removed
+  optional zstd/XZ classes and `ZipFile.createZstdInputStream`; reachable
+  `ZipFile`, BZip2, `PackageReview`, `ShortcutContract` remain. No optimized APK
+  runtime ZIP test was possible.
+- **Remaining blockers:** production signing; no isolated device/AVD for
+  upgrade or runtime tests (arm64 APK cannot run on available x86_64 emulator;
+  primary must stay untouched); no Compose UI test deps offline;
+  provider metadata recovery gap; 03:14:52Z incident attribution; CI run
+  `50754211957` covers only `b844628`.
+
+## Tenth-pass checkpoint (2026-12-21, base `b844628`, uncommitted working tree, historical)
+
+- **Start/end revision:** start `b844628741f381ed2271c0e4ac21cd0eda824eb7`
+  (`Release-Candidate`, git rev-list count 38); end is uncommitted working tree
+  on the same HEAD. No commit/push.
+- **Installed device artifact unchanged:** pass-8/9 build 37 debug APK
+  `0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e`
+  (26,397,442 bytes). No new device install, device state change or screenshot
+  in this pass; all tenth-pass Manager/runtime claims are host-tested only.
+- **Toolchain inventory:** Windows host JDK 21 and Gradle 9.7.1, Android SDK
+  `C:/Users/Admin/AppData/Local/Android/Sdk`, build-tools 36.1.0; no Windows
+  NDK/Rust for a clean native rebuild. WSL Ubuntu-24.04 has `make`, `gcc`,
+  `libsepol`/zlib host deps and ran `make -C srm test-c`. `local.properties` was
+  temporarily set to an escaped Windows SDK path for Gradle/lint and then
+  restored to `/home/ubuntu/Android/Sdk` with
+  `ndk.dir=/home/ubuntu/Android/Sdk/ndk/27.2.12479018`.
+- **Checked-in prebuilts/external requirements:** `srm/prebuilt/android/`
+  binaries are gated by `srm/prebuilt/android/SHA256SUMS` during
+  `prepareSrmHarnessAssets`; `libghostlock_s20.so` is gated by
+  `verifyS20Payload` (SHA-256
+  `7bea6a61fd3bbbd0c75ee994661690952201ab7e89b0b703b115787578061a6e`). External
+  ignored native helpers (`liba59_server.so`, `liba55_root_client.so`,
+  `libperf_target.so`, `libhybrid_exp32.so`) and the device GhostLock chain
+  remain external requirements; a checksum pass does not prove native
+  rebuildability. `commons-compress:1.28.0` is the only code dependency added
+  this pass (Manager uses `ZipFile` and BZip2; OTA XZ uses pure-Kotlin
+  `XzDecoder`).
+- **R8 reproduction/fix:** with Gradle lint-model dependency on
+  `prepareSrmHarnessAssets` fixed for `generateReleaseLintVitalReportModel` and
+  `lintVitalAnalyzeRelease`, `:app:assembleRelease` reached R8 and failed on
+  missing optional `com.github.luben.zstd.ZstdInputStream` and
+  `org.tukaani.xz.{MemoryLimitException,SingleXZInputStream,XZInputStream}`
+  referenced only by `commons-compress` zstd/xz decompressor paths. Added four
+  narrow `-dontwarn` rules in `app/proguard-rules.pro`; shrinking and resource
+  optimization were not disabled. Rerun BUILD SUCCESSFUL in 6m4s (52 tasks).
+- **Host release smoke artifact (not distributable):**
+  `build/app/outputs/apk/release/PhantomSU-v0.1(38)-arm64-v8a-release.apk`,
+  4,204,259 bytes, SHA-256
+  `b691d333511a7903eebbd21757338985e5f0ad78c4902b00bad6d5aba29b1a65`,
+  package `com.phantomsu.app`, versionName `0.1`, versionCode `38`, targetSdk
+  37, native-code `arm64-v8a`. `unzip -tq` clean; apksigner verified APK
+  Signature Scheme v2, one signer `CN=Android Debug, O=Android, C=US`, cert
+  SHA-256 `37a33801970045a8ca87ef8db58f5c16979ceffcf9a606840a45218697fbec2f`.
+  Built with `-PallowDebugSignedRelease=true`, native tasks
+  (`buildGhostlockNative`, `buildGhostlockExtract`,
+  `prepareGhostlockJniLibs`, `prepareGhostlockExtractJniLibs`,
+  `verifyS20Payload`) excluded and `ANDROID_NDK_HOME=C:/temp/fake-ndk` only to
+  satisfy configuration-time NDK path resolution. It packages checked-in
+  prebuilt jniLibs, is not production-signed, differs from the device debug
+  signer `c5228023...`, and was not installed. Release archive validation,
+  serialization, WebUI, navigation and update checks on the shrunk APK were not
+  run on device.
+- **Final required host checks:** host `make -C srm test-c` passed via WSL
+  (`test_srm` 165, `test_ksud` 67, `test_selinux_stage` 100, `test_bpf_diag`
+  29, `test_zygisk` 171, policy and integration all passed). Gradle
+  `:app:testDebugUnitTest :app:lintDebug :app:compileReleaseKotlin :verifyS20Payload`
+  BUILD SUCCESSFUL in 4m11s (54 tasks): **302 tests in 49 suites**, 0
+  failures/errors/skipped; lint **0 errors, 41 warnings, 8 hints**; payload
+  check passed. Native tasks were excluded on Windows and `ANDROID_NDK_HOME`
+  pointed to an empty placeholder for configuration only. Lint initially
+  failed once on unescaped Windows `local.properties` (`PropertyEscape`), then
+  passed with escaped `sdk.dir=C\:/Users/...`; no code error was suppressed.
+- **Planar/UI smoke not run:** no Compose/instrumentation tests configured;
+  no emulator/secondary device; no production signing credentials; no new
+  screenshots. Existing prior-pass screenshots remain under
+  `rootmgr/evidence/phantom/psu-rc-2026-12-21/` (e.g. `54-picker-termux-review.png`,
+  `95-termux-su-domain-final.png`, matrix captures, transcripts `95`-`98`).
+- **CI:** `.github/workflows/build.yml` now also runs non-release Manager
+  checks/reports on `Release-Candidate` pushes and stages the canonical
+  `PhantomSU-arm64-v8a-release.apk` only for release-signed main builds;
+  `.github/workflows/manager-checks.yml` adds a clearly labeled debug-signed
+  optimized smoke job. No CI run was triggered or monitored because nothing
+  was committed or pushed.
+- **Remaining blockers:** production signing/certificate continuity, clean
+  native NDK/Rust rebuild, Manager lock runtime, provider metadata loss and
+  autonomous provider recovery, live GitHub update download/installer handoff,
+  backend operation-ID correlation for 03:14:52Z incident, applied-profile
+  equivalence, Compose/instrumentation, and device retest of the shrunk/tenth
+  tree. Evidence `rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass10.md`.
+
 ## Ninth-pass verification note (2026-12-21, same artifact)
 
 - **No rebuild:** the pass-8 artifact remains installed and deployed

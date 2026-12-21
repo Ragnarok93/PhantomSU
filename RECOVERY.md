@@ -1,5 +1,15 @@
 # Recovery and removal
 
+## Eleventh-pass note (2026-12-21)
+
+Backup/restore tests now add interruption/failed clear/retry and corrupt journal
+coverage; total host tests are 323 in 52 suites. Backups still exclude active
+grants, tokens, sessions, credentials and executable module inventory. The
+provider metadata recovery gap and failed provider rollback remain open and
+unverified. The eleventh-pass candidate (`394d4938...`, debug-signed) was not
+installed, so no recovery procedure was run on a device. See
+`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass11.md`.
+
 This procedure covers Manager-owned data and settings. Privileged session,
 module and kernel-profile behavior is separate; do not attempt new privileged
 operations as part of a Manager recovery step.
@@ -11,10 +21,11 @@ operations as part of a Manager recovery step.
 | Appearance (`phantomsu_appearance`) | Manager SharedPreferences | Included in settings backup |
 | Manager settings (`phantomsu_manager_settings`) | Manager SharedPreferences | Included in settings backup |
 | Onboarding flag (`phantomsu_onboarding`) | Manager SharedPreferences | Local only; not restored |
-| Update-check timestamp (`phantomsu_update`) | Manager SharedPreferences | Local only; not restored |
+| Update-check state and preferences (`phantomsu_update`) | Manager SharedPreferences | Local only; opt-in launch check, prerelease channel and last success/attempt timestamps are not restored |
 | Downloaded update APK (app cache `updates/`) | Manager app cache | Temporary; removed on failure/cancel and before each new check |
+| Backup recovery journal (`files/phantomsu-backup-journal.json`) | Manager app files | Local only; written atomically before a restore and removed after it completes or rolls back |
 | Repository sources and catalog cache | `CatalogueStore`, `module_catalog` prefs and app cache | Sources included; cache is re-downloaded |
-| Local permission templates (`phantomsu_templates`) | Manager SharedPreferences | Included in settings backup; not applied automatically |
+| Local permission templates (`phantomsu_templates`) | Manager SharedPreferences | Included in settings backup; optional remote-refresh copies keep provenance and cache in `phantomsu_template_cache`; not applied automatically |
 | Manager lock preference (`phantomsu_lock`, existing store) | Manager SharedPreferences | Local only; not in settings backup |
 | Audit log (`audit.log`) | Root service data | Not managed by settings backup; not cleared by the Manager |
 | Authorization grants, live sessions, module inventory | Root service | Never exported or restored by settings backup |
@@ -31,8 +42,12 @@ operations as part of a Manager recovery step.
    effect. Uninstalling clears all app data; see below.
 2. **Interrupted backup import.** If import is cancelled or fails validation,
    no settings are changed. If a section write fails, already-applied sections
-   are rolled back to the captured previous values. If the process is killed
-   during an import, re-run the import after launching the app again.
+   are rolled back to the captured previous values. Before any section is
+   written, a durable recovery journal with the complete previous snapshot is
+   written atomically. If the process is killed during an import, the next
+   Manager or Backup screen launch restores the complete previous snapshot and
+   clears the journal. A corrupt journal is reported and settings are left
+   unchanged; if recovery itself fails, the journal is kept for retry.
 3. **Invalid or tampered backup.** The app rejects the file on schema, identity,
    size, integrity or secret-key validation. No settings are changed. Export a
    fresh backup and try again.
@@ -52,6 +67,16 @@ operations as part of a Manager recovery step.
    a verified APK stays in the app cache until it is installed, deleted from the
    About screen, or replaced by the next update check. If the downloaded file
    cannot be verified, the Manager deletes it and offers the release page only.
+   Update selection accepts only the canonical `PhantomSU-arm64-v8a-release.apk`
+   with a SHA-256 digest, and gates on package, version code and signing
+   certificate before the installer opens. Live production upgrade remains
+   unverified until a published, release-signed asset exists.
+8. **Provider metadata loss is not autonomously recovered.** If Zygisk Next
+   metadata is lost after a manual module install, restore the original
+   `module.prop` from the bundled ZIP and recreate `module.prop.orig` before
+   `zygisk stop` / `zygisk start`. Autonomous provider metadata recovery and
+   failed-provider-update rollback remain a release blocker. Do not edit live
+   grant or provider state during a Manager settings recovery.
 
 ## Restore a settings backup
 

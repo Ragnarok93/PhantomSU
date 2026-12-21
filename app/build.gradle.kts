@@ -305,8 +305,9 @@ tasks.matching { task ->
 /* Lint reads the generated SRM asset directory too; declare the dependency so
  * Gradle task validation does not report an implicit input dependency. */
 tasks.matching { task ->
-    task.name.startsWith("lintAnalyze") ||
-        (task.name.startsWith("generate") && task.name.endsWith("LintReportModel"))
+    task.name.startsWith("lint") ||
+        (task.name.startsWith("generate") &&
+            (task.name.endsWith("LintReportModel") || task.name.endsWith("LintVitalReportModel")))
 }.configureEach {
     dependsOn(prepareSrmHarnessAssets)
 }

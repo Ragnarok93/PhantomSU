@@ -17,16 +17,29 @@ internal const val MAX_UPDATE_APK_BYTES = 300L * 1024 * 1024
 private const val MAX_UPDATE_REDIRECTS = 5
 private val SHA256_DIGEST = Regex("^sha256:([0-9a-fA-F]{64})$")
 
-/** Selects one arm64-v8a APK asset that has a valid size and SHA-256 digest. */
-internal fun selectUpdateAsset(release: ReleaseInfo, abi: String = "arm64-v8a"): ReleaseAsset? {
-    return release.assets.firstOrNull { asset ->
-        val name = asset.name.lowercase()
-        name.endsWith(".apk") &&
-            name.contains(abi.lowercase()) &&
-            !name.contains("debug") &&
+/**
+ * Canonical production asset name shared by CI and the Manager selector. The
+ * release workflow reads the same value from gradle.properties. Test and debug
+ * artifacts never use this name and are not eligible for in-place updates.
+ */
+internal const val RELEASE_APK_ABI = "arm64-v8a"
+internal const val PRODUCTION_APK_NAME = "PhantomSU-arm64-v8a-release.apk"
+internal fun productionApkName(abi: String): String = "PhantomSU-$abi-release.apk"
+
+/**
+ * Selects exactly one canonical arm64-v8a release APK with a valid size and
+ * SHA-256 digest. Duplicate matching assets are ambiguous and rejected.
+ */
+internal fun selectUpdateAsset(release: ReleaseInfo, abi: String = RELEASE_APK_ABI): ReleaseAsset? {
+    val expectedName = productionApkName(abi)
+    val matches = release.assets.filter { asset ->
+        asset.name == expectedName &&
+            !asset.name.contains("debug", ignoreCase = true) &&
+            !asset.name.contains("test", ignoreCase = true) &&
             asset.size in 1..MAX_UPDATE_APK_BYTES &&
             SHA256_DIGEST.matches(asset.digest)
     }
+    return matches.singleOrNull()
 }
 
 internal fun updateAssetLabel(asset: ReleaseAsset): String =

@@ -105,15 +105,21 @@ internal fun ModuleBrowser(
         }
     }
     if (metadata != null) {
-        val sizes = modules.map { metadata[it.id]?.sizeBytes }
-        val total = when {
-            modules.isEmpty() -> null
-            sizes.all { it != null } -> sizes.filterNotNull().sum()
-            else -> null
+        val summary = moduleInventorySummary(modules, metadata)
+        val text = when {
+            summary.totalModules == 0 -> "No modules installed."
+            summary.measuredModules == 0 ->
+                "Measured total unavailable: 0 of ${summary.totalModules} modules report a size."
+            summary.unknownModules == 0 ->
+                "Total module storage: ${formatByteSize(summary.measuredBytes ?: 0L)} " +
+                    "(${summary.measuredModules} of ${summary.totalModules} modules measured)."
+            else ->
+                "Measured storage: ${formatByteSize(summary.measuredBytes ?: 0L)} from " +
+                    "${summary.measuredModules} of ${summary.totalModules} modules; " +
+                    "${summary.unknownModules} unknown (not counted as zero)."
         }
         Text(
-            if (total != null) "Total module storage: ${formatByteSize(total)}"
-            else "Total module storage unavailable: this backend does not report per-module size for all modules.",
+            text,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

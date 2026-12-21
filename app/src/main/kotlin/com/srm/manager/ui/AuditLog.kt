@@ -42,8 +42,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ghostlock.app.ui.PhantomGroup
+import com.srm.manager.data.AUDIT_TAIL_LIMIT
 import com.srm.manager.data.AuditEntry
 import com.srm.manager.data.ManagerSettingsStore
+import com.srm.manager.data.auditCategory
+import com.srm.manager.data.auditWindowMayBeTruncated
+import com.srm.manager.data.label
 import com.srm.manager.data.ManagerSnapshot
 import com.srm.manager.data.auditJson
 import com.srm.manager.data.auditLine
@@ -133,6 +137,25 @@ private fun AuditRecords(records: List<AuditEntry>) {
     val pageItems = events.drop(safePage * pageSize).take(pageSize)
     LaunchedEffect(query, application, timeWindow, operation, newestFirst, fromDate, toDate) { page = 0 }
 
+    val possiblyTruncated = auditWindowMayBeTruncated(records.size)
+    Text(
+        if (possiblyTruncated) {
+            "Coverage: loaded the latest ${records.size} lines (srmd tail limit $AUDIT_TAIL_LIMIT). " +
+                "Older history may exist and is not loaded. History gaps, dropped events and service restarts " +
+                "are not marked by this source; completeness is unknown."
+        } else {
+            "Coverage: loaded ${records.size} lines from the srmd tail window (limit $AUDIT_TAIL_LIMIT). " +
+                "Older history may still exist if the source rotated or restarted; completeness is unknown."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+        "System bookkeeping and explicit policy-change events are labeled separately below. " +
+            "A policy-change event does not include a Manager confirmation record or operation ID.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     OutlinedTextField(
         value = query,
         onValueChange = { query = it },
@@ -195,9 +218,9 @@ private fun AuditRecords(records: List<AuditEntry>) {
         }
     }
     Text(
-        "Showing up to the latest 200 lines loaded from the device audit log maintained by srmd, ${pageSize} per page. " +
-            "The Manager keeps no local history and cannot clear device audit records. " +
-            "The retention window (set in Settings) filters this view only.",
+        "Showing ${events.size} matching events from the loaded window, ${pageSize} per page. " +
+            "Filters, copy and export change only this view; the Manager cannot page older device history " +
+            "and cannot clear device audit records. The retention window filters this view only.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -278,8 +301,10 @@ private fun AuditRecords(records: List<AuditEntry>) {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text("${entry.op} · ${entry.decision}", fontWeight = FontWeight.SemiBold)
-                    Text("${formatAuditTime(entry.timestamp)} · UID ${entry.uid} · PID ${entry.pid}",
-                        style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "${entry.auditCategory().label()} · ${formatAuditTime(entry.timestamp)} · UID ${entry.uid} · PID ${entry.pid}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     if (entry.detail.isNotBlank()) {
                         Text(entry.detail, style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -294,8 +319,20 @@ private fun AuditRecords(records: List<AuditEntry>) {
             onDismissRequest = { inspecting = null },
             title = { Text("Audit event") },
             text = {
-                SelectionContainer {
-                    Text(entry.auditLine(), Modifier.verticalScroll(rememberScrollState()))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(entry.auditCategory().label(), fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (entry.auditCategory() == com.srm.manager.data.AuditCategory.EXPLICIT_POLICY_CHANGE) {
+                            "Confirmation correlation: unknown. The device audit log has no Manager operation ID or human-confirmation field."
+                        } else {
+                            "This event is separate from explicit user decisions."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SelectionContainer {
+                        Text(entry.auditLine(), Modifier.verticalScroll(rememberScrollState()))
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { inspecting = null }) { Text("Close") } },

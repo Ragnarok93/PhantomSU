@@ -8,7 +8,10 @@ import com.srm.manager.data.ModuleZipValidator
 import com.srm.manager.data.ServiceClassifier
 import com.srm.manager.data.ServiceState
 import com.srm.manager.data.ServiceText
+import com.srm.manager.data.ShortcutConfirmResult
+import com.srm.manager.data.ShortcutRequest
 import com.srm.manager.data.SrmFormat
+import com.srm.manager.data.confirmShortcutRequest
 import com.srm.manager.data.WebrootAsset
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -43,6 +46,8 @@ data class UiState(
     val actionExit: Int? = null,
     val actionRunning: Boolean = false,
     val actionError: String? = null,
+    /** Transient launcher shortcut review. It never triggers work by itself. */
+    val shortcutRequest: ShortcutRequest? = null,
 )
 
 class ManagerController(
@@ -114,19 +119,25 @@ class ManagerController(
 
     private val actorUid: Int get() = _state.value.snapshot.actorUid
 
-    fun grant(uid: Int, pkg: String) = act("grant") { repository.grant(uid, pkg, actorUid) }
+    fun grant(uid: Int, pkg: String, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
+        act("grant", onResult) { repository.grant(uid, pkg, actorUid) }
 
-    fun deny(uid: Int, pkg: String) = act("deny") { repository.deny(uid, pkg, actorUid) }
+    fun deny(uid: Int, pkg: String, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
+        act("deny", onResult) { repository.deny(uid, pkg, actorUid) }
 
-    fun revoke(uid: Int) = act("revoke") { repository.revoke(uid, actorUid) }
+    fun revoke(uid: Int, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
+        act("revoke", onResult) { repository.revoke(uid, actorUid) }
 
     /** Answers a waiting request: "once", seconds as text, or "" for a permanent grant. */
-    fun approve(id: Int, spec: String) = act("approve") { repository.approve(id, spec) }
+    fun approve(id: Int, spec: String, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
+        act("approve", onResult) { repository.approve(id, spec) }
 
-    fun reject(id: Int) = act("reject") { repository.reject(id) }
+    fun reject(id: Int, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
+        act("reject", onResult) { repository.reject(id) }
 
     /** Lifts a deny veto, which brings back any unexpired grant below it. */
-    fun undeny(pkg: String) = act("undeny") { repository.undeny(pkg) }
+    fun undeny(pkg: String, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
+        act("undeny", onResult) { repository.undeny(pkg) }
 
     fun openSession() = runOperation {
         val pkg = _state.value.sessionPkg
@@ -235,6 +246,30 @@ class ManagerController(
             actionRunning = false,
             actionError = null,
         )
+    }
+
+    /** Stores a shortcut review request only; opening a shortcut never executes an action. */
+    fun requestShortcut(request: ShortcutRequest) {
+        _state.value = _state.value.copy(shortcutRequest = request)
+    }
+
+    fun dismissShortcut() {
+        _state.value = _state.value.copy(shortcutRequest = null)
+    }
+
+    /** Rechecks lock-independent state, identity and availability, then opens the reviewed target. */
+    fun confirmShortcut() {
+        val state = _state.value
+        when (val result = confirmShortcutRequest(state.shortcutRequest, state.snapshot, state.sessionId)) {
+            is ShortcutConfirmResult.Refuse -> showMessage(result.reason)
+            is ShortcutConfirmResult.Execute -> {
+                _state.value = _state.value.copy(shortcutRequest = null)
+                when (result.kind) {
+                    com.srm.manager.data.ShortcutKind.WEBUI -> openModuleWebUI(result.moduleId)
+                    com.srm.manager.data.ShortcutKind.ACTION -> runModuleAction(result.moduleId)
+                }
+            }
+        }
     }
 
     /** Loads webroot/index.html on demand for the full-screen WebUI screen. */
@@ -451,6 +486,9 @@ class ManagerController(
         _state.value = _state.value.copy(message = null)
     }
 
+    /** Shows a local, non-backend notice such as a rejected stale review. */
+    fun inform(message: String) = showMessage(message)
+
     private fun showMessage(message: String) {
         _state.value = _state.value.copy(message = message)
     }
@@ -472,10 +510,32 @@ class ManagerController(
         return if (label != null) "$label failed: $reason" else reason
     }
 
-    private fun act(label: String, block: suspend () -> CommandResult) {
+    private fun act(
+        label: String,
+        onResult: ((CommandResult?, Throwable?) -> Unit)? = null,
+        block: suspend () -> CommandResult,
+    ) {
+        if (_state.value.busy) {
+            showMessage("Another operation is running. Wait for it to finish or cancel it.")
+            onResult?.invoke(null, IllegalStateException("Another operation is running."))
+            return
+        }
         runOperation {
-            showMessage(describe(block(), label))
-            refreshSnapshot()
+            var result: CommandResult? = null
+            var failure: Throwable? = null
+            try {
+                result = block()
+                showMessage(describe(result, label))
+                refreshSnapshot()
+            } catch (cancelled: CancellationException) {
+                failure = cancelled
+                throw cancelled
+            } catch (error: Exception) {
+                failure = error
+                throw error
+            } finally {
+                onResult?.invoke(result, failure)
+            }
         }
     }
 

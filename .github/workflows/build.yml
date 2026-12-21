@@ -6,6 +6,7 @@ on:
       - "**.md"
     branches:
       - main
+      - Release-Candidate
   pull_request:
     branches:
       - main
@@ -126,6 +127,22 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo 'release_signed=true' >> "$GITHUB_OUTPUT"
 
+      - name: Non-release Manager checks
+        run: |
+          echo "Non-release Manager smoke check: unit tests and lint; no production release verification." >> "$GITHUB_STEP_SUMMARY"
+          ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon -Dorg.gradle.jvmargs='-Xmx4096m -Dfile.encoding=UTF-8' -Dorg.gradle.workers.max=2
+
+      - name: Upload non-release Manager reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: manager-nonrelease-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/app/reports/tests/testDebugUnitTest
+            build/app/reports/lint-results-debug.html
+          if-no-files-found: warn
+          archive: false
+
       - name: Build Release APK
         env:
           RELEASE_SIGNED: ${{ steps.signing.outputs.release_signed }}
@@ -181,7 +198,12 @@ jobs:
           sha256sum "$apk"
           stat --format='APK size %s bytes' "$apk"
           if [[ "$RELEASE_SIGNED" == true ]]; then
-            name=PhantomSU-release
+            asset=$(sed -n 's/^phantomsu.releaseApkName=//p' gradle.properties | tail -n 1 | tr -d '\r')
+            [[ "$asset" == "PhantomSU-arm64-v8a-release.apk" ]] || {
+              echo "::error::gradle.properties must name PhantomSU-arm64-v8a-release.apk"
+              exit 1
+            }
+            name="${asset%.apk}"
           else
             name="PhantomSU-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
             echo "Temporary test signer. This APK is not an in-place update." >> "$GITHUB_STEP_SUMMARY"

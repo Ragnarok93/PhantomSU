@@ -3,10 +3,16 @@
 Target: Samsung Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13
 (API 33), stock kernel `4.19.113-27095354`, locked bootloader.
 
-Status for the current `Release-Candidate` working tree: **partially run on
-2026-12-21, ninth pass**. See
-`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass9.md` for the latest
-verification; the pass-8 artifact is still installed. See
+Status for the current `Release-Candidate` working tree: **host checks only on
+2026-12-21, eleventh pass; device checks were last run in the ninth pass**. See
+`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass11.md` for the latest
+host checks, candidate artifact and blockers. The pass-8/9 build 37 artifact is
+still installed; the eleventh-pass candidate
+(`394d49388c1cddb9bac0433bf77785add9c6e978ab97cb3f19d79575ebc0d098`, 4,223,595
+bytes, debug signer `c5228023...`, matching the installed debug signer) was not
+installed, and no upgrade/runtime check was run. Use the checklist below on an
+isolated test phone with a secure screen lock before any support claim. See
+`FINDINGS-pass9.md` for the latest device verification. See
 `FINDINGS-pass8.md` for the artifact, device state and remaining gaps; the
 seventh pass is in
 `FINDINGS-pass7.md`; the sixth pass is in
@@ -18,6 +24,19 @@ Automated unit tests and lint do not replace these checks. Mark an item passed
 only after observing it on the device. Use inert fixtures for privileged paths
 and never change screen lock, grants, modules, or reboot state unless the test
 plan allows it.
+
+Tenth-pass result (host only, no device install): `make -C srm test-c` passed;
+302 unit tests in 49 suites passed with 0 failures; lint 0 errors/41 warnings/
+8 hints; `:app:testDebugUnitTest :app:lintDebug :app:compileReleaseKotlin
+:verifyS20Payload` passed with native tasks excluded on Windows and a
+placeholder NDK configuration path. A debug-signed optimized smoke APK
+(`PhantomSU-v0.1(38)-arm64-v8a-release.apk`, 4,204,259 bytes, SHA-256
+`b691d333...`, debug signer `37a33801...`, v2 verified) built with native tasks
+excluded; it was not installed and is not production-signed. Consent review,
+decision journal, update contract, backup recovery journal, template refresh,
+module size ordering and soft-restart reasons are unit-tested only; provider
+metadata recovery and autonomous provider recovery are not implemented/tested.
+No new screenshots or device state checks were run.
 
 Ninth-pass result (same pass-8 artifact, no code change): the `metamount` boot
 stage was tested with an isolated probe metamodule in a fake ADB tree. The
@@ -219,9 +238,14 @@ update-check failures recorded there were fixed in the second pass.
 - [ ] Update check reaches the service on a working network; offline, rate-limit
       and cancellation states are correct. (Second pass: reaches the service and
       shows `No published release was found for this project.` for HTTP 404 on
-      the final artifact. Earlier `Could not resolve download host.` failure was
-      fixed by moving the fetch to `Dispatchers.IO`. Offline, rate-limit, TLS,
-      timeout and cancellation are unit-tested only; no live release existed.)
+      the final artifact; earlier `Could not resolve download host.` failure was
+      fixed by moving the fetch to `Dispatchers.IO`. Tenth pass adds opt-in,
+      rate-limited launch checks, explicit prerelease channel and contract tests
+      distinguishing 404 from no eligible release; live checks and device UI
+      remain unverified. No published release existed.)
+- [ ] Verify the canonical `PhantomSU-arm64-v8a-release.apk` asset selector,
+      launch-check cancellation/rate limit and prerelease choice on device UI.
+      (Tenth pass: fixture/contract tests only.)
 - [ ] Release with a valid arm64-v8a APK and SHA-256 digest offers download;
       progress and cancel work; partial file is removed on cancel/failure.
 - [ ] Digest mismatch, wrong package, older version or signer mismatch is rejected
@@ -230,12 +254,24 @@ update-check failures recorded there were fixed in the second pass.
       occurs; unknown-sources guidance appears when needed.
 - [ ] Interrupted backup, corrupt preferences, failed import and interrupted
       harness upgrade recovery steps in `RECOVERY.md` behave as written.
+      (Tenth pass: durable settings recovery journal is tested for interruption
+      after each section and corrupt journal; device UI and real process-kill
+      recovery not run. Provider metadata loss/failed provider update rollback
+      is a release blocker and remains untested even with inert fixtures.)
+- [ ] Verify recovery UI with disconnected, incompatible and stale providers;
+      preserve original provider metadata and user settings on failed or
+      interrupted updates. (Not run; no autonomous provider recovery exists.)
 
 ## Release variant
 
 - [ ] Build the release variant with authorized signing credentials (never commit
       keys) and verify APK signature schemes and certificate identity.
+      (Tenth pass: production credentials absent; only a debug-signed optimized
+      smoke APK was built. v2 signature verified for the debug signer only.)
 - [ ] Install and launch the R8/resource-shrunk release APK on the SM-G986U1.
+      (Tenth pass: not installed; host smoke R8/resource shrinking completed
+      after four narrow commons-compress `-dontwarn` rules. Serialization,
+      WebUI, navigation and update checks on the shrunk APK were not run.)
 - [ ] Repeat the core screens, WebUI bridge, Shizuku service binding, backup and
       update flows on the optimized release build.
 

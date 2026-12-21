@@ -144,7 +144,10 @@ import com.ghostlock.app.ui.PhantomSuTheme
 import com.srm.manager.ManagerController
 import com.srm.manager.UiState
 import com.srm.manager.data.ManagerSnapshot
+import com.srm.manager.data.ModuleInfo
 import com.srm.manager.data.NavigationAction
+import com.srm.manager.data.PackageReview
+import com.srm.manager.data.prepareLocalPackageReview
 import com.srm.manager.data.PhantomWebroot
 import com.srm.manager.data.PolicyRule
 import com.srm.manager.data.ServiceText
@@ -181,6 +184,14 @@ private enum class Page(val title: String, val icon: ImageVector) {
 @Composable
 fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
     val state by controller.state.collectAsState()
+    UpdateLaunchEffect()
+    val recoveryContext = LocalContext.current
+    LaunchedEffect(recoveryContext) {
+        val notice = withContext(Dispatchers.IO) {
+            com.srm.manager.data.SettingsBackup.recover(recoveryContext)
+        }
+        if (notice != null) controller.inform(notice)
+    }
     val hostPage = LocalPhantomPage.current
     if (state.webUiModule != null && hostPage == null) {
         ModuleWebUiScreen(state, controller)
@@ -511,6 +522,9 @@ private fun ProviderStatus(snapshot: ManagerSnapshot, detailed: Boolean = false)
         InfoRow("Provider name", listOf(zygisk.providerName, zygisk.adapter.takeIf { it.isNotBlank() }?.let { "adapter $it" }.orEmpty())
             .filter { it.isNotBlank() }.joinToString(" · "))
     }
+    if (detailed) {
+        InfoRow("KernelSU-Next soft restart", snapshot.softRestartState().label)
+    }
     if (detailed && zygisk.phase in setOf(ZygiskPhase.DISABLED, ZygiskPhase.LEGACY_ONLY)) {
         zygisk.detail.takeIf { it.isNotBlank() }?.let { InfoRow("Detail", it) }
     }
@@ -591,6 +605,51 @@ private fun labelFor(context: Context, pkg: String): String = try {
 
 // ---------------------------------------------------------------- Superuser
 
+private fun consentReview(
+    app: InstalledApp,
+    action: ConsentAction,
+    state: UiState,
+    requestId: Int? = null,
+    durationSpec: String? = null,
+): PendingConsent = PendingConsent(
+    app = app,
+    action = action,
+    requestId = requestId,
+    durationSpec = durationSpec,
+    sessionId = state.sessionId ?: -1L,
+    actorUid = state.snapshot.actorUid.takeIf { it >= 0 },
+)
+
+private fun installedAppFor(context: android.content.Context, uid: Int, pkg: String): InstalledApp {
+    val packages = runCatching { context.packageManager.getPackagesForUid(uid)?.toList() }.getOrNull().orEmpty()
+    val shared = packages.ifEmpty { listOf(pkg) }
+    return InstalledApp(
+        packageName = pkg,
+        label = labelFor(context, pkg),
+        uid = uid,
+        enabled = packages.isEmpty() || pkg in packages,
+        system = false,
+        sharedUidPackages = shared,
+    )
+}
+
+private fun dispatchConsent(
+    submission: ConsentOutcome.Submitted,
+    controller: ManagerController,
+    done: (com.srm.manager.data.CommandResult?, Throwable?) -> Unit,
+) {
+    when (submission.action) {
+        ConsentAction.GRANT -> controller.grant(submission.uid, submission.packageName, done)
+        ConsentAction.DENY -> controller.deny(submission.uid, submission.packageName, done)
+        ConsentAction.REVOKE -> controller.revoke(submission.uid, done)
+        ConsentAction.UNDENY -> controller.undeny(submission.packageName, done)
+        ConsentAction.APPROVE_ONCE -> controller.approve(submission.requestId ?: -1, submission.durationSpec ?: "once", done)
+        ConsentAction.APPROVE_TIMED -> controller.approve(submission.requestId ?: -1, submission.durationSpec ?: "600", done)
+        ConsentAction.APPROVE_ALWAYS -> controller.approve(submission.requestId ?: -1, submission.durationSpec ?: "", done)
+        ConsentAction.REJECT -> controller.reject(submission.requestId ?: -1, done)
+    }
+}
+
 @Composable
 private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
@@ -610,6 +669,7 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
 
     var picking by rememberSaveable { mutableStateOf(false) }
     var detailRule by remember { mutableStateOf<PolicyRule?>(null) }
+    var reviewConsent by remember { mutableStateOf<PendingConsent?>(null) }
     val navigate = LocalNavigate.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { picking = true }) { Text("Choose app") }
@@ -640,23 +700,35 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
                     )
                     Spacer(Modifier.height(6.dp))
                     Row {
-                        Button(onClick = { controller.approve(request.id, "once") }, enabled = !state.busy) {
-                            Text("One use")
-                        }
+                        Button(onClick = {
+                            reviewConsent = consentReview(
+                                installedAppFor(context, request.uid, request.pkg),
+                                ConsentAction.APPROVE_ONCE, state, request.id, "once",
+                            )
+                        }, enabled = !state.busy) { Text("One use") }
                         Spacer(Modifier.width(8.dp))
-                        Button(onClick = { controller.approve(request.id, "600") }, enabled = !state.busy) {
-                            Text("10 min")
-                        }
+                        Button(onClick = {
+                            reviewConsent = consentReview(
+                                installedAppFor(context, request.uid, request.pkg),
+                                ConsentAction.APPROVE_TIMED, state, request.id, "600",
+                            )
+                        }, enabled = !state.busy) { Text("10 min") }
                     }
                     Spacer(Modifier.height(6.dp))
                     Row {
-                        OutlinedButton(onClick = { controller.approve(request.id, "") }, enabled = !state.busy) {
-                            Text("Always")
-                        }
+                        OutlinedButton(onClick = {
+                            reviewConsent = consentReview(
+                                installedAppFor(context, request.uid, request.pkg),
+                                ConsentAction.APPROVE_ALWAYS, state, request.id, "",
+                            )
+                        }, enabled = !state.busy) { Text("Always") }
                         Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = { controller.reject(request.id) }, enabled = !state.busy) {
-                            Text("Deny")
-                        }
+                        OutlinedButton(onClick = {
+                            reviewConsent = consentReview(
+                                installedAppFor(context, request.uid, request.pkg),
+                                ConsentAction.REJECT, state, request.id,
+                            )
+                        }, enabled = !state.busy) { Text("Deny") }
                     }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
@@ -709,14 +781,14 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
                     Spacer(Modifier.height(6.dp))
                     Row {
                         if (rule.uid == snapshot.actorUid) {
-                            Button(onClick = { controller.undeny(rule.pkg) }, enabled = !state.busy) {
-                                Text("Lift veto")
-                            }
+                            Button(onClick = {
+                                reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), ConsentAction.UNDENY, state)
+                            }, enabled = !state.busy) { Text("Lift veto") }
                             Spacer(Modifier.width(8.dp))
                         }
-                        OutlinedButton(onClick = { controller.revoke(rule.uid) }, enabled = !state.busy) {
-                            Text("Revoke")
-                        }
+                        OutlinedButton(onClick = {
+                            reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), ConsentAction.REVOKE, state)
+                        }, enabled = !state.busy) { Text("Revoke") }
                     }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
@@ -735,7 +807,13 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
         Text("Authorized apps (${granted.size})", style = MaterialTheme.typography.titleMedium)
         granted.forEach { rule ->
             key(rule.uid, rule.pkg) {
-                AuthorizedApp(rule, labels[rule.pkg] ?: rule.pkg, state, controller) { detailRule = it }
+                AuthorizedApp(
+                    rule, labels[rule.pkg] ?: rule.pkg, state, controller,
+                    onDetails = { detailRule = it },
+                    onReview = { action ->
+                        reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), action, state)
+                    },
+                )
             }
         }
     }
@@ -747,13 +825,18 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     if (!snapshot.serviceDown && inactive.isNotEmpty()) SectionCard("Expired or blocked grants") {
         inactive.forEach { rule ->
             Text("${rule.pkg} · UID ${rule.uid} · ${rule.durationText()}")
-            TextButton(onClick = { controller.revoke(rule.uid) }, enabled = !state.busy) {
+            TextButton(onClick = {
+                reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), ConsentAction.REVOKE, state)
+            }, enabled = !state.busy) {
                 Text("Revoke rules for UID ${rule.uid}")
             }
         }
     }
     detailRule?.let { rule ->
         val status = authorizationStatus(rule, snapshot.audit, rule.durationText())
+        val lastDecision = remember(rule.uid, rule.pkg) {
+            DecisionJournal(context).records().lastOrNull { it.uid == rule.uid && it.packageName == rule.pkg }
+        }
         val uidPackages = runCatching {
             context.packageManager.getPackagesForUid(rule.uid)?.toList()
         }.getOrNull().orEmpty()
@@ -776,6 +859,17 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
                     Text(status.accessDetail,
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    lastDecision?.let { record ->
+                        Text(
+                            "Last local confirmation: ${record.action.name} · ${record.outcome.name} · " +
+                                "actor ${record.actorUid?.let { "UID $it" } ?: "unknown"} · " +
+                                "session ${record.sessionId?.takeIf { it >= 0 }?.let { "#$it" } ?: "unknown"} · " +
+                                "operation ${record.operationId}" +
+                                if (record.detail.isNotBlank()) " · ${record.detail}" else "",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     sharedNotice?.let {
                         Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                     }
@@ -794,11 +888,15 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
             },
             confirmButton = {
                 Row {
-                    OutlinedButton(onClick = { controller.deny(rule.uid, rule.pkg); detailRule = null },
-                        enabled = !state.busy) { Text("Deny") }
+                    OutlinedButton(onClick = {
+                        detailRule = null
+                        reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), ConsentAction.DENY, state)
+                    }, enabled = !state.busy) { Text("Deny") }
                     Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = { controller.revoke(rule.uid); detailRule = null },
-                        enabled = !state.busy) { Text("Revoke") }
+                    OutlinedButton(onClick = {
+                        detailRule = null
+                        reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), ConsentAction.REVOKE, state)
+                    }, enabled = !state.busy) { Text("Revoke") }
                 }
             },
             dismissButton = { TextButton(onClick = { detailRule = null }) { Text("Close") } },
@@ -816,13 +914,13 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
                     Text("${request.pkg} · uid ${request.uid}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(6.dp))
                     Row {
-                        Button(onClick = { controller.grant(request.uid, request.pkg) }, enabled = !state.busy) {
-                            Text("Grant")
-                        }
+                        Button(onClick = {
+                            reviewConsent = consentReview(installedAppFor(context, request.uid, request.pkg), ConsentAction.GRANT, state)
+                        }, enabled = !state.busy) { Text("Grant") }
                         Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = { controller.deny(request.uid, request.pkg) }, enabled = !state.busy) {
-                            Text("Deny")
-                        }
+                        OutlinedButton(onClick = {
+                            reviewConsent = consentReview(installedAppFor(context, request.uid, request.pkg), ConsentAction.DENY, state)
+                        }, enabled = !state.busy) { Text("Deny") }
                     }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
@@ -864,6 +962,15 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
             }
         }
     }
+    reviewConsent?.let { pending ->
+        DecisionReviewDialog(
+            pending = pending,
+            state = state,
+            onDismiss = { reviewConsent = null },
+            onSubmitted = { reviewConsent = null },
+            onConfirmed = { submission, done -> dispatchConsent(submission, controller, done) },
+        )
+    }
 }
 
 @Composable
@@ -873,6 +980,7 @@ private fun AuthorizedApp(
     state: UiState,
     controller: ManagerController,
     onDetails: (PolicyRule) -> Unit = {},
+    onReview: (ConsentAction) -> Unit = {},
 ) {
     val context = LocalContext.current
     val status = authorizationStatus(rule, state.snapshot.audit, rule.durationText())
@@ -901,7 +1009,7 @@ private fun AuthorizedApp(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { onDetails(rule) }) { Text("Details") }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { controller.revoke(rule.uid) }, enabled = !state.busy) { Text("Revoke") }
+            OutlinedButton(onClick = { onReview(ConsentAction.REVOKE) }, enabled = !state.busy) { Text("Revoke") }
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -922,6 +1030,8 @@ private fun AuthorizedApp(
 }
 
 // ------------------------------------------------------------------ Modules
+
+private data class LocalPendingPackage(val uri: Uri, val review: PackageReview)
 
 @Composable
 private fun ModulesScreen(state: UiState, controller: ManagerController) {
@@ -944,12 +1054,44 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
     val sessionId = state.sessionId
     val canEdit = !snapshot.serviceDown && sessionId != null && snapshot.moduleError == null && !state.busy
     var pendingRemoval by remember { mutableStateOf<String?>(null) }
+    var shortcutModule by remember { mutableStateOf<ModuleInfo?>(null) }
+    var localQueue by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var localPreparing by remember { mutableStateOf(false) }
+    var localReview by remember { mutableStateOf<LocalPendingPackage?>(null) }
+    var localNotice by remember { mutableStateOf<String?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
-            controller.installModules(uris.map { uri ->
-                { context.contentResolver.openInputStream(uri) }
-            })
+            localQueue = localQueue + uris
+            localNotice = null
+        }
+    }
+
+    // Local selections use the same review screen as catalog packages, one item at a time.
+    LaunchedEffect(state.busy, localReview, localQueue) {
+        if (!state.busy && localReview == null && localQueue.isNotEmpty()) {
+            val uri = localQueue.first()
+            localPreparing = true
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: error("Could not open the selected file.")
+                        val name = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                            ?: "Selected package"
+                        prepareLocalPackageReview(input, context.cacheDir, name, snapshot.modules)
+                    }
+                }
+                localQueue = localQueue.drop(1)
+                outcome.onSuccess { review ->
+                    localReview = LocalPendingPackage(uri, review)
+                    localNotice = null
+                }.onFailure { failure ->
+                    localNotice = "Package review failed: ${failure.message ?: "Could not read the selected file."}"
+                }
+            } finally {
+                localPreparing = false
+            }
         }
     }
 
@@ -1060,6 +1202,12 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                             Text("WebUI")
                         }
                     }
+                    if (module.hasWebroot || module.hasAction) {
+                        OutlinedButton(
+                            onClick = { shortcutModule = module },
+                            enabled = actionsEnabled,
+                        ) { Text("Shortcut") }
+                    }
                     if (module.removePending) {
                         OutlinedButton(
                             onClick = { controller.restoreModule(module.id) },
@@ -1085,10 +1233,24 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
             Text("Install session package(s) (.zip)")
         }
         Text(
-            "Up to 128 MiB per package. Multiple selected packages install sequentially; each package is validated first.",
+            "Up to 128 MiB per package. Each package is reviewed before explicit confirmation, then installed sequentially.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (localPreparing) {
+            Text(
+                "Validating package and preparing review…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        localNotice?.let { notice ->
+            Text(
+                notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
             onClick = { if (sessionId == null) controller.openSession() else controller.closeSession(sessionId) },
@@ -1142,6 +1304,28 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                 ) { Text("Remove") }
             },
             dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Cancel") } },
+        )
+    }
+    shortcutModule?.let { module ->
+        CreateShortcutDialog(
+            module = module,
+            actorUid = snapshot.actorUid.takeIf { it >= 0 },
+            onDismiss = { shortcutModule = null },
+        )
+    }
+    state.shortcutRequest?.let { ShortcutReviewDialog(state, controller) }
+    localReview?.let { pending ->
+        PackageReviewDialog(
+            review = pending.review,
+            busy = state.busy,
+            onCancel = {
+                localReview = null
+                localNotice = "Package install cancelled before changes were made."
+            },
+            onConfirm = {
+                localReview = null
+                controller.installModules(listOf({ context.contentResolver.openInputStream(pending.uri) }))
+            },
         )
     }
 }
@@ -1794,18 +1978,47 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
 }
 
 @Composable
+private fun UpdateLaunchEffect() {
+    val context = LocalContext.current
+    val prefs = remember(context) { com.srm.manager.data.UpdatePreferences(context) }
+    LaunchedEffect(prefs) {
+        val now = System.currentTimeMillis()
+        if (!com.srm.manager.data.shouldRunLaunchUpdateCheck(prefs.checkOnLaunch, prefs.lastAttempt, now)) {
+            return@LaunchedEffect
+        }
+        prefs.recordAttempt(now)
+        try {
+            val result = UpdateChecker.check(
+                BuildConfig.VERSION_NAME,
+                BuildConfig.VERSION_CODE.toLong(),
+                prefs.includePrereleases,
+            )
+            if (result.state == com.srm.manager.data.UpdateState.UPDATE_AVAILABLE ||
+                result.state == com.srm.manager.data.UpdateState.CURRENT
+            ) {
+                prefs.recordSuccess(System.currentTimeMillis())
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The opt-in launch check is silent; manual check reports details.
+        }
+    }
+}
+
+@Composable
 private fun AboutScreen(state: UiState) {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
-    val updatePrefs = remember(context) {
-        context.applicationContext.getSharedPreferences("phantomsu_update", android.content.Context.MODE_PRIVATE)
-    }
+    val updatePrefs = remember(context) { com.srm.manager.data.UpdatePreferences(context) }
     val updateDir = remember(context) { File(context.cacheDir, "updates") }
     var checking by remember { mutableStateOf(false) }
     var checkJob by remember { mutableStateOf<Job?>(null) }
     var updateResult by remember { mutableStateOf<UpdateResult?>(null) }
-    var lastSuccess by remember { mutableStateOf(updatePrefs.getLong("last_success", 0L)) }
+    var lastSuccess by remember { mutableStateOf(updatePrefs.lastSuccess) }
+    var checkOnLaunch by remember { mutableStateOf(updatePrefs.checkOnLaunch) }
+    var includePrereleases by remember { mutableStateOf(updatePrefs.includePrereleases) }
     var downloading by remember { mutableStateOf(false) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     var downloadedBytes by remember { mutableStateOf(0L) }
@@ -1847,6 +2060,28 @@ private fun AboutScreen(state: UiState) {
     }
     Spacer(Modifier.height(12.dp))
     SectionCard("Manager updates") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Check on launch")
+                Text("At most once every 6 hours; opt-in.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = checkOnLaunch, onCheckedChange = {
+                checkOnLaunch = it
+                updatePrefs.checkOnLaunch = it
+            })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Include pre-release builds")
+                Text("Uses the pre-release channel; stable remains the default.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = includePrereleases, onCheckedChange = {
+                includePrereleases = it
+                updatePrefs.includePrereleases = it
+            })
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 enabled = !checking,
@@ -1860,13 +2095,17 @@ private fun AboutScreen(state: UiState) {
                     clearUpdateCache()
                     checkJob = scope.launch {
                         try {
-                            val result = UpdateChecker.check(BuildConfig.VERSION_NAME)
+                            val result = UpdateChecker.check(
+                                BuildConfig.VERSION_NAME,
+                                BuildConfig.VERSION_CODE.toLong(),
+                                includePrereleases,
+                            )
                             updateResult = result
                             if (result.state == com.srm.manager.data.UpdateState.UPDATE_AVAILABLE ||
                                 result.state == com.srm.manager.data.UpdateState.CURRENT
                             ) {
                                 lastSuccess = System.currentTimeMillis()
-                                updatePrefs.edit().putLong("last_success", lastSuccess).apply()
+                                updatePrefs.recordSuccess(lastSuccess)
                             }
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                             updateResult = UpdateResult(
@@ -1902,7 +2141,7 @@ private fun AboutScreen(state: UiState) {
                     val asset = selectUpdateAsset(release, "arm64-v8a")
                     if (asset == null) {
                         Text(
-                            "This release has no arm64-v8a APK with a SHA-256 digest. Open the release page to download it manually.",
+                            "This release does not contain exactly one PhantomSU-arm64-v8a-release.apk with a valid SHA-256 digest. Open the release page to download it manually.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -2040,7 +2279,6 @@ private fun AppPicker(state: UiState, controller: ManagerController, close: () -
     var query by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<PendingConsent?>(null) }
-    var confirmInFlight by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
     var discovery by remember { mutableStateOf<AppDiscovery?>(null) }
     val filter = AppPickerFilter(query, showSystem)
@@ -2092,63 +2330,19 @@ private fun AppPicker(state: UiState, controller: ManagerController, close: () -
     val pending = chosen
     val snapshot = state.snapshot
     if (pending != null) {
-        val selected = pending.app
-        val scopeNotice = sharedUidScopeNotice(selected.uid, pending.scopeAtReview, selected.packageName)
-        AlertDialog(onDismissRequest = { chosen = null; confirmInFlight = false },
-            title = { Text("Allow permanent access?") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${selected.displayName}\n${selected.packageName}\nUID ${selected.uid}")
-                    if (scopeNotice != null) {
-                        Text(scopeNotice)
-                    } else {
-                        Text("Single-package UID ${selected.uid}. Only ${selected.packageName} uses this UID.")
-                    }
-                    Text(
-                        "This saves an allow rule for ${selected.packageName} until revoked. " +
-                            "A saved rule is policy state only; access remains unverified until the app " +
-                            "itself reports a successful root result.",
-                    )
-                }
+        DecisionReviewDialog(
+            pending = pending,
+            state = state,
+            onDismiss = { chosen = null },
+            onSubmitted = {
+                chosen = null
+                close()
             },
-            dismissButton = { TextButton(onClick = { chosen = null; confirmInFlight = false }) { Text("Cancel") } },
-            confirmButton = {
-                Button(enabled = !state.busy && !confirmInFlight && !snapshot.serviceDown &&
-                    snapshot.sessionLive && snapshot.policy.none { it.uid == selected.uid }, onClick = {
-                    val current = runCatching {
-                        context.packageManager.getPackagesForUid(selected.uid)?.toList()
-                    }.getOrNull()
-                    val outcome = confirmConsent(
-                        pending = pending,
-                        currentUidPackages = current,
-                        existingPolicyUids = snapshot.policy.mapTo(mutableSetOf()) { it.uid },
-                        serviceDown = snapshot.serviceDown,
-                        sessionLive = snapshot.sessionLive,
-                        busy = state.busy,
-                        inFlight = confirmInFlight,
-                    ) { submission ->
-                        confirmInFlight = true
-                        actionError = null
-                        controller.grant(submission.uid, submission.packageName)
-                    }
-                    when (outcome) {
-                        is ConsentOutcome.Submitted -> {
-                            chosen = null
-                            confirmInFlight = false
-                            close()
-                        }
-                        is ConsentOutcome.Rejected -> {
-                            chosen = null
-                            confirmInFlight = false
-                            actionError = outcome.message
-                            revision++
-                        }
-                    }
-                }) {
-                    Text(if (selected.sharesUid) "Allow for UID ${selected.uid}" else "Allow")
-                }
-            })
+            onConfirmed = { submission, done ->
+                actionError = null
+                controller.grant(submission.uid, submission.packageName, done)
+            },
+        )
         return
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = close,
@@ -2227,7 +2421,13 @@ private fun AppPicker(state: UiState, controller: ManagerController, close: () -
                                 items(matches, key = { it.identity }) { item ->
                                     val existing = snapshot.policy.any { it.uid == item.uid }
                                     val siblings = item.sharedUidPackages.filter { it != item.packageName }
-                                    Surface(onClick = { confirmInFlight = false; chosen = PendingConsent(item) },
+                                    Surface(onClick = {
+                                        chosen = PendingConsent(
+                                            item,
+                                            sessionId = state.sessionId ?: -1L,
+                                            actorUid = snapshot.actorUid.takeIf { it >= 0 },
+                                        )
+                                    },
                                         enabled = !existing && !state.busy && !snapshot.serviceDown && snapshot.sessionLive,
                                         shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
                                         Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {

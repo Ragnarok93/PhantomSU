@@ -146,6 +146,10 @@ fun PhantomSuApp(
         BackHandler(enabled = page != PhantomPage.Home && !state.dialogVisible &&
             !state.overwriteDialogVisible && state.userProfileDeleteTarget == null &&
             !state.managerPickerVisible, onBack = navigateBack)
+        // A launcher shortcut always lands on Modules for explicit review.
+        LaunchedEffect(managerState.shortcutRequest) {
+            if (managerState.shortcutRequest != null) navigate(PhantomPage.Modules)
+        }
 
         Box(Modifier.fillMaxSize()) {
             Scaffold(

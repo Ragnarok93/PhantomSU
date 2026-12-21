@@ -19,39 +19,96 @@ drives the root service.
 
 ## Status
 
-> **Current `Release-Candidate` branch (2026-12-21, ninth pass):** This
-> tree contains the Manager completion work after `4c8d435`. The current
-> debug artifact (sha256 `0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e`)
-> was installed and device-checked on the SM-G986U1. App-facing `su` session
-> shells, on-demand module `action.sh` shells and module boot-stage scripts in
-> `late-load`, `metamount`, `post-mount`, `service` and `boot-completed` enter
-> the permissive `u:r:su:s0` domain through a quiet helper op. The setup-only
-> `prepare` stage and admin `srm` shells stay in `u:r:shell:s0`. Device checks
-> show real Termux `su -c id` returns `uid=0(root) ... context=u:r:su:s0`, a
-> probe module action reports `u:r:su:s0`, and a probe boot module reports
-> `u:r:su:s0` for `late-load`, `post-mount`, `service` and `boot-completed`. An
-> isolated probe metamodule verified `metamount` in both zygote mount namespaces
-> (`ok=2 failed=0`).
-> The effective-permissive policy covers every concrete `untrusted_app` targetSdk
-> domain. Live SELinux policy validates `untrusted_app_27` as permissive while
-> global mode stays `Enforcing`. The fresh Zygisk Next stop/start path remains
-> verified. The historical 03:14:52Z grant remains unattributed. This is not a
-> public release; keep it internal. Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md) and
+> **Current `Release-Candidate` branch (2026-12-21, eleventh pass, uncommitted working tree on `b844628`):**
+> The installed and device-checked artifact remains the pass-8/9 build 37 debug
+> APK (sha256 `0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e`,
+> 26,397,442 bytes). The eleventh-pass tree is uncommitted and unpushed on
+> `b844628` and was not installed on the primary SM-G986U1. No device state
+> changed in this pass.
+>
+> - **Host checks (eleventh pass):** 323 unit tests in 52 suites, 0 failures;
+>   lint 0 errors, 36 warnings, 8 hints (offline lint; 4 dependency and 2 version
+>   warnings were not evaluated); `:verifyS20Payload` passes; `make -C srm
+>   test-c` passed in WSL (`integration ok`, `MAKE=0`).
+> - **Clean native candidate:** WSL clean build with NDK 27.2.12479018, Rust
+>   1.99.1 and R8 produced
+>   `PhantomSU-v0.1(38)-arm64-v8a-release.apk` (4,223,595 bytes, SHA-256
+>   `394d49388c1cddb9bac0433bf77785add9c6e978ab97cb3f19d79575ebc0d098`,
+>   package `com.phantomsu.app`, versionCode 38, targetSdk 37, arm64-v8a). v2
+>   debug signature verified with cert `c5228023...` (same debug key as installed
+>   build 37; differs from pass-10 Windows smoke signer `37a33801...`). It is a
+>   nonproduction, non-distributable test artifact and was not installed.
+> - **Added (host-tested only):** Manager launcher shortcuts (non-exported pin
+>   receiver, optional icon, review/confirm dialog, no launch effect, availability
+>   and actor/session/module recheck); shared local/catalog package review (ZIP
+>   structure, root `module.prop`, SHA-256, version/catalog/digest/provenance,
+>   explicit confirm, cancel cleanup); consent journal commits before dispatch,
+>   blocks on record failure, settles first callback once and reports update
+>   failure; added recovery/audit/catalog tests.
+> - **Fixed:** internal type exposure and `PackageReview` syntax compile errors;
+>   test expectation/logic failures; WSL build memory stall (use 1.7 GB Gradle
+>   heap, 2 workers, 1 Cargo job); lint `MissingClass` from the manifest receiver
+>   name (now fully qualified `com.srm.manager.ui.ShortcutPinReceiver`, rebuilt).
+> - **Still open:** production signing and certificate continuity; isolated
+>   device/AVD upgrade and runtime checks (primary build 37 must not change;
+>   available emulator is x86_64 and APK is arm64-only); Compose UI tests (test deps
+>   absent offline); optimized APK ZIP/shortcut/review/Manager-lock runtime;
+>   TalkBack, large text, reduced motion, dark/AMOLED/dynamic color and Chinese
+>   device checks; provider metadata recovery gap and failed provider rollback;
+>   03:14:52Z Termux grant attribution (backend has no operation ID; revoke is
+>   separate); CI run `50754211957` covers only `b844628`, so revised workflows
+>   are unrun. The build stays internal.
+>
+> **Prior tenth-pass record (historical):**
+>
+> **Current `Release-Candidate` branch (2026-12-21, tenth pass, uncommitted working tree on `b844628`):**
+> The installed and device-checked artifact remains the pass-8/9 build 37 debug
+> APK (sha256 `0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e`,
+> 26,397,442 bytes). App-facing `su`, module actions and module boot stages
+> (`late-load`, `metamount`, `post-mount`, `service`, `boot-completed`) were
+> verified in `u:r:su:s0` on that artifact; the setup-only `prepare` stage and
+> admin `srm` shells stay `u:r:shell:s0`. The tenth pass adds host-tested only:
+> explicit consent review with identity/user/session revalidation, 120-second
+> expiry, double-tap lock, non-sensitive operation-ID decision journal and
+> audit separation of policy changes vs system bookkeeping; the canonical
+> `PhantomSU-arm64-v8a-release.apk` build/update contract with digest, package,
+> version and signer gates plus opt-in rate-limited launch checks and explicit
+> prerelease support; a durable backup recovery journal; template provenance,
+> intended-vs-effective comparison and optional validated read-only remote
+> refresh with offline cache; module size ordering and measured/unknown totals;
+> and distinct KernelSU-Next soft-restart unavailable reasons.
+> Host checks for this working tree: host C/integration `make -C srm test-c`
+> passed; 302 unit tests in 49 suites passed with 0 failures; lint 0 errors,
+> 41 warnings, 8 hints (six more style warnings than pass 8, mostly `UseKtx` in
+> new code). A debug-signed optimized release smoke APK
+> (`PhantomSU-v0.1(38)-arm64-v8a-release.apk`, 4,204,259 bytes, sha256
+> `b691d333511a7903eebbd21757338985e5f0ad78c4902b00bad6d5aba29b1a65`, signer
+> `37a33801...`, debug certificate) reached R8 after four narrowly scoped
+> `-dontwarn` rules for unused commons-compress zstd/xz classes; its native
+> tasks were excluded and it is not production-signed, not distributable and
+> not installed on the device. Production signing, clean native NDK/Rust
+> rebuild, Manager lock runtime, provider metadata recovery, live update
+> handoff, Compose/instrumentation and device retest remain blocked or
+> unverified. The historical 03:14:52Z grant remains unattributed and stays an
+> open incident separate from the later revocation. Keep this build internal.
+> Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md), [RECOVERY.md](RECOVERY.md) and
 > [CHANGELOG.md](CHANGELOG.md) first.
 
-The Manager now includes settings backup/restore through Android's document
-picker (with preview, differences, selective sections and rollback), local
-permission-template management with search and edit change summaries,
-repository offline/sync/update indicators, connection tests, reordering and
-configuration import/export, pinned-HTTPS update checks with asset selection,
-verified APK download and explicit installer handoff, date-range filters and
-text/JSON export for audit history, broader diagnostics redaction and SAF save,
+The Manager also includes settings backup/restore through Android's document
+picker (with preview, differences, selective sections, durable recovery journal
+and rollback; routine backups exclude live authorizations and executable
+modules), permission-template search, edit summaries, provenance, comparison and
+optional read-only refresh, repository offline/sync/update indicators,
+connection tests, reordering and configuration import/export, pinned-HTTPS
+update checks with canonical asset selection, verified APK download and
+explicit installer handoff, audit coverage/truncation labels with date-range
+filters and text/JSON export, broader diagnostics redaction and SAF save,
 configurable floating or standard navigation, first-run onboarding, lock
 `FLAG_SECURE`/prompt cancellation, bounded concurrent shell execution, and a
-release-signing guard that prevents silent debug-signed production builds. The device findings from build 36 (WebUI log
-gating, truncated navigation label, contradictory Home status, status-bar color,
-catalog offline state and update-check failure) have source changes and tests or
-compile checks where applicable, but still need current-build device retest.
+release-signing guard that prevents silent debug-signed production builds. The
+device findings from build 36 and current-build visual/accessibility checks
+remain partially unverified on the tenth-pass tree; see the parity matrix and
+device checklist.
 
 Historical device-proven behavior on `SM-G986U1`, kernel
 `4.19.113-27095354`, build
@@ -179,7 +236,10 @@ the APK with `apksigner`, and records the signer SHA-256 in the run summary.
 `Release-Candidate` and PRs to it: it verifies the checked-in SRM checksums, runs
 `make -C srm test-c`, `:app:testDebugUnitTest`, `:app:lintDebug` and
 `:app:compileReleaseKotlin`, uploads test and lint reports even on failure, and
-receives no signing secrets. See
+receives no signing secrets. A second clearly labeled job builds a debug-signed
+optimized nonproduction smoke APK with ONDK/Rust and uploads it as
+`PhantomSU-nonrelease-smoke-...apk`; it is not distributable and never receives
+production signing material. See
 [docs/PARITY_MATRIX.md](docs/PARITY_MATRIX.md) for per-feature status and
 remaining device checks.
 Pull requests and unconfigured pushes produce a temporary
@@ -190,7 +250,7 @@ For production updates, configure the four Actions secrets `SIGNING_KEY`
 (base64 keystore), `KEY_STORE_PASSWORD`, `ALIAS`, and `KEY_PASSWORD`.
 Set the Actions variable `RELEASE_CERT_SHA256` to the SHA-256 fingerprint of
 the original trusted signing certificate. Both the keystore and the final APK
-must match this fingerprint before publication as `PhantomSU-release.apk`.
+must match this fingerprint before publication as `PhantomSU-arm64-v8a-release.apk`.
 Manual runs require release credentials by default and must use main for
 release signing. A new key cannot restore compatibility with an old signer.
 

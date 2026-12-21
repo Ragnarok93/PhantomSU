@@ -37,6 +37,8 @@ import com.ghostlock.app.ui.PhantomGroup
 import com.srm.manager.data.PermissionTemplate
 import com.srm.manager.data.PermissionTemplateCodec
 import com.srm.manager.data.TemplateStore
+import com.srm.manager.data.compareTemplateState
+import com.srm.manager.data.supportedTemplateFieldSummary
 import java.io.ByteArrayOutputStream
 
 /**
@@ -124,8 +126,14 @@ internal fun TemplateSettingsScreen() {
 
     PhantomGroup("Permission templates") {
         Text(
-            "Create reusable local permission rules for review before granting access. Templates are not applied to apps or device grants automatically.",
+            "Create reusable local permission rules for review before granting access. Templates are not applied to apps or device grants automatically. " +
+                "Default device configuration, local templates and custom configuration remain separate.",
             style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            supportedTemplateFieldSummary(),
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,8 +200,15 @@ internal fun TemplateSettingsScreen() {
     visibleTemplates.forEach { template ->
         PhantomGroup(null) {
             Text(template.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text("id: ${template.id} · v${template.version}", style = MaterialTheme.typography.bodySmall,
+            Text("id: ${template.id} · revision v${template.version}", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Source: ${template.source}" +
+                    (if (template.sourceUrl.isNotBlank()) " · ${template.sourceUrl}" else "") +
+                    " · last refresh: ${template.lastRefreshedAt.ifBlank { "not recorded" }}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(templateSummary(template), style = MaterialTheme.typography.bodyMedium)
             Row {
                 TextButton(onClick = { previewing = template }) { Text("Preview") }
@@ -241,8 +256,15 @@ internal fun TemplateSettingsScreen() {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Id: ${template.id}")
-                    Text("Version: ${template.version}")
+                    Text("Revision: v${template.version}")
+                    Text("Source: ${template.source} · last refresh: ${template.lastRefreshedAt.ifBlank { "not recorded" }}")
                     Text("Rules: ${templateSummary(template)}")
+                    Text(supportedTemplateFieldSummary(), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val comparison = compareTemplateState(template, template)
+                    Text("Intended: ${comparison.intendedSummary}", style = MaterialTheme.typography.bodySmall)
+                    Text("Effective: ${comparison.effectiveSummary} (applied-profile equivalence is not demonstrated)",
+                        style = MaterialTheme.typography.bodySmall)
                     val validation = PermissionTemplateCodec.validate(template)
                     Text(if (validation == null) "Validation: valid" else "Validation: $validation",
                         color = if (validation == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
@@ -300,6 +322,9 @@ private fun TemplateEditorDialog(
         allowPermanent = allowPermanent,
         deny = deny,
         umountModules = umount,
+        source = original?.source ?: "local",
+        sourceUrl = original?.sourceUrl.orEmpty(),
+        lastRefreshedAt = original?.lastRefreshedAt.orEmpty(),
     )
     val duplicate = existing.any { it.id.equals(draft.id, ignoreCase = true) && it.id != original?.id }
     val validation = when {

@@ -1,6 +1,76 @@
 # Changelog
 
-## Unreleased (Release-Candidate working tree, based on `4c8d435`)
+## Unreleased (Release-Candidate working tree, based on `b844628`; eleventh pass uncommitted)
+
+### P0/P1 — Manager shortcuts, shared package review, consent journal blocking and clean native candidate (eleventh pass, 2026-12-21)
+
+- **Manager shortcuts:** new shortcut contract and pin coordinator; optional app
+  icon; pinned-shortcut receiver `exported=false`; availability rechecks
+  service, module error, live session, actor UID, module present/enabled/not
+  remove-pending and feature flag; launcher launch has no privileged effect and
+  opens an explicit review dialog. Tests: `ManagerShortcutsTest` (6).
+- **Shared package review:** common local/catalog `PackageReview` model and
+  dialog with structural ZIP validation, root `module.prop` parse, SHA-256,
+  version change, catalog ID match, digest/provenance and risk/unknown/blocking
+  reasons. Local picker and catalog download both require review and explicit
+  confirm; cancel paths clean pending state. Tests: `PackageReviewTest` (6).
+- **Consent journal:** record commits synchronously before dispatch; failed
+  record blocks the backend call and reports an error; first callback settles
+  once; duplicate callbacks are ignored; journal-update failure is reported;
+  unknown results never replay. Tests: `ConsentObservabilityTest` (4).
+- **Recovery/audit/catalog tests:** added interruption/failed clear/retry and
+  duplicate/unknown coverage; total host tests now 323 in 52 suites.
+- **Clean candidate:** clean WSL native release build with NDK 27.2 and R8;
+  candidate `394d4938...` (4,223,595 bytes, debug signer `c5228023...`, matches
+  installed build 37 debug key). Manifest receiver name fixed after lint
+  `MissingClass`. Lint offline 0 errors, 36 warnings, 8 hints (6 dependency/version
+  warnings not evaluated offline). Not installed, not production-signed.
+- **Still open:** production signing, isolated upgrade/device runtime, Compose
+  UI tests, TalkBack/accessibility/dark/large-text runtime, provider metadata
+  recovery, 03:14:52Z incident attribution, CI run for this tree.
+
+### P0/P1 — Consent, update contract, recovery and parity work (tenth pass, 2026-12-21, historical)
+
+- **Consent integrity and audit:** unified explicit review dialog for grant,
+  approve/deny, revoke, undeny and timed/once/permanent decisions; revalidates
+  package, UID, user 0, actor, session, pending request and existing-rule guards;
+  120-second pending expiry; synchronous double-tap lock; non-sensitive
+  operation-ID decision journal; audit separates policy changes from system
+  bookkeeping and shows coverage/truncation/unknown correlation. Historical
+  03:14:52Z Termux grant remains unresolved and is documented in
+  `rootmgr/evidence/phantom/psu-rc-2026-12-21/INCIDENT-termux-grant-2026-12-21.md`;
+  it is not attributed to Cancel. Backend still lacks operation-ID correlation.
+- **Build/update contract:** canonical `PhantomSU-arm64-v8a-release.apk` in
+  `gradle.properties`, CI staging and Manager selection; exact-name/digest/ABI/
+  package/version/signer gates; GitHub JSON/tag versionCode handling, explicit
+  prerelease channel, opt-in rate-limited launch check, 404 vs empty releases.
+  Contract tests cover exact CI output, wrong ABI/package/signer/version code,
+  ambiguity, missing digest, cancellation/incomplete download and installer
+  review handoff.
+- **Release/recovery:** added missing lint-report-model/task dependency on
+  `prepareSrmHarnessAssets`; reproduced the R8 missing commons-compress optional
+  zstd/xz classes and added four narrow `-dontwarn` rules. Host debug-signed
+  optimized smoke APK built: `PhantomSU-v0.1(38)-arm64-v8a-release.apk`,
+  4,204,259 bytes, sha256 `b691d333511a7903eebbd21757338985e5f0ad78c4902b00bad6d5aba29b1a65`,
+  v2 signature verified, debug signer `37a33801...`, native tasks excluded.
+  Not production-signed, not installed. Added durable backup recovery journal
+  with atomic snapshot and restart rollback tests, plus non-release CI smoke job.
+- **P1 differences:** template provenance/version/last-refresh, supported-field
+  summary, intended-vs-effective comparison, conflict-retaining read-only remote
+  refresh and offline cache; module size ascending/descending and measured vs
+  unknown counts; distinct soft-restart unavailable reasons including
+  `NOT_IMPLEMENTED`; README/README_ZH/KNOWN_ISSUES/SECURITY/RECOVERY/
+  SUPPORTED_DEVICES/checklist/parity matrix updated.
+- **Checks:** host `make -C srm test-c` passed (165+67+100+29+171 checks plus
+  policy and integration). Final Gradle command
+  `:app:testDebugUnitTest :app:lintDebug :app:compileReleaseKotlin :verifyS20Payload`
+  BUILD SUCCESSFUL (4m11s): 302 tests in 49 suites, 0 failures/errors/skipped;
+  lint 0 errors/41 warnings/8 hints (+6 warnings vs pass 8, mostly `UseKtx` style
+  warnings in new code); payload check passed. Native build tasks were excluded
+  on Windows and a placeholder NDK configuration path was supplied; clean
+  NDK/Rust rebuild remains blocked. No commit/push and no device install or new
+  screenshots this pass; existing screenshots under
+  `rootmgr/evidence/phantom/psu-rc-2026-12-21/` remain prior-pass evidence.
 
 ### P0 — Metamount stage verified in `u:r:su:s0` (ninth pass, 2026-12-21)
 

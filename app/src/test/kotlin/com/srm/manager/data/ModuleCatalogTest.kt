@@ -113,6 +113,30 @@ class ModuleCatalogTest {
         assertEquals(2, result.modules.size)
     }
 
+    @Test fun editedSourceDoesNotReuseCacheFromPreviousUrlAndStaleCacheKeepsAge() {
+        var cache = ""
+        val initial = loadCatalog(custom, { sample }, { cache }, { cache = it })
+        assertEquals(sample, cache)
+        assertEquals(2, initial.modules.size)
+        val edited = custom.copy(url = "https://example.org/edited/modules.json")
+        // CatalogStore keys cache files by source URL, so an edited URL has no cache entry.
+        val editedOffline = loadCatalog(edited, { throw IOException() }, { "" }, { cache = it })
+        assertFalse(editedOffline.cached)
+        assertTrue(editedOffline.modules.isEmpty())
+        assertTrue(editedOffline.error != null)
+        val stale = loadCatalog(custom, { throw IOException() }, { sample }, {}, cacheTime = { 1234L })
+        assertTrue(stale.cached)
+        assertEquals(1234L, stale.syncedAt)
+        assertEquals(2, stale.modules.size)
+        assertTrue(stale.error != null)
+    }
+
+    @Test fun duplicateIdsInsideOneSourceKeepTheFirstEntry() {
+        val withDuplicate = """[{"name":"Yarrow","id":"yarrow","repoUrl":"https://example.org/y1"},{"name":"Yarrow copy","id":"Yarrow","repoUrl":"https://example.org/y2"}]"""
+        val parsed = parseIndex(withDuplicate)
+        assertEquals(listOf("Yarrow"), parsed.map { it.name })
+    }
+
     @Test fun filteringHappensBeforeDeduplicationAcrossSources() {
         val modules = parseIndex(sample)
         val results = listOf(CatalogResult(defaultSources.first(), modules), CatalogResult(custom, modules))

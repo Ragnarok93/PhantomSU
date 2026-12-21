@@ -1,0 +1,201 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Calculating task graph as no cached configuration is available for tasks: :app:assembleRelease
+
+> Configure project :app
+WARNING: The option setting 'android.r8.gradual.support=true' is experimental.
+The current default is 'false'.
+WARNING: We recommend using a newer Android Gradle plugin to use compile SDK version 37.2
+
+This Android Gradle plugin (9.1.0) was tested up to compile SDK version 36.1.
+
+You are strongly encouraged to update your project to use a newer
+Android Gradle plugin that has been tested with compile SDK version 37.2.
+
+If you are already using the latest version of the Android Gradle plugin,
+you may need to wait until a newer version with support for compile SDK version 37.2 is available.
+
+For more information refer to the compatibility table:
+https://d.android.com/r/tools/api-level-support
+
+To suppress this warning, add/update
+    android.suppressUnsupportedCompileSdk=37.2
+to this project's gradle.properties.
+
+> Task :profile-core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :profile-core:processResources NO-SOURCE
+> Task :profile-core:compileKotlin UP-TO-DATE
+> Task :profile-core:compileJava NO-SOURCE
+> Task :profile-core:classes UP-TO-DATE
+> Task :profile-core:jar UP-TO-DATE
+> Task :buildGhostlockNative UP-TO-DATE
+> Task :prepareGhostlockJniLibs UP-TO-DATE
+> Task :app:generateBuildInfo
+> Task :app:preBuild
+> Task :app:preReleaseBuild
+> Task :app:checkReleaseDuplicateClasses UP-TO-DATE
+
+> Task :app:compileReleaseAidl UP-TO-DATE
+WARNING: We recommend using a newer Android Gradle plugin to use compile SDK version 37.2
+
+This Android Gradle plugin (9.1.0) was tested up to compile SDK version 36.1.
+
+You are strongly encouraged to update your project to use a newer
+Android Gradle plugin that has been tested with compile SDK version 37.2.
+
+If you are already using the latest version of the Android Gradle plugin,
+you may need to wait until a newer version with support for compile SDK version 37.2 is available.
+
+For more information refer to the compatibility table:
+https://d.android.com/r/tools/api-level-support
+
+To suppress this warning, add/update
+    android.suppressUnsupportedCompileSdk=37.2
+to this project's gradle.properties.
+
+> Task :app:generateReleaseBuildConfig UP-TO-DATE
+> Task :app:generateReleaseResources UP-TO-DATE
+> Task :app:packageReleaseResources UP-TO-DATE
+> Task :app:processReleaseNavigationResources UP-TO-DATE
+> Task :app:parseReleaseLocalResources UP-TO-DATE
+> Task :app:generateReleaseRFile UP-TO-DATE
+
+> Task :buildGhostlockExtract
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling libc v0.2.189
+   Compiling jobserver v0.1.35
+   Compiling cc v1.4.6
+   Compiling syn v3.0.6
+   Compiling syn v2.0.119
+   Compiling prost-derive v0.14.4
+
+> Task :app:compileReleaseKotlin
+
+> Task :buildGhostlockExtract
+   Compiling serde_core v1.0.229
+   Compiling zstd-sys v2.1.0+zstd.1.5.7
+   Compiling prettyplease v0.2.37
+   Compiling prost v0.14.4
+   Compiling errno v0.3.14
+   Compiling rustix v1.1.5
+   Compiling prost-types v0.14.4
+   Compiling serde_derive v1.0.229
+   Compiling lzma-sys v0.1.20
+   Compiling prost-build v0.14.4
+   Compiling zstd-safe v7.3.0
+   Compiling serde v1.0.229
+   Compiling terminal_size v0.4.4
+   Compiling console v0.16.6
+   Compiling thiserror v2.0.20
+   Compiling clap_builder v4.6.7
+   Compiling payload-extract v0.1.1 (https://github.com/YuKongA/payload_extract_rs?rev=5534f07298d9f366d6a71daf52cb09141ed96a8a#5534f072)
+   Compiling clap_derive v4.6.7
+   Compiling thiserror-impl v2.0.20
+   Compiling cpufeatures v0.3.1
+   Compiling serde_json v1.0.151
+   Compiling indicatif v0.18.6
+   Compiling sha2 v0.11.0
+   Compiling clap v4.6.7
+   Compiling xz2 v0.1.7
+   Compiling yaxpeax-arch v0.3.2
+   Compiling zstd v0.13.3
+   Compiling memmap2 v0.9.11
+
+> Task :app:compileReleaseKotlin
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/ui/ManagerLockGate.kt:59:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/PackageReview.kt:215:44 Condition is always 'true'.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1406:38 'var allowFileAccessFromFileURLs: Boolean' is deprecated. Deprecated in Java.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1407:38 'var allowUniversalAccessFromFileURLs: Boolean' is deprecated. Deprecated in Java.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1586:24 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1587:24 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1591:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1592:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1596:44 'static field FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1603:44 'static field FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1606:20 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1607:20 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2215:35 Unnecessary safe call on a non-null receiver of type 'ReleaseInfo'.
+w: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2276:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+
+> Task :buildGhostlockExtract
+   Compiling yaxpeax-arm v0.5.0
+   Compiling ghostlock-extract v0.1.0 (/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/tools/extract_rs)
+
+> Task :app:javaPreCompileRelease UP-TO-DATE
+> Task :app:compileReleaseJavaWithJavac
+> Task :app:mergeReleaseArtProfile UP-TO-DATE
+> Task :app:checkReleaseAarMetadata UP-TO-DATE
+> Task :app:mapReleaseSourceSetPaths UP-TO-DATE
+> Task :app:compileReleaseNavigationResources UP-TO-DATE
+> Task :app:mergeReleaseResources UP-TO-DATE
+> Task :app:createReleaseCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksRelease UP-TO-DATE
+> Task :app:processReleaseMainManifest UP-TO-DATE
+> Task :app:processReleaseManifest UP-TO-DATE
+> Task :app:processReleaseManifestForPackage UP-TO-DATE
+> Task :app:processReleaseResources UP-TO-DATE
+
+> Task :buildGhostlockExtract
+    Finished `release` profile [optimized] target(s) in 3m 56s
+
+> Task :prepareGhostlockExtractJniLibs UP-TO-DATE
+> Task :verifyS20Payload
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:extractProguardFiles UP-TO-DATE
+> Task :app:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:processReleaseJavaRes
+> Task :app:mergeReleaseNativeLibs
+
+> Task :app:stripReleaseDebugSymbols
+[CXX1104] NDK from ndk.dir at /home/ubuntu/Android/Sdk/ndk/27.2.12479018 had version [27.2.12479018] which disagrees with android.ndkVersion [28.2.13676358]
+[CXX1104] NDK from ndk.dir at /home/ubuntu/Android/Sdk/ndk/27.2.12479018 had version [27.2.12479018] which disagrees with android.ndkVersion [28.2.13676358]
+[CXX1104] NDK from ndk.dir at /home/ubuntu/Android/Sdk/ndk/27.2.12479018 had version [27.2.12479018] which disagrees with android.ndkVersion [28.2.13676358]
+[CXX1104] NDK from ndk.dir at /home/ubuntu/Android/Sdk/ndk/27.2.12479018 had version [27.2.12479018] which disagrees with android.ndkVersion [28.2.13676358]
+[CXX1104] NDK from ndk.dir at /home/ubuntu/Android/Sdk/ndk/27.2.12479018 had version [27.2.12479018] which disagrees with android.ndkVersion [28.2.13676358]
+[CXX1104] NDK from ndk.dir at /home/ubuntu/Android/Sdk/ndk/27.2.12479018 had version [27.2.12479018] which disagrees with android.ndkVersion [28.2.13676358]
+[CXX1104] NDK from ndk.dir at /home/ubuntu/Android/Sdk/ndk/27.2.12479018 had version [27.2.12479018] which disagrees with android.ndkVersion [28.2.13676358]
+Unable to strip the following libraries, packaging them as they are: liba55_root_client.so, liba59_server.so, libextract.so, libghostlock.so, libghostlock_s20.so, libhybrid_exp32.so, libperf_target.so. Run with --info option to learn more.
+
+> Task :app:extractReleaseNativeSymbolTables
+[CXX1104] NDK from ndk.dir at /home/ubuntu/Android/Sdk/ndk/27.2.12479018 had version [27.2.12479018] which disagrees with android.ndkVersion [28.2.13676358]
+
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:mergeReleaseStartupProfile UP-TO-DATE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:prepareSrmHarnessAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets UP-TO-DATE
+> Task :app:compressReleaseAssets UP-TO-DATE
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:mergeReleaseJavaResource
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+
+> Task :app:validateReleaseSigning
+Building a temporary debug-signed release APK; this is not a production artifact.
+
+> Task :app:validateSigningRelease UP-TO-DATE
+> Task :app:writeReleaseAppMetadata UP-TO-DATE
+> Task :app:writeReleaseSigningConfigVersions UP-TO-DATE
+> Task :app:convertShrunkResourcesToBinaryRelease
+> Task :app:optimizeReleaseResources
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:assembleRelease
+> Task :app:createReleaseApkListingFileRedirect
+
+[Incubating] Problems report is available at: file:///mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 10m 12s
+57 actionable tasks: 23 executed, 34 up-to-date
+Configuration cache entry stored.
+EXIT=0

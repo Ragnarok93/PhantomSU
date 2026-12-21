@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,8 @@ import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun BackupSettingsScreen() {
@@ -59,6 +62,13 @@ internal fun BackupSettingsScreen() {
     fun report(message: String, isError: Boolean = false) {
         notice = message
         failure = isError
+    }
+    LaunchedEffect(context) {
+        val recovery = withContext(Dispatchers.IO) { SettingsBackup.recover(context) }
+        if (recovery != null) {
+            report(recovery)
+            revision++
+        }
     }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->

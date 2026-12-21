@@ -1,0 +1,254 @@
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/DecisionJournal.kt:164: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+        else prefs.edit().putString(KEY_RECORDS, encoded).commit()
+                                                          ~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt:424: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+                            .commit()
+                             ~~~~~~~~
+
+   Explanation for issues of type "ApplySharedPref":
+   Consider using apply() instead of commit on shared preferences. Whereas
+   commit blocks and writes its data to persistent storage immediately, apply
+   will handle it in the background.
+
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1402: Warning: Using setJavaScriptEnabled can introduce XSS vulnerabilities into your application, review carefully [SetJavaScriptEnabled]
+                            settings.javaScriptEnabled = true
+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "SetJavaScriptEnabled":
+   Your code should not invoke setJavaScriptEnabled if you are not sure that
+   your app really requires JavaScript support.
+
+   https://goo.gle/SetJavaScriptEnabled
+   https://developer.android.com/training/articles/security-tips
+
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/AuditLog.kt:77: Hint: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var timeWindow by rememberSaveable { mutableStateOf(0L) }
+                                         ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2019: Hint: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var lastSuccess by remember { mutableStateOf(updatePrefs.lastSuccess) }
+                                  ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2024: Hint: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var downloadedBytes by remember { mutableStateOf(0L) }
+                                      ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2025: Hint: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var totalBytes by remember { mutableStateOf(0L) }
+                                 ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2278: Hint: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var revision by remember { mutableStateOf(0) }
+                               ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt:118: Hint: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var auditRetentionDays by remember(settingsStore) { mutableStateOf(settingsStore.settings.auditRetentionDays) }
+                                                        ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt:121: Hint: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var relockSeconds by remember(lockPreferences) { mutableStateOf(lockPreferences.relockSeconds) }
+                                                     ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/TemplateScreen.kt:61: Hint: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var sortMode by rememberSaveable { mutableStateOf(0) }
+                                       ~~~~~~~~~~~~~~
+
+   Explanation for issues of type "AutoboxingStateCreation":
+   Calling mutableStateOf<T>() when T is either backed by a primitive type on
+   the JVM or is a value class results in a state implementation that requires
+   all state values to be boxed. This usually causes an additional allocation
+   for each state write, and adds some additional work to auto-unbox values
+   when reading the value of the state. Instead, prefer to use a specialized
+   primitive state implementation for Int, Long, Float, and Double when the
+   state does not need to track null values and does not override the default
+   SnapshotMutationPolicy. See mutableIntStateOf(), mutableLongStateOf(),
+   mutableFloatStateOf(), and mutableDoubleStateOf() for more information.
+
+   Vendor: Jetpack Compose
+   Identifier: androidx.compose.runtime
+   Feedback: https://issuetracker.google.com/issues/new?component=612128
+
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings.xml:58: Warning: The resource R.string.run_blocked_shizuku appears to be unused [UnusedResources]
+    <string name="run_blocked_shizuku">Shizuku is not ready; tap the status card to start or authorize</string>
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "UnusedResources":
+   Unused resources make applications larger and slow down builds.
+
+
+   The unused resource check can ignore tests. If you want to include
+   resources that are only referenced from tests, consider packaging them in a
+   test source set instead.
+
+   You can include test sources in the unused resource check by setting the
+   system property lint.unused-resources.include-tests =true, and to exclude
+   them (usually for performance reasons), use
+   lint.unused-resources.exclude-tests =true.
+   ,
+
+   Available options:
+
+   **skip-libraries** (default is true):
+   Whether the unused resource check should skip reporting unused resources in libraries.
+
+   Many libraries will declare resources that are part of the library surface; other modules depending on the library will also reference the resources. To avoid reporting all these resources as unused (in the context of a library), the unused resource check normally skips reporting unused resources in libraries. Instead, run the unused resource check on the consuming app module (along with `checkDependencies=true`).
+
+   However, there are cases where you want to check that all the resources declared in a library are used; in that case, you can disable the skip option.
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UnusedResources">
+           <option name="skip-libraries" value="true" />
+       </issue>
+   </lint>
+   ```
+
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:12: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putBoolean("dynamic_colors", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:16: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putBoolean("black_background", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:21: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("theme_mode", value.takeIf { it in setOf("system", "light", "dark") } ?: "system").apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:25: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putBoolean("banners_enabled", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:30: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("language", value.takeIf { it in setOf("system", "en", "zh") } ?: "system").apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:35: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putBoolean("webui_debug_logging", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:41: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("navigation_style", value.takeIf { it in setOf("floating", "standard") } ?: "floating").apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:56: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        val editor = preferences.edit()
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt:27: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("sources", encodeSources(value)).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt:31: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        preferences.edit().putString("sources", encodeSources(value)).commit()
+        ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt:35: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putBoolean("descending", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt:41: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("sort_mode", value.name).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt:45: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("filter_query", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt:49: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("filter_source", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/DecisionJournal.kt:164: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        else prefs.edit().putString(KEY_RECORDS, encoded).commit()
+             ~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/ui/GhostlockUI.kt:584: Warning: Use the KTX function createBitmap instead? [UseKtx]
+                android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888).also { bitmap ->
+                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1457: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                                               ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1457: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                                               ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/ManagerLockPreferences.kt:12: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putBoolean("enabled", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/ManagerLockPreferences.kt:17: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putInt("relock_seconds", value.takeIf { it in setOf(0, 60, 300) } ?: 0).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/ManagerUpdateInstaller.kt:106: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                                                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ModuleWebUiBridge.kt:279: Warning: Use the KTX function createBitmap instead? [UseKtx]
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt:421: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+                        onboardingPrefs.edit()
+                        ~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/SettingsBackup.kt:23: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+            preferences.edit()
+            ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/SettingsBackup.kt:34: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        return preferences.edit()
+               ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/SettingsBackup.kt:54: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        return preferences.edit().putString("templates", encoded).commit()
+               ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/TemplateRefresh.kt:133: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        return prefs.edit().putString("cache", encoded).commit()
+               ~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/TemplateRefresh.kt:136: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+    fun clear(): Boolean = prefs.edit().remove("cache").commit()
+                           ~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt:27: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) = prefs.edit().putBoolean(KEY_CHECK_ON_LAUNCH, value).apply()
+                     ~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt:31: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) = prefs.edit().putBoolean(KEY_INCLUDE_PRERELEASES, value).apply()
+                     ~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt:40: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        prefs.edit().putLong(KEY_LAST_ATTEMPT, nowMs).apply()
+        ~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt:44: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        prefs.edit().putLong(KEY_LAST_SUCCESS, nowMs).putLong(KEY_LAST_ATTEMPT, nowMs).apply()
+        ~~~~~~~~~~~~
+
+   Explanation for issues of type "UseKtx":
+   The Android KTX libraries decorates the Android platform SDK as well as
+   various libraries with more convenient extension functions available from
+   Kotlin, allowing you to use default parameters, named parameters, and
+   more.
+
+   Available options:
+
+   **remove-defaults** (default is true):
+   Whether to skip arguments that match the defaults provided by the extension.
+
+   Extensions often provide default values for some of the parameters. For example:
+   ```kotlin
+   fun Path.readLines(charset: Charset = Charsets.UTF_8): List<String> { return Files.readAllLines(this, charset) }
+   ```
+   This lint check will by default automatically omit parameters that match the default, so if your code was calling
+
+   ```kotlin
+   Files.readAllLines(file, Charset.UTF_8)
+   ```
+   lint would replace this with
+   ```kotlin
+   file.readLines()
+   ```
+   rather than
+
+   ```kotlin
+   file.readLines(Charset.UTF_8
+   ```
+   You can turn this behavior off using this option.
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UseKtx">
+           <option name="remove-defaults" value="true" />
+       </issue>
+   </lint>
+   ```
+
+   **require-present** (default is true):
+   Whether to only offer extensions already available.
+
+   This option lets you only have lint suggest extension replacements if those extensions are already available on the class path (in other words, you're already depending on the library containing the extension method.)
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UseKtx">
+           <option name="require-present" value="true" />
+       </issue>
+   </lint>
+   ```
+
+0 errors, 36 warnings, 8 hints

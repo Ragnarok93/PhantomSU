@@ -181,6 +181,9 @@ internal object BackupCodec {
                 allowPermanent = map["allowPermanent"] as? Boolean ?: false,
                 deny = map["deny"] as? Boolean ?: false,
                 umountModules = map["umountModules"] as? Boolean ?: false,
+                source = map["source"] as? String ?: "local",
+                sourceUrl = map["sourceUrl"] as? String ?: "",
+                lastRefreshedAt = map["lastRefreshedAt"] as? String ?: "",
             )
         } ?: if (root["templates"] == null) emptyList() else throw IllegalArgumentException("Invalid backup templates.")
         val auth = (root["authorizations"] as? List<*>)?.mapNotNull { item ->
@@ -228,6 +231,8 @@ internal object BackupCodec {
                 "allowOnce" to it.allowOnce, "allowTimedSeconds" to it.allowTimedSeconds,
                 "allowPermanent" to it.allowPermanent, "deny" to it.deny,
                 "umountModules" to it.umountModules,
+                "source" to it.source, "sourceUrl" to it.sourceUrl,
+                "lastRefreshedAt" to it.lastRefreshedAt,
             )
         },
         "authorizations" to document.authorizations.map {

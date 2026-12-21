@@ -34,16 +34,17 @@ class ManagerUpdateTest {
         val release = releaseWithAssets(
             """
             {"name":"PhantomSU-arm64-v8a-debug.apk","browser_download_url":"https://github.com/Ragnarok93/PhantomSU/releases/download/v0.2/debug.apk","size":1000,"digest":"$digest"},
-            {"name":"PhantomSU-arm64-v8a.apk","browser_download_url":"https://github.com/Ragnarok93/PhantomSU/releases/download/v0.2/app.apk","size":1000,"digest":"not-a-digest"},
-            {"name":"PhantomSU-arm64-v8a.apk","browser_download_url":"https://github.com/Ragnarok93/PhantomSU/releases/download/v0.2/app.apk","size":1000},
-            {"name":"PhantomSU-arm64-v8a.apk","browser_download_url":"https://github.com/Ragnarok93/PhantomSU/releases/download/v0.2/app.apk","size":1000,"digest":"$digest"},
-            {"name":"PhantomSU-armeabi-v7a.apk","browser_download_url":"https://github.com/Ragnarok93/PhantomSU/releases/download/v0.2/arm.apk","size":1000,"digest":"$digest"}
+            {"name":"PhantomSU-test-123-1.apk","browser_download_url":"https://github.com/Ragnarok93/PhantomSU/releases/download/v0.2/test.apk","size":1000,"digest":"$digest"},
+            {"name":"PhantomSU-arm64-v8a-release.apk","browser_download_url":"https://github.com/Ragnarok93/PhantomSU/releases/download/v0.2/app.apk","size":1000,"digest":"not-a-digest"},
+            {"name":"PhantomSU-arm64-v8a-release.apk","browser_download_url":"https://github.com/Ragnarok93/PhantomSU/releases/download/v0.2/app.apk","size":1000},
+            {"name":"PhantomSU-arm64-v8a-release.apk","browser_download_url":"https://github.com/Ragnarok93/PhantomSU/releases/download/v0.2/app.apk","size":1000,"digest":"$digest"},
+            {"name":"PhantomSU-armeabi-v7a-release.apk","browser_download_url":"https://github.com/Ragnarok93/PhantomSU/releases/download/v0.2/arm.apk","size":1000,"digest":"$digest"}
             """,
         )
-        assertEquals(5, release.assets.size)
+        assertEquals(6, release.assets.size)
         val asset = selectUpdateAsset(release)
         assertTrue(asset != null)
-        assertEquals("PhantomSU-arm64-v8a.apk", asset!!.name)
+        assertEquals("PhantomSU-arm64-v8a-release.apk", asset!!.name)
         assertEquals("https://github.com/Ragnarok93/PhantomSU/releases/download/v0.2/app.apk", asset.url)
         assertTrue(updateDigestMatches("a".repeat(64), asset.digest))
         assertFalse(updateDigestMatches("b".repeat(64), asset.digest))
@@ -121,7 +122,7 @@ class ManagerUpdateTest {
         )
         assertThrows(UpdateRateLimitException::class.java) { runBlocking { fetchWith(status = 403) } }
         assertThrows(UpdateRateLimitException::class.java) { runBlocking { fetchWith(status = 429) } }
-        assertThrows(UpdateNoReleaseException::class.java) { runBlocking { fetchWith(status = 404) } }
+        assertThrows(UpdateNotFoundException::class.java) { runBlocking { fetchWith(status = 404) } }
         assertThrows(UpdateServerException::class.java) { runBlocking { fetchWith(status = 503) } }
         assertThrows(DownloadHostResolutionException::class.java) {
             runBlocking { fetchWith(resolve = { throw java.net.UnknownHostException("api.github.com") }) }
@@ -140,6 +141,7 @@ class ManagerUpdateTest {
             UpdateChecker.check("0.1") { throw error }.state
         assertEquals(UpdateState.RATE_LIMITED, stateFor(UpdateRateLimitException("HTTP 429")))
         assertEquals(UpdateState.NO_RELEASE, stateFor(UpdateNoReleaseException("none")))
+        assertEquals(UpdateState.NOT_FOUND, stateFor(UpdateNotFoundException("HTTP 404")))
         assertEquals(UpdateState.SERVER_ERROR, stateFor(UpdateServerException(500)))
         assertEquals(UpdateState.INVALID_ENDPOINT, stateFor(UpdateEndpointException("bad endpoint")))
         assertEquals(UpdateState.DNS_ERROR,

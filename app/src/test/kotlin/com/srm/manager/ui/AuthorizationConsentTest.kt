@@ -1,6 +1,7 @@
 package com.srm.manager.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,6 +39,11 @@ class AuthorizationConsentTest {
         sessionLive: Boolean = true,
         busy: Boolean = false,
         inFlight: Boolean = false,
+        nowMs: Long = pending?.createdAtMs ?: System.currentTimeMillis(),
+        currentSessionId: Long? = pending?.sessionId,
+        currentActorUid: Int? = pending?.actorUid,
+        currentUserId: Int = pending?.userId ?: 0,
+        currentRequestIds: Set<Int>? = null,
     ): ConsentOutcome = confirmConsent(
         pending = pending,
         currentUidPackages = currentUidPackages,
@@ -46,6 +52,11 @@ class AuthorizationConsentTest {
         sessionLive = sessionLive,
         busy = busy,
         inFlight = inFlight,
+        nowMs = nowMs,
+        currentSessionId = currentSessionId,
+        currentActorUid = currentActorUid,
+        currentUserId = currentUserId,
+        currentRequestIds = currentRequestIds,
         write = backend::write,
     )
 
@@ -95,23 +106,97 @@ class AuthorizationConsentTest {
     }
 
     @Test
+    fun expiredReviewIsRejectedAndAFreshReviewIsAccepted() {
+        val backend = FakeAuthorizationBackend()
+        val now = 1_000_000L
+        val pending = PendingConsent(termux, operationId = "op-expiry", createdAtMs = now)
+        val expired = confirm(backend, pending, nowMs = now + PENDING_CONSENT_TTL_MS + 1)
+        assertTrue(expired is ConsentOutcome.Rejected)
+        assertTrue((expired as ConsentOutcome.Rejected).message.contains("expired"))
+        assertTrue(backend.decisions.isEmpty())
+        val fresh = PendingConsent(termux, operationId = "op-fresh", createdAtMs = now + PENDING_CONSENT_TTL_MS + 2)
+        assertTrue(confirm(backend, fresh, nowMs = fresh.createdAtMs + 1) is ConsentOutcome.Submitted)
+        assertEquals(1, backend.decisions.size)
+        assertEquals("op-fresh", backend.decisions.single().operationId)
+    }
+
+    @Test
+    fun sessionActorUserAndRequestChangesRejectStaleConfirmation() {
+        val backend = FakeAuthorizationBackend()
+        val pending = PendingConsent(
+            termux,
+            action = ConsentAction.APPROVE_TIMED,
+            requestId = 7,
+            durationSpec = "600",
+            operationId = "op-session",
+            sessionId = 42,
+            actorUid = 2000,
+        )
+        val sessionChanged = confirm(backend, pending, currentSessionId = 43)
+        assertTrue(sessionChanged is ConsentOutcome.Rejected)
+        assertTrue((sessionChanged as ConsentOutcome.Rejected).message.contains("session changed"))
+        val actorChanged = confirm(backend, pending, currentActorUid = 2001)
+        assertTrue(actorChanged is ConsentOutcome.Rejected)
+        assertTrue((actorChanged as ConsentOutcome.Rejected).message.contains("actor changed"))
+        val userChanged = confirm(backend, pending, currentUserId = 10)
+        assertTrue(userChanged is ConsentOutcome.Rejected)
+        assertTrue((userChanged as ConsentOutcome.Rejected).message.contains("user changed"))
+        val requestGone = confirm(backend, pending, currentRequestIds = setOf(8))
+        assertTrue(requestGone is ConsentOutcome.Rejected)
+        assertTrue((requestGone as ConsentOutcome.Rejected).message.contains("no longer waiting"))
+        assertTrue(backend.decisions.isEmpty())
+        assertTrue(
+            confirm(
+                backend, pending, currentRequestIds = setOf(7),
+                currentSessionId = 42, currentActorUid = 2000, currentUserId = 0,
+            ) is ConsentOutcome.Submitted,
+        )
+        assertEquals(1, backend.decisions.size)
+        assertEquals(ConsentAction.APPROVE_TIMED, backend.decisions.single().action)
+        assertEquals("600", backend.decisions.single().durationSpec)
+    }
+
+    @Test
     fun doubleTapIsRejectedAfterFirstSubmissionIsInFlight() {
         val backend = FakeAuthorizationBackend()
-        val pending = PendingConsent(termux)
+        val pending = PendingConsent(termux, operationId = "op-double")
         assertTrue(confirm(backend, pending) is ConsentOutcome.Submitted)
         assertTrue(confirm(backend, pending, inFlight = true) is ConsentOutcome.Rejected)
         assertEquals(1, backend.decisions.size)
+        assertEquals("op-double", backend.decisions.single().operationId)
+    }
+
+    @Test
+    fun revokeAndDenyRequireAnExistingRuleAndRevokeAllowsMissingPackage() {
+        val backend = FakeAuthorizationBackend()
+        val revoke = PendingConsent(termux, action = ConsentAction.REVOKE, operationId = "op-revoke")
+        assertTrue(confirm(backend, revoke, existingPolicyUids = emptySet()) is ConsentOutcome.Rejected)
+        assertTrue(backend.decisions.isEmpty())
+        val missing = confirm(backend, revoke, currentUidPackages = null, existingPolicyUids = setOf(10414))
+        assertTrue(missing is ConsentOutcome.Submitted)
+        assertTrue((missing as ConsentOutcome.Submitted).scope.isEmpty())
+        val deny = PendingConsent(termux, action = ConsentAction.DENY, operationId = "op-deny")
+        assertTrue(confirm(backend, deny, existingPolicyUids = emptySet()) is ConsentOutcome.Rejected)
+        assertTrue(confirm(backend, deny, existingPolicyUids = setOf(10414)) is ConsentOutcome.Submitted)
+        assertEquals(2, backend.decisions.size)
     }
 
     @Test
     fun deliberateSharedUidConfirmationWritesExactlyOneDecisionWithKnownScope() {
         val backend = FakeAuthorizationBackend()
-        val outcome = confirm(backend, PendingConsent(termux))
+        val pending = PendingConsent(termux, operationId = "op-shared", actorUid = 2000, sessionId = 5)
+        val outcome = confirm(backend, pending, nowMs = pending.createdAtMs)
         val submitted = outcome as ConsentOutcome.Submitted
         assertEquals(10414, submitted.uid)
         assertEquals("com.termux", submitted.packageName)
         assertEquals(listOf("com.termux", "com.termux.gui"), submitted.scope)
-        assertEquals(listOf(ConsentOutcome.Submitted(10414, "com.termux", listOf("com.termux", "com.termux.gui"))), backend.decisions)
+        assertEquals(ConsentAction.GRANT, submitted.action)
+        assertEquals("op-shared", submitted.operationId)
+        assertEquals(2000, submitted.actorUid ?: -1)
+        assertEquals(5L, submitted.sessionId ?: -1L)
+        assertEquals(pending.createdAtMs, submitted.decidedAtMs)
+        assertEquals(1, backend.decisions.size)
+        assertEquals(submitted, backend.decisions.single())
     }
 
     @Test
@@ -123,5 +208,34 @@ class AuthorizationConsentTest {
         assertEquals("org.example.notes", submitted.packageName)
         assertEquals(listOf("org.example.notes"), submitted.scope)
         assertEquals(1, backend.decisions.size)
+    }
+
+    @Test
+    fun decisionRecordCodecKeepsNonsecretCorrelationAndUnknownActor() {
+        val record = DecisionRecord(
+            operationId = "op-123",
+            action = ConsentAction.GRANT,
+            uid = 10414,
+            packageName = "com.termux",
+            scopeAtConfirmation = listOf("com.termux.gui", "com.termux", "com.termux"),
+            requestId = null,
+            durationSpec = null,
+            actorUid = null,
+            sessionId = 42,
+            confirmedAtMs = 1000,
+            updatedAtMs = 1200,
+            outcome = DecisionOutcome.UNKNOWN,
+            detail = "Outcome unknown; no session credential is stored.",
+        )
+        val decoded = DecisionRecordCodec.decode(DecisionRecordCodec.encode(listOf(record)))
+        assertEquals(1, decoded.size)
+        val restored = decoded.single()
+        assertEquals("op-123", restored.operationId)
+        assertEquals(ConsentAction.GRANT, restored.action)
+        assertEquals(listOf("com.termux", "com.termux.gui"), restored.scopeAtConfirmation)
+        assertNull(restored.actorUid)
+        assertEquals(42L, restored.sessionId ?: -1L)
+        assertEquals(DecisionOutcome.UNKNOWN, restored.outcome)
+        assertTrue(!DecisionRecordCodec.encode(listOf(record)).contains("token"))
     }
 }

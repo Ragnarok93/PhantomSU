@@ -2,6 +2,7 @@ package com.srm.manager.data
 
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -51,6 +52,37 @@ class AuditViewTest {
         assertTrue(json.contains("\"timestamp\":1700000000"))
         assertTrue(json.contains("say \\\"hi\\\"\\\\now"))
         assertTrue(auditJson(emptyList()).contains("\"entries\":[]"))
+    }
+
+    @Test
+    fun tailWindowLimitDuplicatesAndDroppedEventsStayExplicit() {
+        assertFalse(auditWindowMayBeTruncated(AUDIT_TAIL_LIMIT - 1))
+        assertTrue(auditWindowMayBeTruncated(AUDIT_TAIL_LIMIT))
+        assertTrue(auditWindowMayBeTruncated(AUDIT_TAIL_LIMIT + 25))
+        val json = auditJson(entries)
+        assertTrue(json.contains("\"coverage\":\"tail-200-window\""))
+
+        // Duplicate source lines are preserved, not collapsed as if they were one event.
+        val duplicated = listOf(entries[0], entries[0].copy(), entries[1])
+        val filtered = filterAuditEvents(duplicated, query = "auth")
+        assertEquals(2, filtered.size)
+        assertEquals(listOf(entries[0].timestamp, entries[0].timestamp), filtered.map { it.timestamp })
+
+        // Filtering changes the view only; the source snapshot and its count stay intact.
+        assertEquals(3, entries.size)
+        assertEquals(2, filterAuditEvents(entries, operation = "auth").size)
+
+        // A partial tail never invents older events and marks truncation at the 200-line limit.
+        val tail = (1..AUDIT_TAIL_LIMIT).map { index ->
+            AuditEntry("${1_700_000_000 + index}", 10001, index, "auth", "allow", "event $index")
+        }
+        assertTrue(auditWindowMayBeTruncated(tail.size))
+        assertEquals(AUDIT_TAIL_LIMIT, filterAuditEvents(tail).size)
+        // A simulated dropped/duplicate line does not shift or silently reorder other rows.
+        val withDropped = tail.filterIndexed { index, _ -> index != 100 }
+        assertEquals(AUDIT_TAIL_LIMIT - 1, filterAuditEvents(withDropped, newestFirst = false).size)
+        assertEquals("1700000001", filterAuditEvents(withDropped, newestFirst = false).first().timestamp)
+        assertEquals("${1_700_000_000 + AUDIT_TAIL_LIMIT}", filterAuditEvents(withDropped, newestFirst = false).last().timestamp)
     }
 
     @Test
