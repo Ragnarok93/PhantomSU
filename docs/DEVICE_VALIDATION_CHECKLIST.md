@@ -3,19 +3,20 @@
 Target: Samsung Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13
 (API 33), stock kernel `4.19.113-27095354`, locked bootloader.
 
-Status for the current `Release-Candidate` working tree: **device smoke tests
-on build 38 candidate on 2026-12-21; host checks also pass from pass 11**. See
-`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass12.md` for the device
-results and defects, and `FINDINGS-pass11.md` for host checks, artifact and
-blockers. Build 38 candidate
-(`394d49388c1cddb9bac0433bf77785add9c6e978ab97cb3f19d79575ebc0d098`, 4,223,595
-bytes, debug signer `c5228023...`) is now installed over build 37; data
-survived. Device smoke tests exposed a shortcut pin-cancel hang (D1), an opaque
-SAF file-name fallback (D2) and partial Chinese localization (D3). Production
-signing, secure-lock tests and the remaining checklist items are still open.
-Use the checklist below on an isolated test phone with a secure screen lock
-before any support claim. See `FINDINGS-pass9.md` for the prior full device
-verification. See
+Status for the current `Release-Candidate` working tree: **device retests on
+build 39 candidate at commit `cd89efc8` on 2026-12-21; host checks pass from
+pass 13**. See
+`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass13.md` for host
+checks, CI runs, artifact and device results. Build 39 candidate
+(`6103d72a9a625b9f3065530057f23a3cae1a33deb919bbca9de7b8f1f9f27883`, 4,399,563
+bytes, debug signer `c5228023...`) is installed over build 38; data survived.
+D1 (shortcut pin-cancel stall), D2 (opaque SAF file name) and D3 (full Manager
+localization) passed on device; both CI workflows on `cd89efc8` succeeded and
+the report upload now produces an archive. Production signing, secure-lock
+and TalkBack tests and the remaining checklist items are still open. Use the
+checklist below on an isolated test phone with a secure screen lock before any
+support claim. See `FINDINGS-pass9.md` for the prior full device verification.
+See
 `FINDINGS-pass8.md` for the artifact, device state and remaining gaps; the
 seventh pass is in
 `FINDINGS-pass7.md`; the sixth pass is in
@@ -27,6 +28,34 @@ Automated unit tests and lint do not replace these checks. Mark an item passed
 only after observing it on the device. Use inert fixtures for privileged paths
 and never change screen lock, grants, modules, or reboot state unless the test
 plan allows it.
+
+Thirteenth-pass build 39 candidate device result (2026-12-21, optimized
+R8-debug-signed APK, upgrade over build 38): `adb install -r -t` succeeded and
+app data survived; crash log empty. Host clean build passed with 339 tests in
+54 suites, 0 failures; lint 0 errors/61 warnings/9 hints (25 new warnings: 19
+`PluralsCandidate`, 6 `TypographyDashes`; 9 hints); `:verifyS20Payload` and
+release Kotlin compile passed. Both CI workflows on `cd89efc8` succeeded;
+`manager-nonrelease-reports-50848162862-1` (120,249 B) exists as an archive,
+but its contents were not downloaded without GitHub auth. D1: three Samsung
+launcher pin cancels settled to "Pinning wasn't confirmed." with Pin enabled;
+an authorized pin added `phantomsu-webui-bindhosts` (launcher sent no success
+callback, so the neutral state stayed); the shortcut opened WebUI review only;
+wrong actor UID was refused; the test shortcut was removed. D2: the valid and
+invalid package reviews showed `pass13-inert-valid.zip` /
+`pass13-not-a-zip.zip` as Source and Archive (no `msf:` id); the invalid ZIP
+was blocked with Install disabled; cancels left 6 modules. D3: Chinese applied
+immediately and persisted after relaunch across Home, Superuser, Modules,
+Settings, backup, shortcut, consent and package dialogs; portrait/landscape
+rotation and process death with dialogs open caused no crash; 1.3 and 2.0
+portrait/landscape screenshots passed visual clipping check (module action row
+scrolls horizontally at 2.0; landscape dialog body scrolls); English restored
+with 0 CJK leftovers. TalkBack spoken output was not tested (not installed);
+content descriptions are localized. Home, consent cancel (Termux rule
+unchanged), backup export/import preview (965 B JSON), service-unavailable and
+recovery after Shizuku restart passed. Test files removed from Downloads;
+baseline restored (English, font 1.3, rotation baseline); no grants, policy or
+modules changed. Manager lock (no secure screen lock), provider failures,
+interrupted restore and isolated-target tests remain open.
 
 Eleventh-pass build 38 candidate device result (2026-12-21, optimized
 R8-debug-signed APK, upgrade over build 37): `adb install -r -t` succeeded and

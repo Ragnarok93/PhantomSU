@@ -42,7 +42,34 @@ required behavior is still missing; **missing** = not implemented;
 > open. See `FINDINGS-pass5.md`, `FINDINGS-pass4.md`, `FINDINGS-pass3.md` and
 > `FINDINGS-pass2.md` for evidence.
 
-## Current summary — eleventh pass (uncommitted working tree on `b844628`, 2026-12-21)
+## Current summary — pass 13 (commit `cd89efc8`, 2026-12-21)
+
+Start revision `fc03cc9c17a9e0275754d65b30ecb4d56315923d`; code commit
+`cd89efc8a755d3d452d37ade1c34a654daf80e73` on `Release-Candidate` (pushed).
+Clean-build host checks: **339 tests in 54 suites**, 0 failures/errors/skipped;
+lint **0 errors, 61 warnings, 9 hints** (25 new warnings vs pass 11: 19
+`PluralsCandidate`, 6 `TypographyDashes`; 9 hints); release Kotlin compile and
+`:verifyS20Payload` passed. Both CI workflows on `cd89efc8` succeeded (runs
+`50848162862` and `50848162866`) and the non-release report upload produced
+`manager-nonrelease-reports-50848162862-1` (120,249 B). Installed device
+artifact: debug-signed optimized build 39
+(`PhantomSU-v0.1(39)-arm64-v8a-release.apk`, 4,399,563 bytes, SHA-256
+`6103d72a9a625b9f3065530057f23a3cae1a33deb919bbca9de7b8f1f9f27883`, debug signer
+`c5228023...`), installed over build 38 with data kept. Production signing and
+the remaining isolated-target checks are still open; see
+`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass13.md`.
+
+| Capability | Upstream source | PhantomSU implementation | Artifact | Test | Result | Remaining limitation |
+| --- | --- | --- | --- | --- | --- | --- |
+| Manager shortcuts (D1) | KernelSU-Next Manager shortcut patterns | Single `ShortcutPinSession` owner; stable shortcut id + unique attempt id and PendingIntent request code; state published before dispatch; matching `RESULT_OK` callback only confirms; leaving the launcher settles after 600 ms grace and a 10 s bounded fallback settles the neutral "Pinning wasn't confirmed." state; Close/Back stay usable; no auto retry; late/duplicate callbacks ignored; dismissal disposes callbacks; launch always stops at review; identity/module checks re-run | Build 39 + `ManagerShortcutsTest` (12) | Host unit tests; device: three Cancel→Retry→Cancel cycles settled, authorized pin created home shortcut, WebUI review/cancel, wrong actor refused, shortcut removed | **device verified (partial)** | Samsung launcher pinned without delivering a success callback, so the "Shortcut pinned." state and launcher-return confirmation were not observed on device; Manager lock gating not exercised (no secure screen lock) |
+| Shared package review and SAF names (D2) | KernelSU-Next module install review | `LocalPackageName` resolves `OpenableColumns.DISPLAY_NAME` via `ContentResolver` on IO with cursor/stream closed, cancellation kept, localized neutral fallback, queue ordinal fallback; no raw document ids; review unchanged for URI/validation/queue/source/cache | Build 39 + `LocalPackageNameTest` (7) | Host tests; device: valid 219 B ZIP showed `pass13-inert-valid.zip` as Source and Archive; invalid 27 B file showed display name and was blocked with Install disabled; cancel left 6 modules | **device verified** | App-private review cache cleanup not directly observable (release build not debuggable) |
+| Full Manager localization (D3) | KernelSU-Next English/Chinese Manager resources | All Manager and host UI text moved to English and Simplified Chinese resources (1,379 keys each), structured `UiMessage`/presentation models, plural/format parity; `LocalResources` used for configuration-aware reads | Build 39 + `LocalizationTest` (3) | Host parity/literal/reference tests; device: Chinese persists across relaunch, covers Home/Superuser/Modules/Settings/backup/shortcut/consent/package dialogs, survives rotation and process death, 1.3/2.0 portrait/landscape screenshots checked, English restores cleanly | **device verified (partial)** | TalkBack spoken output not tested (not installed; content descriptions localized); 2.0 module action row scrolls horizontally; landscape dialog body scrolls; product/technical tokens and third-party module metadata remain Latin |
+| Consent journal integrity | KernelSU-Next SuperUser consent | Sync commit before dispatch; record failure blocks call; first callback settles; duplicate guard; journal update failure report; localized consent review | Build 39 | Host tests; device: Chinese revoke review showed shared-UID disclosure, actor UID 2000, session #2 and operation id; Cancel left Termux rule unchanged | **device verified (review/cancel)** | Provider failure/refresh unverified on device; 03:14:52Z historical grant remains unattributed |
+| CI report upload | Workflow checks and report retention | Removed `archive: false` from "Upload non-release Manager reports" in `build.yml`; kept `if: always()`, HTML report paths, single-APK `archive: false`, signing restrictions; no `continue-on-error` | Commit `cd89efc8` | YAML validation + WSL PyYAML; both workflows on `cd89efc8` succeeded; report artifact created (120,249 B) | **CI verified (artifact contents not downloaded)** | Artifact zip needs GitHub auth to download here; HTML contents not inspected locally |
+| Build candidate and checks | Release build and checks | Clean WSL build with R8; `:verifyS20Payload`; full debug tests/lint/compile | Build 39 APK, 4,399,563 B, SHA-256 `6103d72a...`, debug signer `c5228023...`; CI test APK 4,064,619 B and smoke APK 4,064,615 B | 339 tests/54 suites; lint 0 errors/61 warnings/9 hints | pass build/host/CI | Debug-signed internal test artifact only; production signing absent |
+| Device regression checks | Prior pass-12 findings | Home, service-unavailable/recovery, backup export/import preview, cleanup and baseline restore unchanged in behavior | Build 39 | Device: Home 3 superusers/6 modules; stopped/restarted Shizuku showed unavailable then recovered; 965 B backup export and import preview; Downloads cleaned; baseline restored | **device verified** | Isolated targets (secure-lock device, interrupted restore, catalog review, provider failures, test-signed update handoff) not run; no spare device/AVD |
+
+### Prior summary — eleventh pass (historical, uncommitted working tree on `b844628`, 2026-12-21)
 
 Start revision `b844628741f381ed2271c0e4ac21cd0eda824eb7`; end is the
 uncommitted tree on that HEAD (git rev-list count 38). Device-verified artifact

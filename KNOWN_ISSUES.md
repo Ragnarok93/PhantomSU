@@ -3,6 +3,37 @@
 This file records limitations of the current `Release-Candidate` working tree.
 It is not a release announcement.
 
+## Thirteenth-pass status update (2026-12-21)
+
+- Code commit `cd89efc8a755d3d452d37ade1c34a654daf80e73` is pushed on
+  `Release-Candidate`. Installed device artifact is the debug-signed optimized
+  build 39 `PhantomSU-v0.1(39)-arm64-v8a-release.apk` (4,399,563 bytes,
+  SHA-256 `6103d72a9a625b9f3065530057f23a3cae1a33deb919bbca9de7b8f1f9f27883`,
+  debug signer `c5228023...`), installed over build 38 with data kept.
+- D1, D2 and D3 passed device retests on `SM-G986U1`; Home, consent cancel,
+  backup export/import preview, service-unavailable/recovery, locale
+  persistence/restore and cleanup also passed. Evidence:
+  `rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass13.md` and
+  `pass13-device/`.
+- Host checks: clean build passed; 339 tests in 54 suites, 0 failures/errors/
+  skipped; lint 0 errors/61 warnings/9 hints (new vs pass 11: 19
+  `PluralsCandidate`, 6 `TypographyDashes` warnings, 1 `AutoboxingStateCreation`
+  hint); resource parity 1,379 keys in English and Simplified Chinese. Both
+  GitHub workflows on `cd89efc8` succeeded (runs `50848162862` and
+  `50848162866`); the non-release report upload produced archive
+  `manager-nonrelease-reports-50848162862-1` (120,249 B), not downloaded here
+  because artifact download requires GitHub auth.
+- Open gaps: production signing absent (build 39 is internal-test only);
+  TalkBack spoken output untested (TalkBack not installed; content descriptions
+  are localized); Manager lock runtime untested (no secure screen lock);
+  Samsung launcher pinned without a success callback, so the "Shortcut
+  pinned." state was not observed on device; 2.0 module action row scrolls
+  horizontally and landscape dialog bodies scroll; isolated-target tests
+  (interrupted restore, catalog review, provider failures, test-signed update
+  handoff) not run; Compose UI tests blocked by missing offline
+  `ui-test-junit4`/`ui-test-manifest`; provider metadata recovery and failed
+  provider rollback remain; 03:14:52Z incident attribution remains open.
+
 ## Eleventh-pass status update (2026-12-21)
 
 - Current tree HEAD is `b844628` (uncommitted); installed device artifact is
