@@ -1,5 +1,22 @@
 # Changelog
 
+## Pass 16 — CI reconciliation and shortcut lookup state (2026-12-22)
+
+- **CI:** job `157843952030` reported the SRM M5 teardown at 465 ms against a
+  500 ms precondition while the second request stayed 5 ms. Local reproduction
+  passed at 824 ms. The assertion was not weakened. The Manager workflow now
+  lets JVM tests, lint and report uploads continue when the SRM family fails,
+  while a final step keeps the SRM result mandatory.
+- **Directory access:** source uses mode `0770` with GID 2000. Existing phone
+  directories remain `0737`; migration is still open.
+- **Shortcut feedback:** publisher lookup now reports present, absent or
+  unknown. Forced retry uses one callback and timeout outcome rule. Selection
+  changes reset stale feedback. 350 Manager tests in 55 suites pass.
+- **Build:** build 46,
+  `PhantomSU-v0.1(46)-arm64-v8a-release.apk`, 4,408,911 bytes, SHA-256
+  `2c0e6111cd9a54fc5f618c0e1fed6b9fe504266bdfe6b76d78205ebd2be6f4ce`,
+  internal debug signer. Lint 0 errors/61 warnings.
+
 ## Unreleased (Release-Candidate working tree on `248e25b`; pass 14 uncommitted)
 
 ### P1 — Shortcut pin callback result-code fix and pass-14 verification (fourteenth pass, 2026-12-22)

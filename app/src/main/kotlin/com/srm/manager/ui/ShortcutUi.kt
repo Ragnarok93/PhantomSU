@@ -79,7 +79,12 @@ internal class AndroidShortcutPublisher(private val context: Context) : Shortcut
         }.getOrNull()
     }
 
-    override fun hasPinnedShortcut(shortcutId: String): Boolean = findPinned(shortcutId) != null
+    override fun hasPinnedShortcut(shortcutId: String): Boolean? {
+        val manager = context.getSystemService(ShortcutManager::class.java) ?: return null
+        return runCatching {
+            manager.getPinnedShortcuts().any { it.id == shortcutId }
+        }.getOrNull()
+    }
 
     override fun pinnedAttemptId(shortcutId: String): String? =
         findPinned(shortcutId)?.intent?.getStringExtra(ShortcutContract.EXTRA_ATTEMPT_ID)
@@ -199,6 +204,7 @@ internal fun CreateShortcutDialog(
     var kind by remember(module.id) { mutableStateOf(availableKinds.firstOrNull()) }
     var includeIcon by remember(module.id) { mutableStateOf(false) }
     var pinState by remember(module.id) { mutableStateOf(session.state) }
+    var retryShortcutId by remember(module.id) { mutableStateOf<String?>(null) }
     var nameError by remember(module.id) { mutableStateOf<ShortcutNameError?>(null) }
     var resumeGeneration by remember(module.id) { mutableIntStateOf(0) }
     var dispatchResumeGeneration by remember(module.id) { mutableIntStateOf(0) }
@@ -260,7 +266,15 @@ internal fun CreateShortcutDialog(
                         availableKinds.forEach { option ->
                             FilterChip(
                                 selected = kind == option,
-                                onClick = { kind = option },
+                                onClick = {
+                                    if (kind != option) {
+                                        kind = option
+                                        session.dismiss()
+                                        pinState = session.state
+                                        retryShortcutId = null
+                                        nameError = null
+                                    }
+                                },
                                 enabled = !pinning,
                                 label = { Text(shortcutKindLabel(option)) },
                             )
@@ -334,17 +348,28 @@ internal fun CreateShortcutDialog(
                     nameError = null
                     dispatchResumeGeneration = resumeGeneration
                     val request = ShortcutRequest(selectedKind, module.id, actorUid)
-                    val forceRetry = pinState.phase == ShortcutPinPhase.ALREADY_PINNED
+                    val shortcutId = ShortcutContract.shortcutId(request)
+                    val forceRetry = pinState.phase == ShortcutPinPhase.ALREADY_PINNED &&
+                        retryShortcutId == shortcutId
+                    retryShortcutId = null
                     session.start(
                         ShortcutPinSpec(request, name, includeIcon),
                         forceRetry,
                     ) { next -> pinState = next }
                     pinState = session.state
+                    if (pinState.phase == ShortcutPinPhase.ALREADY_PINNED) {
+                        retryShortcutId = shortcutId
+                    }
                 },
             ) {
                 Text(
                     stringResource(
-                        if (pinning) R.string.mgr_shortcut_requesting else R.string.mgr_shortcut_pin,
+                        when {
+                            pinning -> R.string.mgr_shortcut_requesting
+                            pinState.phase == ShortcutPinPhase.ALREADY_PINNED ->
+                                R.string.mgr_shortcut_pin_again
+                            else -> R.string.mgr_shortcut_pin
+                        },
                     ),
                 )
             }

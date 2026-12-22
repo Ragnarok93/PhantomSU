@@ -17,7 +17,7 @@ removed through launcher UI only. Mode `0737` module directories remain an
 independent permission release blocker (not changed on phone). Production
 signing, secure-lock, TalkBack, provider-failure and isolated-device tests and
 the remaining checklist items are still open. Use the
-checklist below on an isolated test phone with a secure screen lock before any
+Pass 16 update: base `457b3a5`; build 46 `2c0e6111cd9a54fc5f618c0e1fed6b9fe504266bdfe6b76d78205ebd2be6f4ce` passed host checks (350 tests, lint 0 errors/61 warnings, optimized build). CI SRM teardown precondition failed on one authorized job; local run passed. Mode `0737` source is now `0770`, but phone directories are unchanged. checklist below on an isolated test phone with a secure screen lock before any
 support claim. See `FINDINGS-pass9.md` for the prior full device verification.
 See
 `FINDINGS-pass8.md` for the artifact, device state and remaining gaps; the

@@ -290,6 +290,7 @@
     <string name="mgr_shortcut_status_unconfirmed">Pinning wasn’t confirmed. You can try again.</string>
     <string name="mgr_shortcut_status_unsupported">This launcher does not support pinned shortcuts.</string>
     <string name="mgr_shortcut_status_failed">Could not request a pinned shortcut.</string>
+    <string name="mgr_shortcut_pin_again">Pin again</string>
     <string name="mgr_shortcut_pin">Pin shortcut</string>
     <string name="mgr_shortcut_requesting">Requesting…</string>
     <string name="mgr_shortcut_close">Close</string>

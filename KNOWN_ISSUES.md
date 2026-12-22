@@ -1,5 +1,24 @@
 # Known issues and release blockers
 
+## Sixteenth-pass status update (2026-12-22)
+
+- Branch `Release-Candidate`, base `457b3a5`; pass-16 work is uncommitted.
+- Build 46: `PhantomSU-v0.1(46)-arm64-v8a-release.apk`, 4,408,911 bytes,
+  SHA-256 `2c0e6111cd9a54fc5f618c0e1fed6b9fe504266bdfe6b76d78205ebd2be6f4ce`,
+  internal debug signer `c5228023...`.
+- Host checks: C tests passed; 350 Manager JVM tests in 55 suites passed;
+  lint 0 errors/61 warnings; optimized build passed.
+- CI: job `157843952030` reported SRM teardown 465 ms against a 500 ms
+  precondition while the second request stayed 5 ms. Local reproduction passed
+  with 824 ms. The test assertion was not weakened.
+- Directory source now uses `0770` with group ID 2000. Existing phone
+  directories remain `0737` and migration is still open.
+- Shortcut lookup now distinguishes present, absent and unknown. Forced retry
+  uses one callback/timeout outcome rule. 350 tests pass.
+- Open: production signing, secure-lock/TalkBack/isolated-device tests,
+  provider recovery/rollback, interrupted restore and the 03:14:52Z
+  attribution.
+
 This file records limitations of the current `Release-Candidate` working tree.
 It is not a release announcement.
 

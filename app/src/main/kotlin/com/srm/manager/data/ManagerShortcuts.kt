@@ -182,8 +182,8 @@ internal data class ShortcutPinAttempt(
 /** Only builds and submits a platform pin request. Callback ownership stays in ShortcutPinSession. */
 internal interface ShortcutPublisher {
     fun requestPin(attempt: ShortcutPinAttempt): PinRequestStatus
-    /** True when the shortcut id is currently pinned; false when unknown or not pinned. */
-    fun hasPinnedShortcut(shortcutId: String): Boolean = false
+    /** Present, absent or unknown pin state for the shortcut id. */
+    fun hasPinnedShortcut(shortcutId: String): Boolean? = null
     /** Attempt id stored in the pinned shortcut launch intent, when the launcher keeps it. */
     fun pinnedAttemptId(shortcutId: String): String? = null
 }
@@ -266,13 +266,18 @@ internal class ShortcutPinSession(
     /** Settle on return from the launcher or timeout, confirming only this attempt's pinned shortcut. */
     fun settleNotConfirmed(attemptId: String?) {
         if (attemptId == null || state.attemptId != attemptId || state.phase != ShortcutPinPhase.REQUESTING) return
-        val nowPinned = runCatching { publisher.hasPinnedShortcut(state.shortcutId.orEmpty()) }.getOrDefault(false)
+        val shortcutId = state.shortcutId.orEmpty()
+        val nowPinned = runCatching { publisher.hasPinnedShortcut(shortcutId) }.getOrDefault(false) == true
         val attemptPinned = nowPinned && (
             existedBefore == false ||
-                runCatching { publisher.pinnedAttemptId(state.shortcutId.orEmpty()) }.getOrNull() == attemptId
+                runCatching { publisher.pinnedAttemptId(shortcutId) }.getOrNull() == attemptId
             )
-        if (attemptPinned) settleConfirmed(attemptId)
-        else finish(attemptId, ShortcutPinPhase.NOT_CONFIRMED)
+        when {
+            attemptPinned -> settleConfirmed(attemptId)
+            nowPinned && existedBefore != false ->
+                finish(attemptId, ShortcutPinPhase.ALREADY_PINNED)
+            else -> finish(attemptId, ShortcutPinPhase.NOT_CONFIRMED)
+        }
     }
 
     /** Dismissal or lifecycle disposal releases any callback and never replays a request. */
@@ -284,8 +289,18 @@ internal class ShortcutPinSession(
     }
 
     private fun settleConfirmed(attemptId: String) {
-        if (state.attemptId == attemptId && state.phase == ShortcutPinPhase.REQUESTING) {
-            finish(attemptId, ShortcutPinPhase.CONFIRMED)
+        if (state.attemptId != attemptId || state.phase != ShortcutPinPhase.REQUESTING) return
+        val shortcutId = state.shortcutId.orEmpty()
+        val nowPinned = runCatching { publisher.hasPinnedShortcut(shortcutId) }.getOrDefault(false) == true
+        val attemptPinned = existedBefore == false || (
+            nowPinned &&
+                runCatching { publisher.pinnedAttemptId(shortcutId) }.getOrNull() == attemptId
+            )
+        when {
+            attemptPinned -> finish(attemptId, ShortcutPinPhase.CONFIRMED)
+            nowPinned && existedBefore != false ->
+                finish(attemptId, ShortcutPinPhase.ALREADY_PINNED)
+            else -> finish(attemptId, ShortcutPinPhase.NOT_CONFIRMED)
         }
     }
 

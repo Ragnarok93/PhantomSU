@@ -24,11 +24,11 @@ the daemon's group:
   directories are `chown`ed to the daemon group and `chmod 0770`; bpf directory
   is `0770`.
 - `srm/tools/module_install.sh`: staging and installed module directories use
-  `0770`; installed directory group is set to uid 2000.
+  `0770`; installed directory group is set to group ID 2000.
 - `srm/tools/boot_hook.sh`: existing module directories are migrated to group
   2000 and mode `0770`.
 
-Effect: the uid-2000 daemon and root keep read/write/search; other local uids
+Effect: the UID 2000 daemon and root keep read/write/search; other local uids
 lose list/create/rename/replace/delete access. Storage measurement no longer
 depends on broad other access. Existing device directories remain `0737` and
 have not been remediated or verified on the phone.

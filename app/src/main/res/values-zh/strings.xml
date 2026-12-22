@@ -289,6 +289,7 @@
     <string name="mgr_shortcut_status_unconfirmed">未能确认固定快捷方式。你可以重试。</string>
     <string name="mgr_shortcut_status_unsupported">此启动器不支持固定快捷方式。</string>
     <string name="mgr_shortcut_status_failed">无法请求固定快捷方式。</string>
+    <string name="mgr_shortcut_pin_again">再次固定</string>
     <string name="mgr_shortcut_pin">固定快捷方式</string>
     <string name="mgr_shortcut_requesting">正在请求…</string>
     <string name="mgr_shortcut_close">关闭</string>

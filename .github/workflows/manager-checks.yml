@@ -53,7 +53,17 @@ jobs:
           sha256sum -c SHA256SUMS
 
       - name: Run SRM host C and integration tests
+        id: srm-tests
+        continue-on-error: true
         run: make -C srm test-c
+
+      - name: Fail if SRM host tests failed
+        if: always()
+        run: |
+          if [ "${{ steps.srm-tests.outcome }}" = "failure" ]; then
+            echo "SRM host C or integration tests failed" >&2
+            exit 1
+          fi
 
       - name: Run Manager JVM and Robolectric unit tests
         run: ./gradlew :app:testDebugUnitTest --console=plain

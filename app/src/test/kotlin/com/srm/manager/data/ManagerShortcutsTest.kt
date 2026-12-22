@@ -31,12 +31,14 @@ class ManagerShortcutsTest {
         val attempts = mutableListOf<ShortcutPinAttempt>()
         val pinnedIds = mutableSetOf<String>()
         val pinnedAttempts = mutableMapOf<String, String>()
+        var lookupReturnsNull: Boolean = false
         override fun requestPin(attempt: ShortcutPinAttempt): PinRequestStatus {
             attempts += attempt
             if (synchronousSuccess) callbacks.deliver(attempt.attemptId)
             return status
         }
-        override fun hasPinnedShortcut(shortcutId: String): Boolean = shortcutId in pinnedIds
+        override fun hasPinnedShortcut(shortcutId: String): Boolean? =
+            if (lookupReturnsNull) null else shortcutId in pinnedIds
         override fun pinnedAttemptId(shortcutId: String): String? = pinnedAttempts[shortcutId]
     }
 
@@ -225,7 +227,7 @@ class ManagerShortcutsTest {
         forced.start(ShortcutPinSpec(request, "Daily"), force = true) {}
         val forcedAttempt = publisher.attempts.last()
         forced.settleNotConfirmed(forcedAttempt.attemptId)
-        assertEquals(ShortcutPinPhase.NOT_CONFIRMED, forced.state.phase)
+        assertEquals(ShortcutPinPhase.ALREADY_PINNED, forced.state.phase)
         assertEquals(0, callbacks.pendingCount())
 
         // Repin: the launcher replaced the shortcut with this attempt id.
@@ -394,4 +396,30 @@ class ManagerShortcutsTest {
         assertFalse(acceptPinCallback(-1, ShortcutContract.ACTION_PIN_RESULT, dismissedAttempt.attemptId, callbacks))
         assertEquals(ShortcutPinPhase.IDLE, dismissed.state.phase)
     }
+
+    @Test
+    fun failedPinLookupStaysUnknownAndDoesNotClaimFreshPin() {
+        val callbacks = ShortcutPinCallbacks()
+        val publisher = FakePublisher(callbacks = callbacks)
+        publisher.lookupReturnsNull = true
+        val session = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "lookup" })
+        session.start(ShortcutPinSpec(request, "Daily")) {}
+        val attempt = publisher.attempts.last()
+        assertEquals(ShortcutPinPhase.REQUESTING, session.state.phase)
+        assertEquals(1, publisher.attempts.size)
+
+        publisher.lookupReturnsNull = false
+        publisher.pinnedIds += attempt.shortcutId
+        session.settleNotConfirmed(attempt.attemptId)
+        assertEquals(ShortcutPinPhase.ALREADY_PINNED, session.state.phase)
+        assertEquals(0, callbacks.pendingCount())
+
+        publisher.lookupReturnsNull = true
+        val early = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "early" })
+        early.start(ShortcutPinSpec(request, "Daily")) {}
+        val earlyAttempt = publisher.attempts.last()
+        assertTrue(callbacks.deliver(earlyAttempt.attemptId))
+        assertEquals(ShortcutPinPhase.NOT_CONFIRMED, early.state.phase)
+    }
+
 }
