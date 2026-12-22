@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class UiState(
@@ -58,6 +60,7 @@ class ManagerController(
     val state: StateFlow<UiState> = _state.asStateFlow()
     private var refreshQueued = false
     private var activeJob: Job? = null
+    private val sessionLock = Mutex()
 
     /**
      * Re-reads the pages. A stopped root service is started first, so the Retry
@@ -196,27 +199,31 @@ class ManagerController(
     }
 
     fun setModuleEnabled(id: String, enable: Boolean) {
-        val session = packageSession() ?: return
+        if (packageSession() == null) return
         act(if (enable) ManagerOperation.Enable(id) else ManagerOperation.Disable(id)) {
-            repository.setModuleEnabled(session, id, enable)
+            runModuleCommand { session -> repository.setModuleEnabled(session, id, enable) }
         }
     }
 
     /** KernelSU-Next uninstall semantics: mark for removal, restorable until the next sweep. */
     fun removeModule(id: String) {
-        val session = packageSession() ?: return
-        act(ManagerOperation.Remove(id)) { repository.removeModule(session, id, immediate = false) }
+        if (packageSession() == null) return
+        act(ManagerOperation.Remove(id)) {
+            runModuleCommand { session -> repository.removeModule(session, id, immediate = false) }
+        }
     }
 
     /** Undoes a pending removal marker before srmd sweeps it. */
     fun restoreModule(id: String) {
-        val session = packageSession() ?: return
-        act(ManagerOperation.Restore(id)) { repository.restoreModule(session, id) }
+        if (packageSession() == null) return
+        act(ManagerOperation.Restore(id)) {
+            runModuleCommand { session -> repository.restoreModule(session, id) }
+        }
     }
 
     /** Runs action.sh on demand and opens a full-screen output screen. */
     fun runModuleAction(id: String) {
-        val session = packageSession() ?: return
+        if (packageSession() == null) return
         runOperation {
             _state.value = _state.value.copy(
                 actionModule = id,
@@ -225,7 +232,7 @@ class ManagerController(
                 actionRunning = true,
                 actionError = null,
             )
-            val result = repository.runModuleAction(session, id)
+            val result = runModuleCommand { session -> repository.runModuleAction(session, id) }
             val ok = result.exit == 0
             val rc = Regex("""(?:^|\s)rc=(-?\d+)""").find(result.stdout)?.groupValues?.get(1)?.toIntOrNull()
                 ?: result.exit
@@ -288,7 +295,11 @@ class ManagerController(
     /** Loads webroot/index.html on demand for the full-screen WebUI screen. */
     fun openModuleWebUI(id: String) = runOperation {
         val session = packageSession() ?: return@runOperation
-        val result = repository.moduleWebroot(session, id, "index.html")
+        var result = repository.moduleWebroot(session, id, "index.html")
+        if (result.exit != 0 && isSessionFailure(result)) {
+            val renewed = renewManagerSession(session)
+            if (renewed != null) result = repository.moduleWebroot(renewed, id, "index.html")
+        }
         if (result.exit == 0) {
             _state.value = _state.value.copy(
                 webUiModule = id,
@@ -296,6 +307,14 @@ class ManagerController(
                 webUiError = null,
                 webUiFullScreen = false,
             )
+        } else if (isSessionFailure(result)) {
+            _state.value = _state.value.copy(
+                webUiModule = null,
+                webUiHtml = null,
+                webUiError = null,
+                webUiFullScreen = false,
+            )
+            showMessage(UiMessage.SessionRequired)
         } else {
             _state.value = _state.value.copy(
                 webUiModule = id,
@@ -326,7 +345,11 @@ class ManagerController(
     /** Reads one module's metadata for the WebUI bridge's `moduleInfo()` call. */
     suspend fun moduleDetail(id: String): ModuleDetail? {
         val session = _state.value.sessionId ?: return null
-        val result = repository.moduleInfo(session, id)
+        var result = repository.moduleInfo(session, id)
+        if (result.exit != 0 && isSessionFailure(result)) {
+            val renewed = renewManagerSession(session) ?: return null
+            result = repository.moduleInfo(renewed, id)
+        }
         return if (result.exit == 0) SrmFormat.parseModuleInfo(result.stdout) else null
     }
 
@@ -360,7 +383,12 @@ class ManagerController(
         if (state.snapshot.serviceDown || state.snapshot.moduleError != null || session == null) {
             return WebrootAsset.failure("no manager session")
         }
-        return repository.moduleWebrootBytes(session, id, path)
+        var asset = repository.moduleWebrootBytes(session, id, path)
+        if (!asset.ok && isSessionFailureText(asset.error.orEmpty())) {
+            val renewed = renewManagerSession(session)
+            if (renewed != null) asset = repository.moduleWebrootBytes(renewed, id, path)
+        }
+        return asset
     }
 
     fun installModule(openStream: () -> InputStream?) = installModules(listOf(openStream))
@@ -516,6 +544,43 @@ class ManagerController(
         return state.sessionId
     }
 
+    /** Runs one session-gated module call and retries once after renewing an expired session. */
+    private suspend fun runModuleCommand(block: suspend (Long) -> CommandResult): CommandResult {
+        val session = _state.value.sessionId ?: return CommandResult(1, "", "no manager session")
+        val first = block(session)
+        if (!isSessionFailure(first)) return first
+        val renewed = renewManagerSession(session) ?: return first
+        return block(renewed)
+    }
+
+    private fun isSessionFailure(result: CommandResult): Boolean =
+        isSessionFailureText(result.stderr.ifBlank { result.stdout })
+
+    /** True when srmd refused a module request because SRM_SESSION was missing or stale. */
+    private fun isSessionFailureText(text: String): Boolean {
+        if (text.isBlank()) return false
+        return text.contains("SRM_SESSION") ||
+            text.contains("session expired") ||
+            text.contains("ERR no session")
+    }
+
+    /**
+     * Replaces a manager session that srmd expired while the app kept its id.
+     * The refresh drops the dead id from state; ensureManagerSession opens a
+     * fresh session when the root route is live. Callers retry once with it.
+     */
+    private suspend fun renewManagerSession(failed: Long): Long? = sessionLock.withLock {
+        val current = _state.value.sessionId
+        if (current != null && current != failed) return@withLock current
+        refreshSnapshot()
+        var state = _state.value
+        if (state.sessionId == null) {
+            ensureManagerSession()
+            state = _state.value
+        }
+        state.sessionId?.takeIf { it != failed }
+    }
+
     fun cancelOperation() {
         val job = activeJob ?: return
         showMessage(UiMessage.Cancelling)
@@ -544,6 +609,7 @@ class ManagerController(
                 exitCode = result.exit,
             )
         }
+        if (isSessionFailure(result)) return UiMessage.SessionRequired
         val state = ServiceClassifier.classify(result)
         if (state != ServiceState.READY && state != ServiceState.DOWN) {
             return UiMessage.ServiceStateFailure(state)

@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.webkit.ConsoleMessage
@@ -1736,8 +1737,21 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
             } else {
                 AndroidView(
                     factory = { ctx ->
+                        if (appearance.webUiDebugLogging) {
+                            WebView.setWebContentsDebuggingEnabled(true)
+                        }
                         WebView(ctx).apply {
                             webView = this
+                            /* AndroidView gives a new View WRAP_CONTENT layout params when
+                             * the factory sets none. A WebView with WRAP_CONTENT sizes its
+                             * CSS viewport height from its own content, so every vh unit
+                             * resolves to 0 px: Naive UI's height: 100vh root layout
+                             * collapsed to 0 and the whole module WebUI stayed blank.
+                             * An exact parent-filling size makes vh match the visible area. */
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.allowFileAccess = false
