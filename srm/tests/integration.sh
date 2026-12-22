@@ -1193,6 +1193,31 @@ rc=$?
 [ "$rc" -ne 0 ] || bad "zygisk start succeeded when a daemon PID was not in the cgroup root"
 grep -q "cannot protect root chain from Zygote restart" "$TMP/zk-start.out" || bad "cgroup failure was not named ($(cat "$TMP/zk-start.out"))"
 grep -q "bad=$FAKEZN" "$TMP/zk-start.out" || bad "cgroup failure did not name the daemon PID ($(cat "$TMP/zk-start.out"))"
+
+note "zygisk: stop is bounded when the provider status probe hangs after exit"
+# Fake Zygisk Next: exit returns, status prints inject_state:1 then never
+# returns. Stop must not wait on that probe or report a failed stop.
+printf '#!/bin/sh\nexit 1\n' >"$ZKBIN/pidof"
+rm -f "$DBZK/modules/zygisksu/late-load.sh" "$DBZK/modules/zygisksu/bin/zygisk-ptrace64"
+printf 'id=zygisksu\nname=Zygisk Next\nversion=1.5.3\nversionCode=880\n' >"$DBZK/modules/zygisksu/module.prop"
+: >"$DBZK/modules/zygisksu/post-fs-data.sh"
+: >"$DBZK/modules/zygisksu/machikado"
+cat >"$DBZK/modules/zygisksu/bin/zygiskd64" <<'EOF'
+#!/bin/sh
+case "$1" in
+  exit) exit 0 ;;
+  status) printf 'inject_state:1\n'; exec sleep 60 ;;
+esac
+exit 0
+EOF
+chmod 755 "$DBZK/modules/zygisksu/bin/zygiskd64" "$DBZK/modules/zygisksu/post-fs-data.sh"
+zk_t0=$(date +%s)
+timeout 25 env SRM_DB="$DBZK" "$SRM" zygisk stop >"$TMP/zk-stop.out" 2>&1
+rc=$?
+zk_dt=$(($(date +%s) - zk_t0))
+[ "$rc" -eq 0 ] || bad "zygisk stop failed when status hung ($(cat "$TMP/zk-stop.out"))"
+grep -q "phase=ready state=READY" "$TMP/zk-stop.out" || bad "zygisk stop did not report ready after a hung status probe ($(cat "$TMP/zk-stop.out"))"
+[ "$zk_dt" -le 15 ] || bad "zygisk stop took ${zk_dt}s with a hung status probe"
 kill "$DAEMONZK" 2>/dev/null
 DAEMONZK=
 

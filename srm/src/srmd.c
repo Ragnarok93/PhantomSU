@@ -3039,7 +3039,7 @@ static int zygisk_probe_provider(const struct zygisk_provider *p,
         "cd \"$M\" 2>/dev/null || { echo probe_error=chdir; exit 2; }; "
         "[ -x \"$B\" ] || { echo probe_error=missing-binary; exit 2; }; "
         "echo provider_bin=$B; "
-        "o=$(\"$B\" status 2>&1); sr=$?; printf '%%s\\n' \"$o\"; echo status_rc=$sr; "
+        "o=$(timeout -k 1 3 \"$B\" status 2>&1); sr=$?; printf '%%s\\n' \"$o\"; echo status_rc=$sr; "
         "for f in \"$RT/module.prop\" \"$RT/config.prop\"; do "
         "[ -r \"$f\" ] && { echo \"--- $f\"; cat \"$f\"; }; done; "
         "for z in zygote64 zygote32 zygote; do "
@@ -3061,6 +3061,12 @@ static int zygisk_probe_provider(const struct zygisk_provider *p,
     }
     if (!strstr(text, "probe_ok=1")) {
         snprintf(err, errlen, "probe-failed rc=%d", rc);
+        return -1;
+    }
+    /* A status command killed by timeout may have printed partial fields such
+     * as inject_state:1 before blocking. Do not treat that as a live provider. */
+    if (strstr(text, "status_rc=124") || strstr(text, "status_rc=137")) {
+        snprintf(err, errlen, "provider-status-timeout");
         return -1;
     }
     zygisk_status_parse(text, out);
@@ -3188,25 +3194,30 @@ static int zygisk_stop_provider(const struct zygisk_provider *p, char *err, size
         sh_quote(p->runtime_dir, qrt, sizeof(qrt));
         n = snprintf(cmd, sizeof(cmd),
             "cd %s 2>/dev/null || exit 2; B=%s; RT=%s; "
-            "if [ -x \"$B\" ]; then \"$B\" exit >/dev/null 2>&1 || true; fi; "
-            "i=0; while [ $i -lt 20 ]; do "
-            "if [ -x \"$B\" ] && \"$B\" status 2>/dev/null | grep -q '^inject_state:1'; then "
-            "i=$((i+1)); sleep 0.1; else break; fi; done; "
-            "for n in zn-daemon zygiskd; do "
+            "if [ -x \"$B\" ]; then timeout -k 1 3 \"$B\" exit >/dev/null 2>&1 || true; fi; "
+            "for n in zn-daemon zygiskd zn-nsdaemon-zygote zn-zygisk-companion64 zn-zygisk-companion32; do "
             "for p in $(pidof \"$n\" 2>/dev/null); do kill \"$p\" 2>/dev/null || true; done; done; "
-            "i=0; while [ $i -lt 10 ]; do "
-            "if [ -x \"$B\" ] && \"$B\" status 2>/dev/null | grep -q '^inject_state:1'; then "
-            "sleep 0.1; i=$((i+1)); else break; fi; done; "
+            "i=0; while [ $i -lt 20 ]; do "
+            "[ -x \"$B\" ] || break; "
+            "o=$(timeout -k 1 3 \"$B\" status 2>/dev/null); sr=$?; "
+            "[ $sr -eq 124 ] && break; "
+            "if echo \"$o\" | grep -q '^inject_state:1'; then "
+            "i=$((i+1)); sleep 0.1; else break; fi; done; "
             "echo stop_done=1",
             qdir, qbin, qrt);
     } else {
         n = snprintf(cmd, sizeof(cmd),
             "cd %s 2>/dev/null || exit 2; B=%s; "
-            "if [ -x \"$B\" ]; then \"$B\" ctl exit >/dev/null 2>&1 || true; fi; "
+            "if [ -x \"$B\" ]; then timeout -k 1 3 \"$B\" ctl exit >/dev/null 2>&1 || true; fi; "
             "i=0; while [ $i -lt 20 ]; do "
-            "if [ -x \"$B\" ] && \"$B\" status 2>/dev/null | grep -q 'monitor_socket=alive'; then "
+            "o=; sr=1; "
+            "if [ -x \"$B\" ]; then o=$(timeout -k 1 3 \"$B\" status 2>/dev/null); sr=$?; fi; "
+            "[ $sr -eq 124 ] && break; "
+            "if echo \"$o\" | grep -q 'monitor_socket=alive'; then "
             "i=$((i+1)); sleep 0.1; else break; fi; done; "
-            "if [ -x \"$B\" ] && \"$B\" status 2>/dev/null | grep -q 'monitor_socket=alive'; then "
+            "o=; sr=1; "
+            "if [ -x \"$B\" ]; then o=$(timeout -k 1 3 \"$B\" status 2>/dev/null); sr=$?; fi; "
+            "if [ $sr -ne 124 ] && echo \"$o\" | grep -q 'monitor_socket=alive'; then "
             "for n in zygisk-ptrace64 zygisk-ptrace32; do "
             "for p in $(pidof \"$n\" 2>/dev/null); do kill \"$p\" 2>/dev/null || true; done; done; "
             "sleep 0.2; fi; "
