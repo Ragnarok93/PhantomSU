@@ -109,7 +109,11 @@ files stay unchanged, so the provider's integrity check passes.
 5. For Zygisk Next, start its daemon from the module directory and, when the
    daemon is alive but `zygote_state_0` is not injected, trigger one Zygote
    restart (`zygote_secondary` and `zygote64`; `ctl.restart` with a kill
-   fallback).
+   fallback). Before the restart, `srmd` moves itself, the root executor
+   service and the provider daemon into the cgroup v2 root (`/sys/fs/cgroup`).
+   The framework restarts `adbd` with Zygote and kills processes left in the
+   old adbd per-session cgroup (`uid_0/pid_<adbd>`); this move keeps the root
+   chain and provider daemon alive so the provider stays active.
 6. Wait up to `--zygisk-wait-ms` (default 10000 ms; at least 20000 ms for
    Zygisk Next) for the provider probe to report `zygote_64_status=injected`,
    an alive recorded `zygote64_pid`, and SELinux effective permission.

@@ -1504,6 +1504,69 @@ static int root_delegation_uid(int *uid_out, char *why, size_t whylen) {
     return 0;
 }
 
+/* The daemon, the GhostLock root service and any Zygisk provider daemon are
+ * started from adb/Shizuku shells and inherit adbd's per-session cgroup
+ * (/sys/fs/cgroup/uid_0/pid_<adbd>). A Zygote soft restart on this firmware
+ * also restarts adbd, and the framework kills every process left in the old
+ * adbd cgroup. Move them to the cgroup v2 root, which is not removed by that
+ * cleanup, before a restart can kill the root chain or provider daemon.
+ * Returns 0 on hosts without a root executor or cgroup v2 root. */
+static int root_keep_cgroup(char *err, size_t errlen) {
+    if (err && errlen) err[0] = 0;
+    if (!g_root_exec) return 0;
+    /* SRM_CGROUP_ROOT and SRM_CGROUP_PROC exist so host tests can point the same
+     * checks at a fake cgroup/proc tree; on device they are unset. */
+    const char *croot = getenv("SRM_CGROUP_ROOT");
+    if (g_unpriv_test && (!croot || !*croot)) return 0;
+    const char *svc_env = getenv("IONSTACK_A55_EXPECT_SERVICE_PID");
+    char svc[24] = {0};
+    if (svc_env && *svc_env) {
+        size_t i = strlen(svc_env);
+        int digits = i > 0 && i < sizeof(svc);
+        for (size_t j = 0; digits && j < i; j++)
+            if (!isdigit((unsigned char)svc_env[j])) digits = 0;
+        if (digits) memcpy(svc, svc_env, i + 1);
+    }
+    char cmd[SRM_MAX_LINE * 2];
+    int n = snprintf(cmd, sizeof(cmd),
+        "C=${SRM_CGROUP_ROOT:-/sys/fs/cgroup}; P=${SRM_CGROUP_PROC:-/proc}; "
+        "[ -d \"$C\" ] || { echo keep_result=no-cgroup; exit 2; }; "
+        "[ -d \"$P\" ] || { echo keep_result=no-proc; exit 2; }; "
+        "pids=\"%d%s%s $(pidof zn-daemon 2>/dev/null) $(pidof zygiskd64 2>/dev/null) "
+        "$(pidof zygiskd32 2>/dev/null) $(pidof zygiskd 2>/dev/null)\"; "
+        "for p in $pids; do "
+        "case \"$p\" in ''|*[!0-9]*) continue;; esac; "
+        "[ -d \"$P/$p\" ] || continue; "
+        "echo \"$p\" > \"$C/cgroup.procs\" 2>/dev/null || true; "
+        "done; "
+        "ok=1; bad=; for p in $pids; do "
+        "case \"$p\" in ''|*[!0-9]*) continue;; esac; "
+        "[ -d \"$P/$p\" ] || continue; "
+        "grep -q '^0::/$' \"$P/$p/cgroup\" 2>/dev/null || { ok=0; "
+        "case \"$bad\" in '') bad=\"$p\";; *) bad=\"$bad $p\";; esac; }; "
+        "done; echo \"keep_result=ok ok=$ok bad=${bad:-none}\"",
+        (int)getpid(), svc[0] ? " " : "", svc);
+    if (n <= 0 || (size_t)n >= sizeof(cmd)) {
+        if (err && errlen) snprintf(err, errlen, "keep-cgroup-command-too-long");
+        return -1;
+    }
+    char out[512] = {0};
+    int rc = spawn_capture(cmd, out, sizeof(out));
+    if (rc != 0 || !strstr(out, "keep_result=ok ok=1")) {
+        if (err && errlen) {
+            char *p = strstr(out, "keep_result=");
+            if (p) {
+                size_t len = strcspn(p, "\r\n");
+                snprintf(err, errlen, "%.*s", (int)len, p);
+            } else {
+                snprintf(err, errlen, "keep-cgroup failed rc=%d", rc);
+            }
+        }
+        return -1;
+    }
+    return 0;
+}
+
 /* 1 when this peer may write policy for another uid: a genuine uid-0 peer, or
  * the daemon's own root delegation is live (delegated reports which). */
 static int may_authorize_other(uid_t peer, int *delegated, char *why, size_t whylen) {
@@ -3339,6 +3402,13 @@ static int zygisk_start_transaction(char *out, size_t cap, char *err, size_t err
             return -1;
         }
     }
+    {
+        char kerr[160] = {0};
+        if (root_keep_cgroup(kerr, sizeof(kerr)) != 0) {
+            snprintf(err, errlen, "cannot protect root chain from Zygote restart: %s", kerr);
+            return -1;
+        }
+    }
 
     char spath[SRM_PATH_MAX], bid[96];
     zygisk_state_path(spath, sizeof(spath));
@@ -3425,17 +3495,23 @@ static int zygisk_start_transaction(char *out, size_t cap, char *err, size_t err
         if (zygisk_znext_start(&det.provider, merr, sizeof(merr)) != 0) {
             snprintf(fail, sizeof(fail), "%s", merr[0] ? merr : "zygisknext daemon start failed");
         } else {
-            struct zygisk_provider_status zst;
-            char zperr[192] = {0};
-            zygisk_selinux_effective(&se_eff, se_mode, sizeof(se_mode));
-            int need_restart = 1;
-            if (zygisk_probe_provider(&det.provider, &zst, zperr, sizeof(zperr)) == 0 &&
-                zygisk_status_injected(&zst, se_eff))
-                need_restart = 0;
-            if (need_restart) {
-                char rerr[240] = {0};
-                if (zygisk_znext_restart_zygote(rerr, sizeof(rerr)) != 0)
-                    snprintf(fail, sizeof(fail), "%s", rerr[0] ? rerr : "zygote restart failed");
+            char kerr[160] = {0};
+            if (root_keep_cgroup(kerr, sizeof(kerr)) != 0) {
+                snprintf(fail, sizeof(fail),
+                         "cannot protect daemon before Zygote restart: %s", kerr);
+            } else {
+                struct zygisk_provider_status zst;
+                char zperr[192] = {0};
+                zygisk_selinux_effective(&se_eff, se_mode, sizeof(se_mode));
+                int need_restart = 1;
+                if (zygisk_probe_provider(&det.provider, &zst, zperr, sizeof(zperr)) == 0 &&
+                    zygisk_status_injected(&zst, se_eff))
+                    need_restart = 0;
+                if (need_restart) {
+                    char rerr[240] = {0};
+                    if (zygisk_znext_restart_zygote(rerr, sizeof(rerr)) != 0)
+                        snprintf(fail, sizeof(fail), "%s", rerr[0] ? rerr : "zygote restart failed");
+                }
             }
         }
     }
@@ -5030,6 +5106,13 @@ int main(int argc, char **argv) {
         }
         fprintf(stderr, "srmd: root executor %s proved uid 0 context=%s; running at uid %u\n",
                 g_root_exec, g_root_ctx[0] ? g_root_ctx : "?", (unsigned)geteuid());
+    }
+    if (g_root_exec && !g_unpriv_test) {
+        char kerr[160] = {0};
+        if (root_keep_cgroup(kerr, sizeof(kerr)) == 0)
+            fprintf(stderr, "srmd: root service and daemon moved out of adbd cgroup\n");
+        else
+            fprintf(stderr, "srmd: warning: cannot move root chain out of adbd cgroup (%s)\n", kerr);
     }
     char bad[SRM_PATH_MAX] = {0};
     int bad_err = 0;

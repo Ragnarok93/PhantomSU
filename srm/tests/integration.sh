@@ -39,7 +39,8 @@ DAEMON11=
 DAEMON12=
 DAEMON13=
 DAEMON14=
-trap 'kill $DAEMON 2>/dev/null; [ -n "$DAEMON2" ] && kill $DAEMON2 2>/dev/null; [ -n "$DAEMON3" ] && kill $DAEMON3 2>/dev/null; [ -n "$DAEMON5" ] && kill $DAEMON5 2>/dev/null; [ -n "$DAEMON6" ] && kill $DAEMON6 2>/dev/null; [ -n "$DAEMON8" ] && kill $DAEMON8 2>/dev/null; [ -n "$DAEMON9" ] && kill $DAEMON9 2>/dev/null; [ -n "$DAEMON10" ] && kill $DAEMON10 2>/dev/null; [ -n "$DAEMON11" ] && kill $DAEMON11 2>/dev/null; [ -n "$DAEMON12" ] && kill $DAEMON12 2>/dev/null; [ -n "$DAEMON13" ] && kill $DAEMON13 2>/dev/null; [ -n "$DAEMON14" ] && kill $DAEMON14 2>/dev/null; for d in 401 47 53 61 71 72 73 81 8183 8284 8285; do pkill -x -f "sleep $d" 2>/dev/null; done; rm -rf "$TMP"' EXIT
+DAEMONZK=
+trap 'kill $DAEMON 2>/dev/null; [ -n "$DAEMON2" ] && kill $DAEMON2 2>/dev/null; [ -n "$DAEMON3" ] && kill $DAEMON3 2>/dev/null; [ -n "$DAEMON5" ] && kill $DAEMON5 2>/dev/null; [ -n "$DAEMON6" ] && kill $DAEMON6 2>/dev/null; [ -n "$DAEMON8" ] && kill $DAEMON8 2>/dev/null; [ -n "$DAEMON9" ] && kill $DAEMON9 2>/dev/null; [ -n "$DAEMON10" ] && kill $DAEMON10 2>/dev/null; [ -n "$DAEMON11" ] && kill $DAEMON11 2>/dev/null; [ -n "$DAEMON12" ] && kill $DAEMON12 2>/dev/null; [ -n "$DAEMON13" ] && kill $DAEMON13 2>/dev/null; [ -n "$DAEMON14" ] && kill $DAEMON14 2>/dev/null; [ -n "$DAEMONZK" ] && kill $DAEMONZK 2>/dev/null; for d in 401 47 53 61 71 72 73 81 8183 8284 8285; do pkill -x -f "sleep $d" 2>/dev/null; done; rm -rf "$TMP"' EXIT
 
 wait_ready "$SRM_DB" || bad "daemon never became ready"
 [ -f "$SRM_DB/srmd.token" ] || bad "daemon never wrote a token"
@@ -1163,6 +1164,37 @@ grep -q "phase=conflict" "$TMP/zs3.out" || bad "conflict not reported ($(cat "$T
 "$SRM" zygisk start >"$TMP/zstart2.out" 2>&1 && bad "zygisk start with conflicting providers succeeded"
 grep -q "Zygisk conflict" "$TMP/zstart2.out" || bad "conflict refusal not named ($(cat "$TMP/zstart2.out"))"
 rm -rf "$SRM_DB/modules/othernyaz" "$SRM_DB/modules/rezygisk" "$SRM_DB/modules/zygisksu"
+
+note "zygisk: start fails when a moved daemon PID is not in the cgroup root"
+DBZK="$TMP/dbzk"
+ZKROOT="$TMP/fake-zk/root"
+ZKPROC="$TMP/fake-zk/proc"
+ZKCGROUP="$TMP/fake-zk/cgroup"
+ZKBIN="$TMP/fake-zk/bin"
+FAKEZN=42424
+mkdir -p "$DBZK/modules/zygisksu/bin" "$ZKPROC/$FAKEZN" "$ZKCGROUP" "$ZKBIN"
+printf 'id=zygisksu\nname=NyaZygisk\nversion=v2.7\nversionCode=207\n' >"$DBZK/modules/zygisksu/module.prop"
+printf '#!/bin/sh\nexit 0\n' >"$DBZK/modules/zygisksu/late-load.sh"
+printf '#!/bin/sh\nexit 0\n' >"$DBZK/modules/zygisksu/bin/zygisk-ptrace64"
+chmod 755 "$DBZK/modules/zygisksu/late-load.sh" "$DBZK/modules/zygisksu/bin/zygisk-ptrace64"
+printf '#!/bin/sh\nif [ "$1" = "-c" ]; then exec /bin/sh -c "$2"; fi\nexit 2\n' >"$ZKROOT"
+chmod 755 "$ZKROOT"
+printf '#!/bin/sh\nif [ "$1" = "zn-daemon" ]; then echo %s; exit 0; fi\nexit 1\n' "$FAKEZN" >"$ZKBIN/pidof"
+chmod 755 "$ZKBIN/pidof"
+printf '0::/uid_0/pid_19023\n' >"$ZKPROC/$FAKEZN/cgroup"
+SRM_CGROUP_ROOT="$ZKCGROUP" SRM_CGROUP_PROC="$ZKPROC" PATH="$ZKBIN:$PATH" \
+  "$SRMD" --db "$DBZK" --allow-unpriv --ttl 60 --root-exec "$ZKROOT" 2>"$TMP/dbzk.err" &
+DAEMONZK=$!
+wait_ready "$DBZK" || bad "DBZK daemon never listened ($(cat "$TMP/dbzk.err"))"
+mkdir -p "$ZKPROC/$DAEMONZK"
+printf '0::/\n' >"$ZKPROC/$DAEMONZK/cgroup"
+SRM_DB="$DBZK" "$SRM" zygisk start >"$TMP/zk-start.out" 2>&1
+rc=$?
+[ "$rc" -ne 0 ] || bad "zygisk start succeeded when a daemon PID was not in the cgroup root"
+grep -q "cannot protect root chain from Zygote restart" "$TMP/zk-start.out" || bad "cgroup failure was not named ($(cat "$TMP/zk-start.out"))"
+grep -q "bad=$FAKEZN" "$TMP/zk-start.out" || bad "cgroup failure did not name the daemon PID ($(cat "$TMP/zk-start.out"))"
+kill "$DAEMONZK" 2>/dev/null
+DAEMONZK=
 
 if [ $fail -eq 0 ]; then
   echo "integration ok"
