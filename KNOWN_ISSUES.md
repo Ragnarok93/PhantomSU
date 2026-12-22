@@ -3,6 +3,32 @@
 This file records limitations of the current `Release-Candidate` working tree.
 It is not a release announcement.
 
+## Fourteenth-pass status update (2026-12-22)
+
+- Branch `Release-Candidate`, HEAD `248e25b`; all pass-14 work is uncommitted.
+  The accompanying `PhantomSU-Shortcut-Pin-Callback.patch` was absent locally;
+  the three shortcut callback edits were reconciled manually.
+- Patched build 45 `PhantomSU-v0.1(45)-arm64-v8a-release.apk` (4,406,991 bytes,
+  SHA-256 `889dc2b640ccf2ae7318c8cba4e6b568c241cd8c80e7f722441d4ac6fd672477`,
+  debug signer `c5228023...`) installed over pre-fix build 45 with data kept.
+  Host incremental build passed: 349 tests in 55 suites, 0 failures; lint
+  0 errors/61 warnings/9 hints; `:verifyS20Payload` passed. The pre-fix build 45
+  (4,406,951 bytes, SHA-256 `4edd46fe...`, 348 tests/55 suites) is historical.
+- Device verified: fresh Samsung Cancel → Retry → Pin now settles neutral after
+  Cancel and shows "Shortcut pinned." once after Add (one code-0 PIN_RESULT
+  broadcast delivered to the non-exported receiver); test shortcut removed
+  through launcher UI only; WebUI session renewal after external session close;
+  Shizuku unavailable/recovery; Dark theme persistence across force-stop and
+  System restore; no crash. Evidence: `FINDINGS-pass14.md`,
+  `pass14-resume.txt`, `pass14-build/`, `pass14-device/05`–`17`.
+- Open: mode `0737` module directories give other read/list to all local uids
+  (isolated fixture confirmed; independent release blocker, not changed on
+  phone); repeat prompt Cancel/Back on an already-pinned shortcut still
+  produces a Samsung code-0 callback and shows pinned; late callback after
+  dismissal is unit-tested only; production signing, provider metadata
+  recovery/rollback, historical 03:14:52Z grant attribution, secure-lock/
+  TalkBack/Compose instrumentation and isolated-device tests remain open.
+
 ## Thirteenth-pass status update (2026-12-21)
 
 - Code commit `cd89efc8a755d3d452d37ade1c34a654daf80e73` is pushed on
@@ -136,6 +162,14 @@ It is not a release announcement.
    still has no Manager operation-ID/confirmation field, so historical
    attribution cannot be established. See
    `rootmgr/evidence/phantom/psu-rc-2026-12-21/INCIDENT-termux-grant-2026-12-21.md`.
+8. **Module directory mode migration is still open.** Pass 15 changed the
+   source so `srmd`, `boot_hook.sh prepare` and `module_install.sh` use mode
+   `0770` with the daemon's group instead of `0737`. This keeps read/write/search
+   for the uid-2000 daemon and root, and removes all access for other local
+   uids. Existing device module directories are still `0737`; the migration has
+   not been run or verified on the phone. Storage measurement no longer depends
+   on broad other access. The blocker stays open until source and device state
+   are both verified. Tracked separately from the shortcut callback fix.
 
 ## Verified limitations of the current tree
 

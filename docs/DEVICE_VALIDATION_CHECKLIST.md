@@ -4,16 +4,19 @@ Target: Samsung Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13
 (API 33), stock kernel `4.19.113-27095354`, locked bootloader.
 
 Status for the current `Release-Candidate` working tree: **device retests on
-build 39 candidate at commit `cd89efc8` on 2026-12-21; host checks pass from
-pass 13**. See
-`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass13.md` for host
-checks, CI runs, artifact and device results. Build 39 candidate
-(`6103d72a9a625b9f3065530057f23a3cae1a33deb919bbca9de7b8f1f9f27883`, 4,399,563
-bytes, debug signer `c5228023...`) is installed over build 38; data survived.
-D1 (shortcut pin-cancel stall), D2 (opaque SAF file name) and D3 (full Manager
-localization) passed on device; both CI workflows on `cd89efc8` succeeded and
-the report upload now produces an archive. Production signing, secure-lock
-and TalkBack tests and the remaining checklist items are still open. Use the
+patched build 45 on 2026-12-22; host checks pass from pass 14** (uncommitted
+on HEAD `248e25b`). See
+`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass14.md` and
+`pass14-resume.txt` for host checks, artifact and device results. Patched build
+45 (`889dc2b640ccf2ae7318c8cba4e6b568c241cd8c80e7f722441d4ac6fd672477`, 4,406,991
+bytes, debug signer `c5228023...`) is installed over pre-fix build 45; data
+survived. Fresh Samsung Cancel → Retry → Pin showed neutral after Cancel and
+"Shortcut pinned." once after Add; WebUI session renewal, Shizuku unavailable/
+recovery, theme persistence and process recreation passed; test shortcut was
+removed through launcher UI only. Mode `0737` module directories remain an
+independent permission release blocker (not changed on phone). Production
+signing, secure-lock, TalkBack, provider-failure and isolated-device tests and
+the remaining checklist items are still open. Use the
 checklist below on an isolated test phone with a secure screen lock before any
 support claim. See `FINDINGS-pass9.md` for the prior full device verification.
 See
@@ -28,6 +31,20 @@ Automated unit tests and lint do not replace these checks. Mark an item passed
 only after observing it on the device. Use inert fixtures for privileged paths
 and never change screen lock, grants, modules, or reboot state unless the test
 plan allows it.
+
+Fourteenth-pass build 45 patched device result (2026-12-22, optimized
+R8-debug-signed APK, upgrade over pre-fix build 45): install succeeded and app
+data survived (`firstInstallTime` unchanged). Fresh Pin → Samsung Cancel
+settled neutral; Retry → Add showed "Shortcut pinned." with one delivered
+`PIN_RESULT` broadcast (`resultCode=0`, receiver `exported=false`). Repeat
+Cancel/Back on an already-pinned shortcut delivered code 0 and showed pinned
+(recorded launcher behavior). External session close then WebUI reopen renewed
+sessions and loaded; Shizuku stop showed unavailable banner and card, restart
+recovered; Dark theme survived force-stop/relaunch and System was restored.
+Test shortcut removed via launcher only; no package-wide reset; temporary files
+removed; no grants/policy/modules/reboot changed. Mode `0737` permission
+blocker reviewed with isolated host fixture only. Host: 349 tests/55 suites,
+0 failures; lint 0/61/9; build `BUILD SUCCESSFUL in 20m 30s`.
 
 Thirteenth-pass build 39 candidate device result (2026-12-21, optimized
 R8-debug-signed APK, upgrade over build 38): `adb install -r -t` succeeded and
@@ -335,3 +352,9 @@ passing item. Do not mark a check passed from a unit test or an older build.
 
 Related documents: [PARITY_MATRIX.md](PARITY_MATRIX.md),
 [KNOWN_ISSUES.md](../KNOWN_ISSUES.md), [RECOVERY.md](../RECOVERY.md).
+
+Fifteenth-pass source and host result (2026-12-22): shortcut pinning now checks
+the exact stable shortcut ID before submission and shows "Already pinned." for a
+known pinned shortcut without an automatic second request. Mode `0737` source
+was changed to `0770` with daemon group; existing phone directories remain
+`0737` and still need migration verification. No new device install was made.

@@ -362,14 +362,22 @@ class ManagerController(
         val state = _state.value
         val session = state.sessionId
         if (state.snapshot.serviceDown || state.snapshot.moduleError != null || session == null) {
-            return CommandResult(1, "", "no manager session")
+            return CommandResult(1, "", SESSION_REQUIRED_ERROR)
         }
         if (state.webUiModule != id) return CommandResult(1, "", "WebUI is not open")
         val module = state.snapshot.modules.find { it.id == id }
         if (module != null && (!module.enabled || module.removePending)) {
             return CommandResult(1, "", "module is not enabled")
         }
-        return repository.moduleWebUiExec(state.sessionPkg, command, options)
+        var result = repository.moduleWebUiExec(state.sessionPkg, command, options)
+        if (result.exit != 0 && isSessionFailure(result)) {
+            val renewed = renewManagerSession(session)
+            if (renewed != null) result = repository.moduleWebUiExec(state.sessionPkg, command, options)
+        }
+        if (result.exit != 0 && isSessionFailure(result)) {
+            return CommandResult(1, "", SESSION_REQUIRED_ERROR)
+        }
+        return result
     }
 
     /**
@@ -381,12 +389,15 @@ class ManagerController(
         val state = _state.value
         val session = state.sessionId
         if (state.snapshot.serviceDown || state.snapshot.moduleError != null || session == null) {
-            return WebrootAsset.failure("no manager session")
+            return WebrootAsset.failure(SESSION_REQUIRED_ERROR)
         }
         var asset = repository.moduleWebrootBytes(session, id, path)
         if (!asset.ok && isSessionFailureText(asset.error.orEmpty())) {
             val renewed = renewManagerSession(session)
             if (renewed != null) asset = repository.moduleWebrootBytes(renewed, id, path)
+        }
+        if (!asset.ok && isSessionFailureText(asset.error.orEmpty())) {
+            return WebrootAsset.failure(SESSION_REQUIRED_ERROR)
         }
         return asset
     }
@@ -533,6 +544,11 @@ class ManagerController(
                 onFinished(ok, UiMessage.RepositoryInstall(RepositoryInstallResult(ok, label, failure)))
             }
         }
+    }
+
+    companion object {
+        /** Stable marker the WebUI bridge maps to a localized, actionable message. */
+        const val SESSION_REQUIRED_ERROR = "session required"
     }
 
     private fun packageSession(): Long? {

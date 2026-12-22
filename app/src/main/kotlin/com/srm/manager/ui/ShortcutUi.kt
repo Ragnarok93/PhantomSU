@@ -1,6 +1,5 @@
 package com.srm.manager.ui
 
-import android.app.Activity
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -73,6 +72,18 @@ internal object ShortcutPinBus {
  * identity and callback registration/cleanup stay in [ShortcutPinSession].
  */
 internal class AndroidShortcutPublisher(private val context: Context) : ShortcutPublisher {
+    private fun findPinned(shortcutId: String): ShortcutInfo? {
+        val manager = context.getSystemService(ShortcutManager::class.java) ?: return null
+        return runCatching {
+            manager.getPinnedShortcuts().firstOrNull { it.id == shortcutId }
+        }.getOrNull()
+    }
+
+    override fun hasPinnedShortcut(shortcutId: String): Boolean = findPinned(shortcutId) != null
+
+    override fun pinnedAttemptId(shortcutId: String): String? =
+        findPinned(shortcutId)?.intent?.getStringExtra(ShortcutContract.EXTRA_ATTEMPT_ID)
+
     override fun requestPin(attempt: ShortcutPinAttempt): PinRequestStatus {
         val manager = context.getSystemService(ShortcutManager::class.java)
             ?: return PinRequestStatus.FAILED
@@ -83,6 +94,7 @@ internal class AndroidShortcutPublisher(private val context: Context) : Shortcut
             action = ShortcutContract.ACTION_OPEN_SHORTCUT
             putExtra(ShortcutContract.EXTRA_KIND, request.kind.extraValue)
             putExtra(ShortcutContract.EXTRA_MODULE_ID, request.moduleId)
+            putExtra(ShortcutContract.EXTRA_ATTEMPT_ID, attempt.attemptId)
             if (request.actorUid != null) putExtra(ShortcutContract.EXTRA_ACTOR_UID, request.actorUid)
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
@@ -125,7 +137,7 @@ internal class AndroidShortcutPublisher(private val context: Context) : Shortcut
 class ShortcutPinReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
         acceptPinCallback(
-            isSuccess = resultCode == Activity.RESULT_OK,
+            resultCode = resultCode,
             action = intent?.action,
             attemptId = intent?.getStringExtra(ShortcutContract.EXTRA_ATTEMPT_ID),
             callbacks = ShortcutPinBus.callbacks,
@@ -295,6 +307,8 @@ internal fun CreateShortcutDialog(
                         stringResource(R.string.mgr_shortcut_status_waiting)
                     pinState.phase == ShortcutPinPhase.CONFIRMED ->
                         stringResource(R.string.mgr_shortcut_status_pinned)
+                    pinState.phase == ShortcutPinPhase.ALREADY_PINNED ->
+                        stringResource(R.string.mgr_shortcut_status_already_pinned)
                     pinState.phase == ShortcutPinPhase.NOT_CONFIRMED ->
                         stringResource(R.string.mgr_shortcut_status_unconfirmed)
                     pinState.phase == ShortcutPinPhase.UNSUPPORTED ->
@@ -320,9 +334,11 @@ internal fun CreateShortcutDialog(
                     nameError = null
                     dispatchResumeGeneration = resumeGeneration
                     val request = ShortcutRequest(selectedKind, module.id, actorUid)
-                    session.start(ShortcutPinSpec(request, name, includeIcon)) { next ->
-                        pinState = next
-                    }
+                    val forceRetry = pinState.phase == ShortcutPinPhase.ALREADY_PINNED
+                    session.start(
+                        ShortcutPinSpec(request, name, includeIcon),
+                        forceRetry,
+                    ) { next -> pinState = next }
                     pinState = session.state
                 },
             ) {

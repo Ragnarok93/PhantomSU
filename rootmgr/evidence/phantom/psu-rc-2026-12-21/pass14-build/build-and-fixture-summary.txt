@@ -1,0 +1,41 @@
+Pass 14 resume build and permission-fixture summary (2026-12-22)
+================================================================
+Branch: Release-Candidate
+HEAD: 248e25b (uncommitted pass-14 working tree)
+Patch file PhantomSU-Shortcut-Pin-Callback.patch: absent in workspace;
+  three edits reconciled manually.
+
+Build command (WSL Ubuntu-24.04, offline):
+  sh gradlew_run.sh :app:assembleRelease :app:testDebugUnitTest :app:lintDebug \
+    :app:compileReleaseKotlin :verifyS20Payload -PallowDebugSignedRelease=true \
+    --offline --no-daemon --max-workers=2 \
+    -Dorg.gradle.jvmargs="-Xmx1700m -XX:MaxMetaspaceSize=768m"
+Result: BUILD SUCCESSFUL in 20m 30s, exit 0, 97 tasks (23 executed, 74 up-to-date).
+Focused ManagerShortcutsTest: BUILD SUCCESSFUL in 2m 35s.
+
+Tests: suites=55 tests=349 failures=0 errors=0 skipped=0
+  ManagerShortcutsTest: tests=14 failures=0 errors=0
+Lint: 0 errors, 61 warnings, 9 hints
+
+Patched APK:
+  build/app/outputs/apk/release/PhantomSU-v0.1(45)-arm64-v8a-release.apk
+  size 4,406,991 bytes (pre-fix build 45: 4,406,951)
+  sha256 889dc2b640ccf2ae7318c8cba4e6b568c241cd8c80e7f722441d4ac6fd672477
+  versionCode 45, versionName 0.1, minSdk 31, targetSdk 37, native-code arm64-v8a
+  signer debug cert SHA-256 c52280233413f380159fb7ab6dcd76bad1336e94e5d3163fee6c28bdbc70b8ae
+Pre-fix candidate preserved as historical:
+  size 4,406,951 bytes
+  sha256 4edd46fe0da8534be28827e80682206a7329be8be6d465d33b2980a3fc1a6be3
+  tests 348/55, lint 0/61/9 (predate callback fix)
+
+Permission fixture (isolated host, root-owned 0:0, uid 2000 via setpriv):
+  mode 0733: directory listing denied, touch/write allowed
+  mode 0737: directory listing allowed, touch/write allowed
+  mode 0730: directory listing denied
+Conclusion: 0737 gives "other" read/list to all local uids; 0733 already gave
+other write/search. Independent release blocker. Phone permissions were not
+changed or broadened; existing phone module dirs remain 0737.
+
+Note: WSL restarted after the build ended and cleared /tmp, so the raw Gradle
+log was not preserved. Generated reports (test-summary.txt, lint-results-debug.*)
+are preserved in this directory.

@@ -18,6 +18,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -531,6 +532,47 @@ int srm_module_find_metamodule(const char *modules_root, char *id, size_t idlen)
         return 0;
     }
     return -1;
+}
+
+static int module_metrics_walk(const char *path, int depth, long long *total,
+                               long long *latest, int *entries) {
+    DIR *d = opendir(path);
+    if (!d) return -1;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (++*entries > 20000) break;
+        char child[SRM_PATH_MAX];
+        int n = snprintf(child, sizeof(child), "%s/%s", path, e->d_name);
+        if (n < 0 || (size_t)n >= sizeof(child)) continue;
+        struct stat st;
+        if (lstat(child, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) {
+            if (depth < 16) (void)module_metrics_walk(child, depth + 1, total, latest, entries);
+        } else if (S_ISREG(st.st_mode)) {
+            if (st.st_size > 0) {
+                if (*total > LLONG_MAX - st.st_size) *total = LLONG_MAX;
+                else *total += (long long)st.st_size;
+            }
+            if ((long long)st.st_mtime > *latest) *latest = (long long)st.st_mtime;
+        }
+    }
+    closedir(d);
+    return 0;
+}
+
+int srm_module_dir_metrics(const char *module_dir, long long *size_out, long long *mtime_out) {
+    if (size_out) *size_out = 0;
+    if (mtime_out) *mtime_out = 0;
+    if (!module_dir) return -1;
+    struct stat st;
+    if (lstat(module_dir, &st) != 0 || !S_ISDIR(st.st_mode)) return -1;
+    long long total = 0, latest = 0;
+    int entries = 0;
+    if (module_metrics_walk(module_dir, 0, &total, &latest, &entries) != 0) return -1;
+    if (size_out) *size_out = total;
+    if (mtime_out) *mtime_out = latest;
+    return 0;
 }
 
 int srm_module_has_action(const char *module_dir) {

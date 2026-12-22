@@ -148,6 +148,9 @@ int srm_module_has_action(const char *module_dir);
 int srm_module_has_webroot(const char *module_dir);
 int srm_module_has_zygisk(const char *module_dir);
 int srm_module_has_zygisk_legacy(const char *module_dir);
+/* Apparent byte size of regular files and newest mtime under a module dir.
+ * Symlinks are not followed; returns -1 when the module root cannot be read. */
+int srm_module_dir_metrics(const char *module_dir, long long *size_out, long long *mtime_out);
 int srm_module_is_zygisk_provider(const char *module_dir);
 int srm_module_is_zygisk_legacy(const char *module_dir);
 int srm_module_zygisk_provider_count(const char *modules_root);

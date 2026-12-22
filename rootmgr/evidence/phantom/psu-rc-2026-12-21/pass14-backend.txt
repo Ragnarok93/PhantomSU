@@ -1,0 +1,72 @@
+== before ==
+17411
+drwx-wx-wx 6 root root 3488 2026-12-20 23:27 /data/local/tmp/srm/db/modules/zygisksu
+== after restart ==
+21537
+pong uid=2000 sessions=0
+drwx-wx-wx 6 root root 3488 2026-12-20 23:27 /data/local/tmp/srm/db/modules/zygisksu
+open: session=1 uid=2000 pkg=com.phantomsu.app pid=0
+sid=1
+== moduleinfo zygisksu ==
+id=zygisksu state=enabled version=1.5.3%20%28880-22a1bf5-release%29 versionCode=880 name=Zygisk%20Next author=LSPosed%20Developers description=%5B%E2%9C%85zygote%2C%20Root:%20%E2%9C%85KernelSU%20%2833000%29%2C%20ZL%5D%20Standalone%20implementation%20of%20Zygisk. dir=%2Fdata%2Flocal%2Ftmp%2Fsrm%2Fdb%2Fmodules%2Fzygisksu metamodule=0 action=1 web=1 zygisk=1 zygisk_legacy=0
+== moduleinfo bindhosts ==
+id=bindhosts state=enabled version=v2.1.5 versionCode=215 name=bindhosts author=xx%2C%20KOWX712 description=status:%20ready%20%F0%9F%9A%80 dir=%2Fdata%2Flocal%2Ftmp%2Fsrm%2Fdb%2Fmodules%2Fbindhosts metamodule=0 action=1 web=1 zygisk=0 zygisk_legacy=0
+== install fixture ==
+installed from=/data/local/tmp/psu-fixture.zip
+== fixture files ==
+drwx-wxrwx 3 root root 3488 2026-12-22 02:02 /data/local/tmp/srm/db/modules/psuznfixture
+id=psuznfixture
+name=PSU ZN Fixture
+version=1.0
+versionCode=1
+author=Fixture
+---prop---
+id=psuznfixture
+name=PSU ZN Fixture
+version=1.0
+versionCode=1
+author=Fixture
+== fixture moduleinfo ==
+id=psuznfixture state=enabled version=1.0 versionCode=1 name=PSU%20ZN%20Fixture author=Fixture description= dir=%2Fdata%2Flocal%2Ftmp%2Fsrm%2Fdb%2Fmodules%2Fpsuznfixture metamodule=0 action=0 web=0 zygisk=0 zygisk_legacy=0 size=180 updatedAt=2026-12-22T08:02:53Z
+== cleanup fixture ==
+module-remove psuznfixture
+0
+== close session ==
+closed=1
+== after boot_hook prepare ==
+22099
+pong uid=2000 sessions=0
+drwx-wxrwx 5 root root 3488 2026-12-20 23:20 /data/local/tmp/srm/db/modules/bindhosts
+drwx-wxrwx 6 root root 3488 2026-12-20 23:27 /data/local/tmp/srm/db/modules/zygisksu
+STAGE_BEGIN stage=prepare uid=0 ctx=u:r:shell:s0 modules=/data/local/tmp/srm/db/modules metamodule=none
+STEP data_adb=ok
+STEP helpers_ready
+STEP tools helper=/data/local/tmp/srm/libjailbreak.so su=/data/local/tmp/srm/su
+STAGE_END stage=prepare rc=0
+BOOT_HOOK rc=0
+open: session=1 uid=2000 pkg=com.phantomsu.app pid=0
+== moduleinfo zygisksu ==
+id=zygisksu state=enabled version=1.5.3%20%28880-22a1bf5-release%29 versionCode=880 name=Zygisk%20Next author=LSPosed%20Developers description=%5B%E2%9C%85zygote%2C%20Root:%20%E2%9C%85KernelSU%20%2833000%29%2C%20ZL%5D%20Standalone%20implementation%20of%20Zygisk. dir=%2Fdata%2Flocal%2Ftmp%2Fsrm%2Fdb%2Fmodules%2Fzygisksu metamodule=0 action=1 web=1 zygisk=1 zygisk_legacy=0 size=6468291 updatedAt=2026-12-22T06:43:33Z
+== moduleinfo bindhosts ==
+id=bindhosts state=enabled version=v2.1.5 versionCode=215 name=bindhosts author=xx%2C%20KOWX712 description=status:%20ready%20%F0%9F%9A%80 dir=%2Fdata%2Flocal%2Ftmp%2Fsrm%2Fdb%2Fmodules%2Fbindhosts metamodule=0 action=1 web=1 zygisk=0 zygisk_legacy=0 size=890893 updatedAt=2026-12-22T06:43:27Z
+== moduleinfo rezygisk ==
+size=1816242 updatedAt=2026-12-20T06:07:00Z
+== close ==
+closed=1
+== fixture lifecycle install/disable/enable/remove ==
+install:
+installed from=/data/local/tmp/psu-fixture.zip
+orig exists:
+-rw-r--r-- 1 root root 77 2026-12-22 02:08 /data/local/tmp/srm/db/modules/psuznfixture/module.prop.orig
+disable:
+module-disable psuznfixture
+state=disabled
+enable:
+module-enable psuznfixture
+state=enabled
+remove:
+module-remove psuznfixture
+leftover:
+none
+close:
+closed=2

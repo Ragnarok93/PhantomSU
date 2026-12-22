@@ -279,7 +279,7 @@ WAS_DISABLED=0
 STAGE="$MODULES_ROOT/.staging-$MODID"
 rm -rf "$STAGE"
 mkdir -p "$STAGE" || abort "! Unable to create module staging dir"
-chmod 0733 "$STAGE" 2>/dev/null
+chmod 0770 "$STAGE" 2>/dev/null
 MODPATH="$STAGE"
 MODULEROOT="$MODULES_ROOT"
 
@@ -323,6 +323,14 @@ fi
 
 [ -f "$STAGE/module.prop" ] || abort "module.prop missing after install scripts"
 
+# Zygisk Next copies its module.prop to module.prop.orig in customize.sh and
+# restores that backup on stop. Keep the same backup from the ZIP's original
+# prop when its marker is present and customize.sh skipped the copy.
+if [ -f "$STAGE/machikado" ] && [ ! -f "$STAGE/module.prop.orig" ] && [ -f "$TMPDIR/module.prop" ]; then
+    cp -f "$TMPDIR/module.prop" "$STAGE/module.prop.orig" || abort "! Unable to create module.prop.orig"
+    chmod 0644 "$STAGE/module.prop.orig" 2>/dev/null
+fi
+
 for TARGET in $REPLACE; do
     ui_print "- Replace target: $TARGET"
     mark_replace "$STAGE$TARGET"
@@ -345,7 +353,8 @@ chmod 0644 "$STAGE/srm_install.txt" 2>/dev/null
 rm -rf "$DEST"
 mv "$STAGE" "$DEST" || abort "activate failed"
 STAGE=""
-chmod 0733 "$DEST" 2>/dev/null
+chown :2000 "$DEST" 2>/dev/null
+chmod 0770 "$DEST" 2>/dev/null
 if [ "$WAS_DISABLED" = 1 ]; then
     touch "$DEST/disable"
     chmod 0644 "$DEST/disable" 2>/dev/null

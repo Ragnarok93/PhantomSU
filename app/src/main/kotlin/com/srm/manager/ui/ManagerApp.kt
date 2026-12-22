@@ -1674,6 +1674,7 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
     val full = state.webUiFullScreen
     val appearance = remember(view.context) { AppearancePreferences(view.context) }
     val downloadUnsupported = stringResource(R.string.mgr_webui_download_unsupported)
+    val sessionRequiredMessage = stringResource(R.string.mgr_msg_session_required)
     var webView by remember { mutableStateOf<WebView?>(null) }
     var pendingFiles by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -1771,6 +1772,7 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
                                     },
                                     onInsets = { enabled -> controller.setModuleWebUiInsets(enabled) },
                                     debugLogging = appearance.webUiDebugLogging,
+                                    sessionRequiredMessage = sessionRequiredMessage,
                                 ),
                                 "ksu",
                             )

@@ -1,0 +1,363 @@
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/DecisionJournal.kt:164: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+        else prefs.edit().putString(KEY_RECORDS, encoded).commit()
+                                                          ~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt:460: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+                            .commit()
+                             ~~~~~~~~
+
+   Explanation for issues of type "ApplySharedPref":
+   Consider using apply() instead of commit on shared preferences. Whereas
+   commit blocks and writes its data to persistent storage immediately, apply
+   will handle it in the background.
+
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings.xml:285: Warning: Formatting %d followed by words ("characters"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_shortcut_name_error_too_long">Use at most %1$d characters.</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_app.xml:62: Warning: Formatting %d followed by words ("ready"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_jailbreak_overlay_not_mounted">Not mounted · %1$d ready</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_app.xml:283: Warning: Formatting %d followed by words ("seconds"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_about_seconds">%1$d seconds</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_app.xml:382: Warning: Formatting %d followed by words ("modules"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_browser_measured_unavailable">Measured total unavailable: 0 of %1$d modules report a size.</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_app.xml:383: Warning: Formatting %d followed by words ("modules"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_browser_total_storage">Total module storage: %1$s (%2$d of %3$d modules measured).</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_app.xml:384: Warning: Formatting %d followed by words ("modules"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_browser_measured_storage">Measured storage: %1$s from %2$d of %3$d modules; %4$d unknown (not counted as zero).</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_core.xml:109: Warning: Formatting %d followed by words ("already"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_consent_reject_rule_exists">A policy rule for UID %1$d already exists. Nothing was saved.</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_core.xml:134: Warning: Formatting %d followed by words ("with"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_shared_uid_card">Shares UID %1$d with %2$s · provider root scope is the whole UID</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_core.xml:179: Warning: Formatting %d followed by words ("opened"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_msg_session_opened">Session %1$d opened for %2$s</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_core.xml:194: Warning: Formatting %d followed by words ("failed"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_msg_pkg_failed">Package %1$d failed: %2$s</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_core.xml:195: Warning: Formatting %d followed by words ("failed"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_msg_summary_failed">%1$d failed · %2$s</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_tools.xml:191: Warning: Formatting %d followed by words ("templates"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_tpl_count_filtered">%1$d of %2$d templates</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_tools.xml:282: Warning: Formatting %d followed by words ("with"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_bak_format">File format: schema %1$d with SHA-256 integrity check.</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_tools.xml:294: Warning: Formatting %d followed by words ("configured"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_bak_contents_repos">Repositories: %1$d configured</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_tools.xml:358: Warning: Formatting %d followed by words ("keys"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_bak_diff_settings">Settings differ (%1$d → %2$d keys)</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_tools.xml:359: Warning: Formatting %d followed by words ("keys"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_bak_diff_appearance">Appearance differs (%1$d → %2$d keys)</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_tools.xml:374: Warning: Formatting %d followed by words ("lines"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_audit_coverage_truncated">Coverage: loaded the latest %1$d lines (srmd tail limit %2$d). Older history may exist and is not loaded. History gaps, dropped events and service restarts are not marked by this source; completeness is unknown.</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_tools.xml:375: Warning: Formatting %d followed by words ("lines"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_audit_coverage_full">Coverage: loaded %1$d lines from the srmd tail window (limit %2$d). Older history may still exist if the source rotated or restarted; completeness is unknown.</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_tools.xml:392: Warning: Formatting %d followed by words ("matching"): This should probably be a plural rather than a string [PluralsCandidate]
+    <string name="mgr_audit_showing">Showing %1$d matching events from the loaded window, %2$d per page. Filters, copy and export change only this view; the Manager cannot page older device history and cannot clear device audit records. The retention window filters this view only.</string>
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "PluralsCandidate":
+   This lint check looks for potential errors in internationalization where
+   you have translated a message which involves a quantity and it looks like
+   other parts of the string may need grammatical changes.
+
+   For example, rather than something like this:
+     <string name="try_again">Try again in %d seconds.</string>
+   you should be using a plural:
+      <plurals name="try_again">
+           <item quantity="one">Try again in %d second</item>
+           <item quantity="other">Try again in %d seconds</item>
+       </plurals>
+   This will ensure that in other languages the right set of translations are
+   provided for the different quantity classes.
+
+   (This check depends on some heuristics, so it may not accurately determine
+   whether a string really should be a quantity. You can use tools:ignore to
+   filter out false positives.
+
+   https://developer.android.com/guide/topics/resources/string-resource.html#Plurals
+
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1756: Warning: Using setJavaScriptEnabled can introduce XSS vulnerabilities into your application, review carefully [SetJavaScriptEnabled]
+                            settings.javaScriptEnabled = true
+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "SetJavaScriptEnabled":
+   Your code should not invoke setJavaScriptEnabled if you are not sure that
+   your app really requires JavaScript support.
+
+   https://goo.gle/SetJavaScriptEnabled
+   https://developer.android.com/training/articles/security-tips
+
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/AuditLog.kt:92: Hint: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var timeWindow by rememberSaveable { mutableStateOf(0L) }
+                                         ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1334: Hint: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var localNextOrdinal by remember { mutableStateOf(1) }
+                                       ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2456: Hint: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var lastSuccess by remember { mutableStateOf(updatePrefs.lastSuccess) }
+                                  ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2461: Hint: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var downloadedBytes by remember { mutableStateOf(0L) }
+                                      ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2462: Hint: Prefer mutableLongStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var totalBytes by remember { mutableStateOf(0L) }
+                                 ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2781: Hint: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var revision by remember { mutableStateOf(0) }
+                               ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt:136: Hint: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var auditRetentionDays by remember(settingsStore) { mutableStateOf(settingsStore.settings.auditRetentionDays) }
+                                                        ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt:139: Hint: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var relockSeconds by remember(lockPreferences) { mutableStateOf(lockPreferences.relockSeconds) }
+                                                     ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/TemplateScreen.kt:157: Hint: Prefer mutableIntStateOf instead of mutableStateOf [AutoboxingStateCreation from androidx.compose.runtime]
+    var sortMode by rememberSaveable { mutableStateOf(0) }
+                                       ~~~~~~~~~~~~~~
+
+   Explanation for issues of type "AutoboxingStateCreation":
+   Calling mutableStateOf<T>() when T is either backed by a primitive type on
+   the JVM or is a value class results in a state implementation that requires
+   all state values to be boxed. This usually causes an additional allocation
+   for each state write, and adds some additional work to auto-unbox values
+   when reading the value of the state. Instead, prefer to use a specialized
+   primitive state implementation for Int, Long, Float, and Double when the
+   state does not need to track null values and does not override the default
+   SnapshotMutationPolicy. See mutableIntStateOf(), mutableLongStateOf(),
+   mutableFloatStateOf(), and mutableDoubleStateOf() for more information.
+
+   Vendor: Jetpack Compose
+   Identifier: androidx.compose.runtime
+   Feedback: https://issuetracker.google.com/issues/new?component=612128
+
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings.xml:58: Warning: The resource R.string.run_blocked_shizuku appears to be unused [UnusedResources]
+    <string name="run_blocked_shizuku">Shizuku is not ready; tap the status card to start or authorize</string>
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "UnusedResources":
+   Unused resources make applications larger and slow down builds.
+
+
+   The unused resource check can ignore tests. If you want to include
+   resources that are only referenced from tests, consider packaging them in a
+   test source set instead.
+
+   You can include test sources in the unused resource check by setting the
+   system property lint.unused-resources.include-tests =true, and to exclude
+   them (usually for performance reasons), use
+   lint.unused-resources.exclude-tests =true.
+   ,
+
+   Available options:
+
+   **skip-libraries** (default is true):
+   Whether the unused resource check should skip reporting unused resources in libraries.
+
+   Many libraries will declare resources that are part of the library surface; other modules depending on the library will also reference the resources. To avoid reporting all these resources as unused (in the context of a library), the unused resource check normally skips reporting unused resources in libraries. Instead, run the unused resource check on the consuming app module (along with `checkDependencies=true`).
+
+   However, there are cases where you want to check that all the resources declared in a library are used; in that case, you can disable the skip option.
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UnusedResources">
+           <option name="skip-libraries" value="true" />
+       </issue>
+   </lint>
+   ```
+
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values-zh/strings_mgr_host.xml:19: Warning: Replace "-" with an "en dash" character (–, &#8211;) ? [TypographyDashes]
+    <string name="mgr_host_repositories_device_only">仓库功能仅适用于 SM-G986U1（内核 4.19.113-27095354）。</string>
+                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_host.xml:19: Warning: Replace "-" with an "en dash" character (–, &#8211;) ? [TypographyDashes]
+    <string name="mgr_host_repositories_device_only">Repositories are available on the SM-G986U1 with kernel 4.19.113-27095354.</string>
+                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values-zh/strings_mgr_host.xml:72: Warning: Replace "-" with an "en dash" character (–, &#8211;) ? [TypographyDashes]
+    <string name="mgr_host_onboarding_supported">支持的配置：仅限 SM-G986U1 与原厂内核 4.19.113-27095354。其他设备尚未验证。</string>
+                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_host.xml:72: Warning: Replace "-" with an "en dash" character (–, &#8211;) ? [TypographyDashes]
+    <string name="mgr_host_onboarding_supported">Supported configuration: SM-G986U1 with stock kernel 4.19.113-27095354 only. Other devices are unverified.</string>
+                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_tools.xml:238: Warning: Replace "-" with an "en dash" character (–, &#8211;) ? [TypographyDashes]
+    <string name="mgr_tpl_err_id">Template id must be 1-64 safe characters.</string>
+                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/res/values/strings_mgr_tools.xml:239: Warning: Replace "-" with an "en dash" character (–, &#8211;) ? [TypographyDashes]
+    <string name="mgr_tpl_err_name">Template name must be 1-80 characters.</string>
+                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "TypographyDashes":
+   The "n dash" (u2013, &#8211;) and the "m dash" (u2014, &#8212;) characters
+   are used for ranges (n dash) and breaks (m dash). Using these instead of
+   plain hyphens can make text easier to read and your application will look
+   more polished.
+
+   https://en.wikipedia.org/wiki/Dash
+
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:12: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putBoolean("dynamic_colors", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:16: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putBoolean("black_background", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:21: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("theme_mode", value.takeIf { it in setOf("system", "light", "dark") } ?: "system").apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:25: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putBoolean("banners_enabled", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:30: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("language", value.takeIf { it in setOf("system", "en", "zh") } ?: "system").apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:35: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putBoolean("webui_debug_logging", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:41: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("navigation_style", value.takeIf { it in setOf("floating", "standard") } ?: "floating").apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt:56: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        val editor = preferences.edit()
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt:27: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("sources", encodeSources(value)).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt:31: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        preferences.edit().putString("sources", encodeSources(value)).commit()
+        ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt:35: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putBoolean("descending", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt:41: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("sort_mode", value.name).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt:45: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("filter_query", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt:49: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putString("filter_source", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/DecisionJournal.kt:164: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        else prefs.edit().putString(KEY_RECORDS, encoded).commit()
+             ~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/ui/GhostlockUI.kt:584: Warning: Use the KTX function createBitmap instead? [UseKtx]
+                android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888).also { bitmap ->
+                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1812: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                                               ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1812: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                                               ~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/ManagerLockPreferences.kt:12: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putBoolean("enabled", value).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/data/ManagerLockPreferences.kt:17: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { preferences.edit().putInt("relock_seconds", value.takeIf { it in setOf(0, 60, 300) } ?: 0).apply() }
+                     ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/ManagerUpdateInstaller.kt:106: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                                                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/ui/ModuleWebUiBridge.kt:289: Warning: Use the KTX function createBitmap instead? [UseKtx]
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt:457: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+                        onboardingPrefs.edit()
+                        ~~~~~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/SettingsBackup.kt:23: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+            preferences.edit()
+            ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/SettingsBackup.kt:34: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        return preferences.edit()
+               ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/SettingsBackup.kt:54: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        return preferences.edit().putString("templates", encoded).commit()
+               ~~~~~~~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/TemplateRefresh.kt:133: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        return prefs.edit().putString("cache", encoded).commit()
+               ~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/TemplateRefresh.kt:136: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+    fun clear(): Boolean = prefs.edit().remove("cache").commit()
+                           ~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt:27: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) = prefs.edit().putBoolean(KEY_CHECK_ON_LAUNCH, value).apply()
+                     ~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt:31: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) = prefs.edit().putBoolean(KEY_INCLUDE_PRERELEASES, value).apply()
+                     ~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt:40: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        prefs.edit().putLong(KEY_LAST_ATTEMPT, nowMs).apply()
+        ~~~~~~~~~~~~
+/mnt/c/Users/Admin/Documents/S20+/PhantomSU-repro/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt:44: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        prefs.edit().putLong(KEY_LAST_SUCCESS, nowMs).putLong(KEY_LAST_ATTEMPT, nowMs).apply()
+        ~~~~~~~~~~~~
+
+   Explanation for issues of type "UseKtx":
+   The Android KTX libraries decorates the Android platform SDK as well as
+   various libraries with more convenient extension functions available from
+   Kotlin, allowing you to use default parameters, named parameters, and
+   more.
+
+   Available options:
+
+   **remove-defaults** (default is true):
+   Whether to skip arguments that match the defaults provided by the extension.
+
+   Extensions often provide default values for some of the parameters. For example:
+   ```kotlin
+   fun Path.readLines(charset: Charset = Charsets.UTF_8): List<String> { return Files.readAllLines(this, charset) }
+   ```
+   This lint check will by default automatically omit parameters that match the default, so if your code was calling
+
+   ```kotlin
+   Files.readAllLines(file, Charset.UTF_8)
+   ```
+   lint would replace this with
+   ```kotlin
+   file.readLines()
+   ```
+   rather than
+
+   ```kotlin
+   file.readLines(Charset.UTF_8
+   ```
+   You can turn this behavior off using this option.
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UseKtx">
+           <option name="remove-defaults" value="true" />
+       </issue>
+   </lint>
+   ```
+
+   **require-present** (default is true):
+   Whether to only offer extensions already available.
+
+   This option lets you only have lint suggest extension replacements if those extensions are already available on the class path (in other words, you're already depending on the library containing the extension method.)
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UseKtx">
+           <option name="require-present" value="true" />
+       </issue>
+   </lint>
+   ```
+
+0 errors, 61 warnings, 9 hints

@@ -33,6 +33,13 @@ import kotlinx.coroutines.runBlocking
  * Commands run through `srm su -c` under the manager's own package grant, so
  * srmd's policy, session gating and audit log stay in the path.
  */
+internal fun mapWebUiCommandResult(result: CommandResult, sessionRequiredMessage: String): CommandResult =
+    if (result.exit != 0 && result.stderr.trim() == ManagerController.SESSION_REQUIRED_ERROR) {
+        result.copy(stderr = sessionRequiredMessage)
+    } else {
+        result
+    }
+
 class ModuleWebUiBridge(
     private val context: Context,
     private val webView: WebView,
@@ -42,6 +49,8 @@ class ModuleWebUiBridge(
     private val onFullScreen: (Boolean) -> Unit = {},
     private val onInsets: (Boolean) -> Unit = {},
     private val debugLogging: Boolean = false,
+    private val sessionRequiredMessage: String =
+        "Refresh SRM and open a manager session to manage packages.",
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val iconCache = HashMap<String, String>()
@@ -66,9 +75,10 @@ class ModuleWebUiBridge(
 
     private fun runCommand(command: String, options: String?, label: String): CommandResult {
         if (blockIfUntrusted(label)) return CommandResult(1, "", "blocked: untrusted page")
-        val result = runBlocking(Dispatchers.IO) {
+        val rawResult = runBlocking(Dispatchers.IO) {
             controller.execModuleWebUi(moduleId, command, options)
         }
+        val result = mapWebUiCommandResult(rawResult, sessionRequiredMessage)
         if (debugLogging) {
             Log.i(
                 "PhantomWebUI",

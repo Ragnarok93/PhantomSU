@@ -42,6 +42,30 @@ required behavior is still missing; **missing** = not implemented;
 > open. See `FINDINGS-pass5.md`, `FINDINGS-pass4.md`, `FINDINGS-pass3.md` and
 > `FINDINGS-pass2.md` for evidence.
 
+## Current summary — pass 14 (uncommitted on `248e25b`, 2026-12-22)
+
+Branch `Release-Candidate`, HEAD `248e25b` (stop-hang fix committed/pushed); all
+pass-14 work is uncommitted. Pre-fix candidate build 45 (4,406,951 bytes,
+SHA-256 `4edd46fe0da8534be28827e80682206a7329be8be6d465d33b2980a3fc1a6be3`,
+debug-signed; 348 tests/55 suites, lint 0/61/9) is historical and was not
+transferred to the patched artifact. The historical 6-of-6 module inventory and
+12.1 MiB total measurement are preserved. The accompanying
+`PhantomSU-Shortcut-Pin-Callback.patch` was absent locally; the three edits were
+reconciled manually on the existing working tree. Patched build 45:
+`PhantomSU-v0.1(45)-arm64-v8a-release.apk`, 4,406,991 bytes, SHA-256
+`889dc2b640ccf2ae7318c8cba4e6b568c241cd8c80e7f722441d4ac6fd672477`,
+debug signer `c5228023...`; host checks from an incremental WSL build passed
+(`BUILD SUCCESSFUL in 20m 30s`, exit 0; **349 tests in 55 suites**, 0
+failures/errors/skipped; lint **0 errors, 61 warnings, 9 hints**;
+`:verifyS20Payload` passed). Evidence: `FINDINGS-pass14.md`, `pass14-build/`,
+`pass14-resume.txt`.
+
+| Capability | Upstream source | PhantomSU implementation | Artifact | Test | Result | Remaining limitation |
+| --- | --- | --- | --- | --- | --- | --- |
+| Manager shortcuts callback (pass 14/15) | KernelSU-Next Manager shortcut patterns | Pass 15 checks the exact stable shortcut ID before submission; known pinned state shows "Already pinned" and avoids an automatic second request; explicit retry remains available; unknown state uses neutral wording; prior state is retained with the attempt; receiver and one-time callback rules unchanged | Patched build 45 + `ManagerShortcutsTest` | Host tests; device behavior from pass 14 remains recorded | **partial** | Existing device dirs and live Samsung repeat-prompt behavior remain recorded; production signing and fresh-install checks still open |
+| Module storage metadata (pass 14 historical) | KernelSU-Next module list | `srmd` module-info size/updatedAt and Manager parsing | Build 45 working tree | Host C tests from earlier pass; device showed 6/6 measured, 12.1 MiB, bindhosts 870.0 KiB | **device verified (historical)** | Pass 15 source now uses mode `0770` with daemon group; existing device dirs remain `0737` and migration is unverified |
+| WebUI session recovery and service recovery (pass 14) | Manager WebUI/session limits | `ManagerController` renews expired session for WebUI exec/assets, returns stable `session required` marker mapped to localized message; session/service recovery paths | Patched build 45 | Host tests; device: closed session 3 then reopened WebUI (new sessions loaded); stopped/restarted Shizuku and app recovered; theme persisted across process recreation | **device verified (partial)** | Unrecoverable session error message not induced on device; provider failures not run |
+
 ## Current summary — pass 13 (commit `cd89efc8`, 2026-12-21)
 
 Start revision `fc03cc9c17a9e0275754d65b30ecb4d56315923d`; code commit

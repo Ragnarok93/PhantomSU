@@ -285,6 +285,7 @@
     <string name="mgr_shortcut_name_error_control">名称不能包含控制字符。</string>
     <string name="mgr_shortcut_status_waiting">请在启动器中确认快捷方式。</string>
     <string name="mgr_shortcut_status_pinned">快捷方式已固定。</string>
+    <string name="mgr_shortcut_status_already_pinned">快捷方式已固定。</string>
     <string name="mgr_shortcut_status_unconfirmed">未能确认固定快捷方式。你可以重试。</string>
     <string name="mgr_shortcut_status_unsupported">此启动器不支持固定快捷方式。</string>
     <string name="mgr_shortcut_status_failed">无法请求固定快捷方式。</string>

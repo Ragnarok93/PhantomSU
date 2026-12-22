@@ -35,6 +35,7 @@ class ManagerSessionRecoveryTest {
         val webrootSessions = mutableListOf<Long?>()
         val infoSessions = mutableListOf<Long?>()
         val enableSessions = mutableListOf<Long?>()
+        val execCalls = mutableListOf<String>()
 
         fun expireAll() {
             liveSessions.clear()
@@ -102,6 +103,11 @@ class ManagerSessionRecoveryTest {
                 else -> CommandResult(0, "", "")
             }
 
+        override suspend fun srmAs(pkg: String, session: Long?, vararg args: String): CommandResult {
+            execCalls += "$pkg|${args.joinToString(" ")}"
+            return if (liveSessions.isEmpty()) denied else CommandResult(0, "ok", "")
+        }
+
         override suspend fun shell(script: String, stdin: String?): CommandResult = when {
             script == "uname -r" -> CommandResult(0, "4.19.113-test", "")
             script.startsWith("sh /data/local/tmp/srm/gateway.sh session") -> CommandResult(
@@ -157,6 +163,42 @@ class ManagerSessionRecoveryTest {
         assertNull(state.webUiModule)
         assertNull(state.sessionId)
         assertEquals(UiMessage.SessionRequired, state.message)
+        controller.dispose()
+    }
+
+    @Test
+    fun moduleWebUiExecRenewsExpiredSessionAndRetries() {
+        val gateway = FakeGateway()
+        val controller = refreshedController(gateway)
+        controller.openModuleWebUI("zygisksu")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        gateway.expireAll()
+        val result = runBlocking { controller.execModuleWebUi("zygisksu", "id", null) }
+
+        assertEquals(0, result.exit)
+        assertEquals("ok", result.stdout)
+        assertEquals(2, gateway.execCalls.size)
+        assertEquals(2L, controller.state.value.sessionId)
+        controller.dispose()
+    }
+
+    @Test
+    fun unrecoverableWebUiSessionReturnsStableMarkerNotRawDaemonError() {
+        val gateway = FakeGateway()
+        val controller = refreshedController(gateway)
+        controller.openModuleWebUI("zygisksu")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        gateway.rootLive = false
+        gateway.expireAll()
+        val result = runBlocking { controller.execModuleWebUi("zygisksu", "id", null) }
+        val asset = runBlocking { controller.fetchModuleWebrootAsset("zygisksu", "assets/app.js") }
+
+        assertEquals(1, result.exit)
+        assertEquals(ManagerController.SESSION_REQUIRED_ERROR, result.stderr)
+        assertTrue(!asset.ok)
+        assertEquals(ManagerController.SESSION_REQUIRED_ERROR, asset.error)
         controller.dispose()
     }
 

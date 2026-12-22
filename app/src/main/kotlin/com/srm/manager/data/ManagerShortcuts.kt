@@ -182,9 +182,13 @@ internal data class ShortcutPinAttempt(
 /** Only builds and submits a platform pin request. Callback ownership stays in ShortcutPinSession. */
 internal interface ShortcutPublisher {
     fun requestPin(attempt: ShortcutPinAttempt): PinRequestStatus
+    /** True when the shortcut id is currently pinned; false when unknown or not pinned. */
+    fun hasPinnedShortcut(shortcutId: String): Boolean = false
+    /** Attempt id stored in the pinned shortcut launch intent, when the launcher keeps it. */
+    fun pinnedAttemptId(shortcutId: String): String? = null
 }
 
-internal enum class ShortcutPinPhase { IDLE, REQUESTING, CONFIRMED, NOT_CONFIRMED, UNSUPPORTED, FAILED }
+internal enum class ShortcutPinPhase { IDLE, REQUESTING, CONFIRMED, ALREADY_PINNED, NOT_CONFIRMED, UNSUPPORTED, FAILED }
 
 internal data class ShortcutPinState(
     val phase: ShortcutPinPhase = ShortcutPinPhase.IDLE,
@@ -198,9 +202,11 @@ internal const val SHORTCUT_PIN_FALLBACK_TIMEOUT_MS = 10_000L
 
 /**
  * Owns the pin attempt lifecycle and callback registration. Request acceptance is
- * not confirmation: only a matching platform success callback confirms a pin.
- * Returning from the launcher or the bounded timeout settles a neutral retryable
- * state without inferring rejection or success from pinned shortcut state.
+ * not confirmation. A matching platform success callback confirms a pin. Some
+ * launchers (observed on Samsung One UI) pin the shortcut without delivering the
+ * callback; on return or timeout, a newly pinned shortcut id or a pinned intent
+ * carrying this attempt id also confirms. Otherwise the state stays neutral and
+ * retryable, never inferred as rejection or success from an older shortcut.
  */
 internal class ShortcutPinSession(
     private val publisher: ShortcutPublisher,
@@ -211,8 +217,13 @@ internal class ShortcutPinSession(
         private set
     private var listener: ((ShortcutPinState) -> Unit)? = null
     private var unregister: (() -> Unit)? = null
+    private var existedBefore: Boolean? = null
 
-    fun start(spec: ShortcutPinSpec, onState: (ShortcutPinState) -> Unit) {
+    fun start(
+        spec: ShortcutPinSpec,
+        force: Boolean = false,
+        onState: (ShortcutPinState) -> Unit,
+    ) {
         if (state.phase == ShortcutPinPhase.REQUESTING) return
         listener = onState
         val normalized = spec.copy(name = spec.name.trim())
@@ -225,6 +236,17 @@ internal class ShortcutPinSession(
         val shortcutId = ShortcutContract.shortcutId(normalized.request)
         val attemptId = "${shortcutId}_${newAttemptToken()}"
         val attempt = ShortcutPinAttempt(attemptId, shortcutId, normalized)
+        val priorPinned = runCatching { publisher.hasPinnedShortcut(shortcutId) }.getOrNull()
+        existedBefore = priorPinned
+        // A shortcut that is already reported pinned is left in place unless the
+        // user explicitly asks for another launcher prompt. Requesting it again
+        // would only reuse the existing icon and can make the launcher report a
+        // false approval for a cancelled prompt.
+        if (priorPinned == true && !force) {
+            publish(ShortcutPinState(ShortcutPinPhase.ALREADY_PINNED, null, shortcutId))
+            listener = null
+            return
+        }
         unregister?.invoke()
         unregister = callbacks.register(attemptId) { settleConfirmed(attemptId) }
         // Set and publish pending state before dispatch. A synchronous callback can
@@ -241,11 +263,16 @@ internal class ShortcutPinSession(
         }
     }
 
-    /** Neutral settle on return from the launcher or timeout; late success callbacks stay ignored. */
+    /** Settle on return from the launcher or timeout, confirming only this attempt's pinned shortcut. */
     fun settleNotConfirmed(attemptId: String?) {
-        if (attemptId != null && state.attemptId == attemptId && state.phase == ShortcutPinPhase.REQUESTING) {
-            finish(attemptId, ShortcutPinPhase.NOT_CONFIRMED)
-        }
+        if (attemptId == null || state.attemptId != attemptId || state.phase != ShortcutPinPhase.REQUESTING) return
+        val nowPinned = runCatching { publisher.hasPinnedShortcut(state.shortcutId.orEmpty()) }.getOrDefault(false)
+        val attemptPinned = nowPinned && (
+            existedBefore == false ||
+                runCatching { publisher.pinnedAttemptId(state.shortcutId.orEmpty()) }.getOrNull() == attemptId
+            )
+        if (attemptPinned) settleConfirmed(attemptId)
+        else finish(attemptId, ShortcutPinPhase.NOT_CONFIRMED)
     }
 
     /** Dismissal or lifecycle disposal releases any callback and never replays a request. */
@@ -283,7 +310,9 @@ internal class ShortcutPinCallbacks {
 
     fun register(attemptId: String, callback: () -> Unit): () -> Unit {
         callbacks[attemptId] = callback
-        return { callbacks.remove(attemptId, callback); Unit }
+        return {
+            callbacks.remove(attemptId, callback)
+        }
     }
 
     fun deliver(attemptId: String): Boolean {
@@ -295,17 +324,25 @@ internal class ShortcutPinCallbacks {
 }
 
 /**
- * A platform callback confirms only when it is an exact success delivery for a
- * registered attempt. Non-success result codes and unknown attempts are ignored;
- * they never imply rejection or complete a retry attempt.
+ * A platform callback confirms only when it has the expected action and
+ * approval result code for a registered attempt. Android's ShortcutManager
+ * sends the result intent on approval and no response on denial. The standard
+ * approval code is `Activity.RESULT_OK` (-1); Samsung One UI was observed
+ * delivering approval with code 0. Both codes are accepted here. Unexpected
+ * result codes, wrong actions and unknown, blank or stale attempts are ignored;
+ * they never complete a retry attempt and never consume another attempt.
  */
 internal fun acceptPinCallback(
-    isSuccess: Boolean,
+    resultCode: Int,
     action: String?,
     attemptId: String?,
     callbacks: ShortcutPinCallbacks,
 ): Boolean {
-    if (!isSuccess || action != ShortcutContract.ACTION_PIN_RESULT) return false
+    if (action != ShortcutContract.ACTION_PIN_RESULT) return false
+    if (resultCode != PIN_RESULT_OK && resultCode != PIN_RESULT_APPROVED_SAMSUNG) return false
     val id = attemptId?.takeIf { it.isNotBlank() } ?: return false
     return callbacks.deliver(id)
 }
+
+internal const val PIN_RESULT_OK = -1
+internal const val PIN_RESULT_APPROVED_SAMSUNG = 0

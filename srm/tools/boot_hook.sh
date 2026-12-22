@@ -367,6 +367,11 @@ prepare)
         fi
         for d in "$MODULES"/*; do
             [ -d "$d" ] || continue
+            # Existing module dirs from older installs may still be 0737. Keep
+            # their owner, give the uid-2000 daemon group ownership, and remove
+            # all access for other local uids.
+            chown :2000 "$d" 2>/dev/null
+            chmod 0770 "$d" 2>/dev/null
             if [ -f "$d/update" ]; then
                 rm -f "$d/update" && echo "STEP update-cleared ${d##*/}"
             fi

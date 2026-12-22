@@ -101,18 +101,18 @@ static int make_dirs(char *bad, size_t badlen, int *bad_err) {
     if (mkdir(g_paths.db, 0711) != 0 && errno != EEXIST)
         return dir_fail(bad, badlen, bad_err, g_paths.db);
     (void)chmod(g_paths.db, 0711);
-    /* The trusted uid-0 child performs module copy/rename (see priv_module_install)
-     * and that child has no usable CAP_DAC_OVERRIDE on this firmware (measured:
-     * mkdir in a 0771 dir is EACCES at uid 0 while CapEff=3fffffffff), so the module
-     * root must grant write, not read, to it: 0733 like ns/ and cancel/. */
-    /* 0777, not 0733: the boot hook runs in the root child and has to list this
-     * directory to find each module's post-fs-data.sh, and the same child has no
-     * usable CAP_DAC_OVERRIDE (measured), so read is needed as well as write. */
-    if (mkdir(g_paths.modules, 0777) != 0 && errno != EEXIST)
+    /* The module root must let the root child list modules and the uid-2000
+     * daemon read inventory, but must not give any access to other local uids.
+     * 0770 with the daemon's own group (see make_dirs below) keeps read and
+     * write for the daemon and root while removing them for everyone else. */
+    if (mkdir(g_paths.modules, 0770) != 0 && errno != EEXIST)
         return dir_fail(bad, badlen, bad_err, g_paths.modules);
-    (void)chmod(g_paths.modules, 0777);
-    /* Existing module dirs were created by this daemon (uid 2000); give the root
-     * child write on them too, or an upgrade cannot remove the old tree. */
+    (void)chown(g_paths.modules, (uid_t)-1, getgid());
+    (void)chmod(g_paths.modules, 0770);
+    /* Existing module dirs may be owned by root or by the daemon from older
+     * installs. Keep their owner, move group ownership to the daemon's group,
+     * and remove all access for other uids. Measurement needs read/search only;
+     * disable/remove flags need write, so the group keeps rwx. */
     DIR *md = opendir(g_paths.modules);
     if (md) {
         struct dirent *e;
@@ -121,7 +121,10 @@ static int make_dirs(char *bad, size_t badlen, int *bad_err) {
             char p[SRM_PATH_MAX];
             snprintf(p, sizeof(p), "%s/%s", g_paths.modules, e->d_name);
             struct stat st;
-            if (lstat(p, &st) == 0 && S_ISDIR(st.st_mode)) (void)chmod(p, 0733);
+            if (lstat(p, &st) == 0 && S_ISDIR(st.st_mode)) {
+                (void)chown(p, (uid_t)-1, getgid());
+                (void)chmod(p, 0770);
+            }
         }
         closedir(md);
     }
@@ -143,9 +146,10 @@ static int make_dirs(char *bad, size_t badlen, int *bad_err) {
      * (uid 2000) can still read them. No kernel object is stored here. */
     char bpfdir[SRM_PATH_MAX];
     snprintf(bpfdir, sizeof(bpfdir), "%s/bpf", g_paths.db);
-    if (mkdir(bpfdir, 0777) != 0 && errno != EEXIST)
+    if (mkdir(bpfdir, 0770) != 0 && errno != EEXIST)
         return dir_fail(bad, badlen, bad_err, bpfdir);
-    (void)chmod(bpfdir, 0777);
+    (void)chown(bpfdir, (uid_t)-1, getgid());
+    (void)chmod(bpfdir, 0770);
     return 0;
 }
 
@@ -4786,13 +4790,28 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
         url_encode(prop.author, ea, sizeof(ea));
         url_encode(prop.description, ed, sizeof(ed));
         url_encode(dir, edir, sizeof(edir));
+        char metrics[96] = {0};
+        long long dir_size = 0, dir_mtime = 0;
+        if (srm_module_dir_metrics(dir, &dir_size, &dir_mtime) == 0) {
+            char updated[32] = {0};
+            if (dir_mtime > 0) {
+                time_t t = (time_t)dir_mtime;
+                struct tm tmv;
+                if (gmtime_r(&t, &tmv) != NULL)
+                    (void)strftime(updated, sizeof(updated), "%Y-%m-%dT%H:%M:%SZ", &tmv);
+            }
+            if (updated[0])
+                snprintf(metrics, sizeof(metrics), " size=%lld updatedAt=%s", dir_size, updated);
+            else
+                snprintf(metrics, sizeof(metrics), " size=%lld", dir_size);
+        }
         reply(fd, "OK",
               "id=%s state=%s version=%s versionCode=%s name=%s author=%s description=%s "
-              "dir=%s metamodule=%d action=%d web=%d zygisk=%d zygisk_legacy=%d",
+              "dir=%s metamodule=%d action=%d web=%d zygisk=%d zygisk_legacy=%d%s",
               id, state, ev, prop.version_code, en, ea, ed, edir,
               srm_module_is_metamodule(dir), srm_module_has_action(dir),
               srm_module_has_webroot(dir),
-              srm_module_has_zygisk(dir), srm_module_has_zygisk_legacy(dir));
+              srm_module_has_zygisk(dir), srm_module_has_zygisk_legacy(dir), metrics);
         return;
     }
     if (!strcmp(req->op, "module-install")) {

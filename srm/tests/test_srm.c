@@ -405,6 +405,39 @@ static void test_peer_identity(void) {
 /* The device path (a shell script run by the delegated child) and the test
  * fallback (in-process C) must produce the same tree. This pins that: same
  * destination, same files, same modes, same marker text, same downgrade rule. */
+static void test_module_metrics(void) {
+    char root[256], module[320], cmd[512];
+    snprintf(root, sizeof(root), "/tmp/srm-metrics-%d", (int)getpid());
+    snprintf(module, sizeof(module), "%s/mod", root);
+    snprintf(cmd, sizeof(cmd),
+             "rm -rf %s && mkdir -p %s/sub %s/empty && "
+             "printf 'abc' > %s/a.bin && printf '12345' > %s/sub/b.bin && "
+             "ln -s a.bin %s/link && touch -t 202401010000.00 %s/a.bin && "
+             "touch -t 202401020304.05 %s/sub/b.bin",
+             root, module, module, module, module, module, module, module);
+    if (system(cmd) != 0) { CHECK(0, "metrics fixture setup"); return; }
+    char newest[384];
+    snprintf(newest, sizeof(newest), "%s/sub/b.bin", module);
+    struct stat nst;
+    long long bytes = -1, mtime = -1;
+    CHECK(srm_module_dir_metrics(module, &bytes, &mtime) == 0, "metrics read");
+    CHECK(bytes == 8, "metrics counts regular files only and skips symlinks");
+    CHECK(stat(newest, &nst) == 0 && mtime == (long long)nst.st_mtime,
+          "metrics reports newest file mtime");
+    char empty[320];
+    snprintf(empty, sizeof(empty), "%s/empty", module);
+    bytes = -1; mtime = -1;
+    CHECK(srm_module_dir_metrics(empty, &bytes, &mtime) == 0 && bytes == 0 && mtime == 0,
+          "metrics empty module");
+    snprintf(cmd, sizeof(cmd), "chmod 000 %s", module);
+    if (system(cmd) == 0 && geteuid() != 0) {
+        CHECK(srm_module_dir_metrics(module, &bytes, &mtime) == -1,
+              "metrics unreadable module root is not reported as zero");
+    }
+    snprintf(cmd, sizeof(cmd), "chmod 755 %s && rm -rf %s", module, root);
+    if (system(cmd) != 0) { /* cleanup is best effort */ }
+}
+
 static void test_module_install_parity(void) {
     char root_c[256], root_s[256], src[256], cmd[1024], err[128] = {0};
     int pid = (int)getpid();
@@ -500,6 +533,7 @@ int main(void) {
     test_tcp_peer_uid();
     test_module_meta();
     test_module_lifecycle();
+    test_module_metrics();
     test_module_install_parity();
     test_proto();
     printf("%s: %d checks, %d failures\n", failures ? "test_srm FAILED" : "test_srm ok",

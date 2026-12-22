@@ -1,0 +1,239 @@
+== before install ==
+    versionCode=42 minSdk=31 targetSdk=37
+    versionName=0.1
+    lastUpdateTime=2026-12-21 21:47:53
+      firstInstallTime=2026-12-19 23:03:41
+
+12de1927-70bf-4ac7-9369-fd68154417ac
+Enforcing
+22099
+== install ==
+Performing Streamed Install
+Success
+== after install ==
+    versionCode=45 minSdk=31 targetSdk=37
+    versionName=0.1
+    lastUpdateTime=2026-12-22 02:31:33
+      firstInstallTime=2026-12-19 23:03:41
+package:/data/app/~~HCZ6L9X6z6u5hQ1e_JSZNw==/com.phantomsu.app-FPBFE0lE_MsiOeXOut70hA==/base.apk
+== launch cold ==
+Starting: Intent { cmp=com.phantomsu.app/.MainActivity }
+Error type 3
+Error: Activity class {com.phantomsu.app/com.phantomsu.app.MainActivity} does not exist.
+== deployed harness hashes ==
+22099
+7e347ca98671ee017c83df90612ecb2f85a4f0f6d4a0a6da659a011379c5af72  /data/local/tmp/srm/srmd
+5ccde0d8685d1ab54e5f5f2e1eb2cdb2edbf388f6c934d4cba202788897f0970  /data/local/tmp/srm/boot_hook.sh
+6163f3692758697a9b019017ec48194cf5188214f7ad2667a770ee907b8aa5ee  /data/local/tmp/srm/module_install.sh
+drwx-wxrwx 5 root root 3488 2026-12-20 23:20 /data/local/tmp/srm/db/modules/bindhosts
+drwx-wxrwx 6 root root 3488 2026-12-20 23:27 /data/local/tmp/srm/db/modules/zygisksu
+== launch cold ==
+Starting: Intent { cmp=com.phantomsu.app/com.ghostlock.app.ui.MainActivity }
+Status: ok
+LaunchState: UNKNOWN (0)
+Activity: com.phantomsu.app/com.ghostlock.app.ui.MainActivity
+WaitTime: 3022
+Complete
+== deployed harness after launch ==
+29761
+7e347ca98671ee017c83df90612ecb2f85a4f0f6d4a0a6da659a011379c5af72  /data/local/tmp/srm/srmd
+5ccde0d8685d1ab54e5f5f2e1eb2cdb2edbf388f6c934d4cba202788897f0970  /data/local/tmp/srm/boot_hook.sh
+6163f3692758697a9b019017ec48194cf5188214f7ad2667a770ee907b8aa5ee  /data/local/tmp/srm/module_install.sh
+drwx-wxrwx 5 root root 3488 2026-12-20 23:20 /data/local/tmp/srm/db/modules/bindhosts
+drwx-wxrwx 6 root root 3488 2026-12-20 23:27 /data/local/tmp/srm/db/modules/zygisksu
+NODE text="Search modules"
+NODE text="6 of 6"
+NODE content-desc="Sort modules"
+NODE text="Default"
+NODE text="Total module storage: 12.1 MiB (6 of 6 modules measured)."
+NODE text="bindhosts"
+NODE text="Enabled"
+NODE text="Version v2.1.5 · xx, KOWX712"
+NODE text="status: ready &#128640;"
+NODE text="Storage 870.0 KiB"
+NODE text="Updated 2026-12-22T06:43:27Z"
+NODE content-desc="Enable bindhosts"
+NODE content-desc="Run action bindhosts"
+NODE content-desc="Open WebUI bindhosts"
+NODE text="WebUI"
+NODE text="Shortcut"
+NODE text="Privileged Install Test"
+NODE text="privmod"
+NODE text="Enabled"
+NODE text="Version 1.0 · harness"
+NODE text="Install performed by the delegated uid 0 child"
+NODE text="Storage 346 B"
+NODE content-desc="Enable privmod"
+NODE text="Modules"
+NODE content-desc="Module repositories"
+NODE text="Home"
+NODE text="Superuser"
+NODE text="Modules"
+NODE text="Settings"
+bounds="[0,431][1080,2000]"
+bounds="[0,431][1080,2000]"
+bounds="[0,431][1080,2000]"
+bounds="[0,431][1080,2000]"
+bounds="[0,431][1080,2000]"
+bounds="[0,431][1080,2000]"
+bounds="[0,431][1080,2000]"
+bounds="[0,431][1080,2000]"
+text="Add launcher shortcut"
+bounds="[68,499][796,598]"
+bounds="[68,643][1012,1729]"
+text="Module bindhosts"
+bounds="[68,643][498,719]"
+text="Shortcut type"
+bounds="[68,747][385,823]"
+bounds="[68,852][315,987]"
+text="WebUI"
+bounds="[114,881][269,957]"
+bounds="[68,874][315,964]"
+bounds="[338,852][767,987]"
+text="Module action"
+bounds="[384,881][721,957]"
+bounds="[338,874][767,964]"
+text="bindhosts"
+bounds="[68,1014][856,1209]"
+bounds="[68,1043][856,1209]"
+text="Shortcut name"
+bounds="[113,1014][418,1073]"
+bounds="[113,1059][811,1194]"
+text="Use PhantomSU icon"
+bounds="[68,1237][573,1313]"
+text="Optional. Without it, the launcher uses the app icon."
+bounds="[68,1313][866,1431]"
+bounds="[866,1268][1012,1403]"
+bounds="[843,1268][978,1403]"
+bounds="[866,1290][1012,1380]"
+text="The shortcut opens Manager at review. It never runs an action on launch. The Manager lock, identity and module availability are checked again on every open."
+bounds="[68,1459][1012,1695]"
+bounds="[361,1798][564,1933]"
+text="Close"
+bounds="[395,1827][530,1903]"
+bounds="[361,1804][564,1926]"
+bounds="[587,1798][1012,1933]"
+text="Pin shortcut"
+bounds="[655,1827][944,1903]"
+bounds="[587,1804][1012,1926]"
+bounds="[0,1239][1080,2285]"
+bounds="[28,1284][1052,2285]"
+bounds="[28,1284][1052,2285]"
+bounds="[28,1284][1052,2285]"
+text="Add to Home screen?"
+bounds="[28,1284][1052,1430]"
+bounds="[28,1430][1052,2071]"
+bounds="[28,1430][1052,2071]"
+text="Touch and hold an icon or tap Add to add it to the Home screen."
+bounds="[28,1430][1052,1653]"
+bounds="[28,1653][1052,2071]"
+bounds="[62,1653][1018,2071]"
+bounds="[62,1653][1018,2071]"
+bounds="[428,1653][651,1876]"
+bounds="[428,1653][651,1876]"
+text="bindhosts"
+bounds="[110,1876][970,1941]"
+text="1 × 1"
+content-desc="1 wide by 1 high"
+bounds="[110,1941][970,2006]"
+bounds="[110,2006][970,2071]"
+bounds="[124,2144][956,2245]"
+text="Cancel"
+bounds="[124,2144][528,2245]"
+bounds="[539,2172][542,2217]"
+text="Add"
+bounds="[553,2144][956,2245]"
+bounds="[0,387][1080,2043]"
+bounds="[0,387][1080,2043]"
+bounds="[0,387][1080,2043]"
+bounds="[0,387][1080,2043]"
+bounds="[0,387][1080,2043]"
+bounds="[0,387][1080,2043]"
+bounds="[0,387][1080,2043]"
+bounds="[0,387][1080,2043]"
+text="Add launcher shortcut"
+bounds="[68,455][796,554]"
+bounds="[68,599][1012,1772]"
+text="Module bindhosts"
+bounds="[68,599][498,675]"
+text="Shortcut type"
+bounds="[68,703][385,779]"
+bounds="[68,808][315,943]"
+text="WebUI"
+bounds="[114,837][269,913]"
+bounds="[68,830][315,920]"
+bounds="[338,808][767,943]"
+text="Module action"
+bounds="[384,837][721,913]"
+bounds="[338,830][767,920]"
+text="bindhosts"
+bounds="[68,970][856,1165]"
+bounds="[68,999][856,1165]"
+text="Shortcut name"
+bounds="[113,970][418,1029]"
+bounds="[113,1015][811,1150]"
+text="Use PhantomSU icon"
+bounds="[68,1193][573,1269]"
+text="Optional. Without it, the launcher uses the app icon."
+bounds="[68,1269][866,1387]"
+bounds="[866,1224][1012,1359]"
+bounds="[843,1224][978,1359]"
+bounds="[866,1246][1012,1336]"
+text="The shortcut opens Manager at review. It never runs an action on launch. The Manager lock, identity and module availability are checked again on every open."
+bounds="[68,1415][1012,1651]"
+text="Pinning wasn’t confirmed. You can try again."
+bounds="[68,1679][980,1738]"
+bounds="[361,1841][564,1976]"
+text="Close"
+bounds="[395,1870][530,1946]"
+bounds="[361,1847][564,1969]"
+bounds="[587,1841][1012,1976]"
+text="Pin shortcut"
+bounds="[655,1870][944,1946]"
+bounds="[587,1847][1012,1969]"
+
+
+        Package: com.phantomsu.app  User: 0
+          Pinned: phantomsu-webui-bindhosts
+
+      Launcher: com.android.systemui  Package user: 0  Owner user: 0
+
+        PackageInfo:
+          IsShadow: false (installed)
+          Version: -1
+--
+  Pending saves: Num=0 Executor=java.util.concurrent.ThreadPoolExecutor@6d92f71[Running, pool size = 0, active threads = 0, queued tasks = 0, completed tasks = 2]
+
+      Package: com.phantomsu.app  UID: 10130
+        Calls: 0
+        Last known FG: 18958323
+        Last reset: [1797901690967] 2026-12-21 19:08:10
+
+        PackageInfo:
+          IsShadow: false (installed)
+--
+        Shortcuts:
+          ShortcutInfo {id=***, flags=0x82 [PinStr]
+            packageName=com.phantomsu.app
+            activity=ComponentInfo{com.phantomsu.app/com.ghostlock.app.ui.MainActivity}
+            shortLabel=***, resId=0[null]
+            longLabel=***, resId=0[null]
+            disabledMessage=***, resId=0[null]
+            disabledReason=[Not disabled]
+            categories=null
+            persons=null
+ShortcutInfo {id=***, flags=0x82 [PinStr]
+  packageName=com.phantomsu.app
+  activity=ComponentInfo{com.phantomsu.app/com.ghostlock.app.ui.MainActivity}
+  shortLabel=***, resId=0[null]
+  longLabel=***, resId=0[null]
+  disabledMessage=***, resId=0[null]
+  disabledReason=[Not disabled]
+  categories=null
+  persons=null
+  icon=null
+  rank=0, timestamp=1797928514181
+  intents=size:1
+  extras=null
+  iconRes=0[null], bitmapPath=null, iconUri=null}
+Success

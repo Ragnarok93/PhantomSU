@@ -29,11 +29,15 @@ class ManagerShortcutsTest {
         val callbacks: ShortcutPinCallbacks = ShortcutPinCallbacks(),
     ) : ShortcutPublisher {
         val attempts = mutableListOf<ShortcutPinAttempt>()
+        val pinnedIds = mutableSetOf<String>()
+        val pinnedAttempts = mutableMapOf<String, String>()
         override fun requestPin(attempt: ShortcutPinAttempt): PinRequestStatus {
             attempts += attempt
             if (synchronousSuccess) callbacks.deliver(attempt.attemptId)
             return status
         }
+        override fun hasPinnedShortcut(shortcutId: String): Boolean = shortcutId in pinnedIds
+        override fun pinnedAttemptId(shortcutId: String): String? = pinnedAttempts[shortcutId]
     }
 
     @Test
@@ -194,6 +198,47 @@ class ManagerShortcutsTest {
     }
 
     @Test
+    fun launcherWithoutCallbackConfirmsOnlyThisAttemptsPinnedShortcut() {
+        val callbacks = ShortcutPinCallbacks()
+        val publisher = FakePublisher(callbacks = callbacks)
+
+        // First pin: the shortcut did not exist before the request; Samsung One UI
+        // pins it without sending the success callback.
+        val first = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "first" })
+        first.start(ShortcutPinSpec(request, "Daily")) {}
+        val firstAttempt = publisher.attempts.last()
+        publisher.pinnedIds += firstAttempt.shortcutId
+        first.settleNotConfirmed(firstAttempt.attemptId)
+        assertEquals(ShortcutPinPhase.CONFIRMED, first.state.phase)
+        assertEquals(0, callbacks.pendingCount())
+
+        // Existing shortcut: the exact stable ID is already reported pinned, so
+        // Manager shows the existing state and does not make another request.
+        val second = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "second" })
+        second.start(ShortcutPinSpec(request, "Daily")) {}
+        assertEquals(ShortcutPinPhase.ALREADY_PINNED, second.state.phase)
+        assertEquals(1, publisher.attempts.size)
+        assertEquals(0, callbacks.pendingCount())
+
+        // An explicit retry can still request another launcher prompt.
+        val forced = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "forced" })
+        forced.start(ShortcutPinSpec(request, "Daily"), force = true) {}
+        val forcedAttempt = publisher.attempts.last()
+        forced.settleNotConfirmed(forcedAttempt.attemptId)
+        assertEquals(ShortcutPinPhase.NOT_CONFIRMED, forced.state.phase)
+        assertEquals(0, callbacks.pendingCount())
+
+        // Repin: the launcher replaced the shortcut with this attempt id.
+        val third = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "third" })
+        third.start(ShortcutPinSpec(request, "Daily"), force = true) {}
+        val thirdAttempt = publisher.attempts.last()
+        publisher.pinnedAttempts[thirdAttempt.shortcutId] = thirdAttempt.attemptId
+        third.settleNotConfirmed(thirdAttempt.attemptId)
+        assertEquals(ShortcutPinPhase.CONFIRMED, third.state.phase)
+        assertEquals(0, callbacks.pendingCount())
+    }
+
+    @Test
     fun delayedSuccessDoubleTapUnsupportedAndFailureCleanUpCallback() {
         val callbacks = ShortcutPinCallbacks()
         val publisher = FakePublisher(callbacks = callbacks)
@@ -204,13 +249,18 @@ class ManagerShortcutsTest {
         val attempt = publisher.attempts.single()
         assertEquals(ShortcutPinPhase.REQUESTING, session.state.phase)
 
-        // Non-success callback delivery and unknown attempt do not settle or confirm.
-        assertFalse(acceptPinCallback(false, ShortcutContract.ACTION_PIN_RESULT, attempt.attemptId, callbacks))
-        assertFalse(acceptPinCallback(true, ShortcutContract.ACTION_PIN_RESULT, "stale", callbacks))
+        // Unexpected result codes and unknown attempts do not settle or confirm.
+        assertFalse(acceptPinCallback(1, ShortcutContract.ACTION_PIN_RESULT, attempt.attemptId, callbacks))
+        assertFalse(acceptPinCallback(-2, ShortcutContract.ACTION_PIN_RESULT, attempt.attemptId, callbacks))
+        assertFalse(acceptPinCallback(0, ShortcutContract.ACTION_PIN_RESULT, "stale", callbacks))
         assertEquals(ShortcutPinPhase.REQUESTING, session.state.phase)
-        assertTrue(acceptPinCallback(true, ShortcutContract.ACTION_PIN_RESULT, attempt.attemptId, callbacks))
+        assertEquals(1, callbacks.pendingCount())
+        assertTrue(acceptPinCallback(0, ShortcutContract.ACTION_PIN_RESULT, attempt.attemptId, callbacks))
         assertEquals(ShortcutPinPhase.CONFIRMED, session.state.phase)
         assertEquals(0, callbacks.pendingCount())
+        // A duplicate delivery after confirmation is ignored.
+        assertFalse(acceptPinCallback(0, ShortcutContract.ACTION_PIN_RESULT, attempt.attemptId, callbacks))
+        assertEquals(ShortcutPinPhase.CONFIRMED, session.state.phase)
 
         publisher.status = PinRequestStatus.UNSUPPORTED
         session.start(ShortcutPinSpec(request, "Daily")) {}
@@ -299,10 +349,49 @@ class ManagerShortcutsTest {
         val session = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "match" })
         session.start(ShortcutPinSpec(request, "Daily")) {}
         val attempt = publisher.attempts.single()
-        assertFalse(acceptPinCallback(true, "wrong.action", attempt.attemptId, callbacks))
-        assertFalse(acceptPinCallback(true, ShortcutContract.ACTION_PIN_RESULT, null, callbacks))
-        assertFalse(acceptPinCallback(false, ShortcutContract.ACTION_PIN_RESULT, attempt.attemptId, callbacks))
+        assertFalse(acceptPinCallback(0, "wrong.action", attempt.attemptId, callbacks))
+        assertFalse(acceptPinCallback(-1, "wrong.action", attempt.attemptId, callbacks))
+        assertFalse(acceptPinCallback(0, ShortcutContract.ACTION_PIN_RESULT, null, callbacks))
+        assertFalse(acceptPinCallback(0, ShortcutContract.ACTION_PIN_RESULT, "   ", callbacks))
+        assertFalse(acceptPinCallback(0, ShortcutContract.ACTION_PIN_RESULT, "stale", callbacks))
+        assertFalse(acceptPinCallback(1, ShortcutContract.ACTION_PIN_RESULT, attempt.attemptId, callbacks))
         assertEquals(ShortcutPinPhase.REQUESTING, session.state.phase)
         assertEquals(1, callbacks.pendingCount())
+    }
+
+    @Test
+    fun standardMinusOneAndSamsungZeroBothConfirmOnceAndConsumeCleanup() {
+        val callbacks = ShortcutPinCallbacks()
+        val publisher = FakePublisher(callbacks = callbacks)
+
+        // Standard Activity.RESULT_OK (-1) approval confirms exactly once.
+        val standard = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "std" })
+        standard.start(ShortcutPinSpec(request, "Daily")) {}
+        val standardAttempt = publisher.attempts.single()
+        assertTrue(acceptPinCallback(-1, ShortcutContract.ACTION_PIN_RESULT, standardAttempt.attemptId, callbacks))
+        assertEquals(ShortcutPinPhase.CONFIRMED, standard.state.phase)
+        assertEquals(0, callbacks.pendingCount())
+        assertFalse(acceptPinCallback(-1, ShortcutContract.ACTION_PIN_RESULT, standardAttempt.attemptId, callbacks))
+
+        // Samsung approval (0) confirms exactly once and does not consume a newer attempt.
+        val samsung = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "ss" })
+        samsung.start(ShortcutPinSpec(request, "Daily")) {}
+        val samsungAttempt = publisher.attempts.last()
+        assertFalse(acceptPinCallback(0, ShortcutContract.ACTION_PIN_RESULT, standardAttempt.attemptId, callbacks))
+        assertEquals(ShortcutPinPhase.REQUESTING, samsung.state.phase)
+        assertTrue(acceptPinCallback(0, ShortcutContract.ACTION_PIN_RESULT, samsungAttempt.attemptId, callbacks))
+        assertEquals(ShortcutPinPhase.CONFIRMED, samsung.state.phase)
+        assertEquals(0, callbacks.pendingCount())
+        assertFalse(acceptPinCallback(0, ShortcutContract.ACTION_PIN_RESULT, samsungAttempt.attemptId, callbacks))
+
+        // After dismissal the registration is gone; a delivered callback is ignored.
+        val dismissed = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "gone" })
+        dismissed.start(ShortcutPinSpec(request, "Daily")) {}
+        val dismissedAttempt = publisher.attempts.last()
+        dismissed.dismiss()
+        assertEquals(0, callbacks.pendingCount())
+        assertFalse(acceptPinCallback(0, ShortcutContract.ACTION_PIN_RESULT, dismissedAttempt.attemptId, callbacks))
+        assertFalse(acceptPinCallback(-1, ShortcutContract.ACTION_PIN_RESULT, dismissedAttempt.attemptId, callbacks))
+        assertEquals(ShortcutPinPhase.IDLE, dismissed.state.phase)
     }
 }

@@ -1,0 +1,62 @@
+Pass 14 resume device transcript (redacted summary, 2026-12-22)
+============================================================
+Device serial R5CN102RCQZ; boot_id 12de1927-70bf-4ac7-9369-fd68154417ac; Enforcing.
+
+Install patched build 45 over pre-fix build 45:
+  before: versionCode=45 lastUpdateTime=2026-12-22 02:31:33
+          firstInstallTime=2026-12-19 23:03:41
+  adb install -r -t -> Success
+  after:  versionCode=45 lastUpdateTime=2026-12-22 07:12:56
+          firstInstallTime=2026-12-19 23:03:41
+  srmd PID 29761 unchanged; shizuku_server PID 2428 -> 9614 after restart.
+
+Shortcut test (pre-existing pinned shortcut removed first via launcher UI):
+  Fresh Pin -> Samsung "Add to Home screen?" -> Cancel:
+    UI: "Pinning wasn't confirmed. You can try again." with Pin enabled.
+    no new PIN_RESULT callback.
+  Retry Pin -> Add:
+    UI: "Shortcut pinned."
+    PIN_RESULT broadcast at 07:16:56.073 resultCode=0 delivered to
+    com.srm.manager.ui.ShortcutPinReceiver exported=false (1 delivery).
+    dumpsys shortcut: Pinned: phantomsu-webui-bindhosts.
+  Repeat Pin while already pinned -> Cancel:
+    PIN_RESULT resultCode=0 at 07:17:38.459 -> UI "Shortcut pinned.".
+  Repeat Pin -> Cancel again:
+    PIN_RESULT resultCode=0 at 07:19:29.402 -> UI "Shortcut pinned.".
+  Repeat Pin -> Back on prompt:
+    PIN_RESULT resultCode=0 (count 4) -> UI "Shortcut pinned.".
+    Callbacks arrived ~50 ms after prompt response, before 600 ms grace.
+  Late callback after dismissal: not forced (receiver not exported); unit-tested.
+
+WebUI/session:
+  bindhosts WebUI loaded.
+  gateway sessions -> count=1 3:2000:com.phantomsu.app
+  gateway close 3 -> closed=3; sessions count=0
+  close WebUI, reopen -> WebUI loaded; sessions count=2 (9,11)
+  after force-stop/relaunch -> sessions count=1 (9); later 15; final 0.
+
+Service unavailable/recovery:
+  killed shizuku_server 2428; relaunch:
+    "Shizuku is not running or not installed. Start Shizuku, then retry."
+    "Shizuku unavailable", counts "—", Kernel/Zygisk Unavailable.
+  /data/local/tmp/shizuku_starter -> shizuku_server PID 9614; relaunch:
+    Root session active, 3 superusers, 6 modules, Zygisk Injected, provider
+    zygisksu · 1.5.3 (880-22a1bf5-release).
+
+Settings/theme/process recreation:
+  Dark selected and applied; force-stop/relaunch -> Dark still selected.
+  Restored System selected. No crash.
+
+Cleanup:
+  Test shortcut removed via launcher long-press Remove only; no package-wide
+  reset. dumpsys shortcut: no Pinned PhantomSU shortcut; cmd shortcut
+  get-shortcuts returns none; unrelated home icons ChatGPT/Brave/My Files/Beacon.
+  Dialog closed.
+  Removed /data/local/tmp/psu-fixture.zip, ui.xml, hp.xml, hp2.xml.
+  No /sdcard/psu14-* files remained. Host temp psu-ui.xml removed.
+  Final: boot id unchanged, Enforcing, srmd 29761, shizuku_server 9614,
+  sessions count=0, 6 module dirs unchanged drwx-wxrwx (0737),
+  font_scale=1.3, accelerometer_rotation=1, user_rotation=0,
+  accessibility service unchanged; language English, theme System.
+  Deployed harness hashes unchanged: srmd 7e347ca9..., boot_hook 5ccde0d8...,
+  module_install 6163f369....

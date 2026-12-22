@@ -156,6 +156,7 @@ grep -q "noindexmod:[^ ]*:webroot" "$TMP/nilist.out" && bad "webroot flag set wi
 "$SRM" moduleinfo webmod >"$TMP/minfo.out" 2>&1 || bad "moduleinfo failed ($(cat "$TMP/minfo.out"))"
 grep -q "id=webmod state=enabled version=1.0%20beta versionCode=1 name=Web%20Mod" "$TMP/minfo.out" || bad "moduleinfo fields missing ($(cat "$TMP/minfo.out"))"
 grep -q "action=1 web=1" "$TMP/minfo.out" || bad "moduleinfo flags missing ($(cat "$TMP/minfo.out"))"
+grep -q " size=[0-9][0-9]* updatedAt=20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]T" "$TMP/minfo.out" || bad "moduleinfo metrics missing ($(cat "$TMP/minfo.out"))"
 "$SRM" disable webmod >/dev/null 2>&1 || bad "disable webmod failed"
 "$SRM" webroot webmod index.html >"$TMP/xweb6.out" 2>&1 && bad "webroot of disabled module was served"
 grep -q "module is disabled" "$TMP/xweb6.out" || bad "disabled webroot reason missing ($(cat "$TMP/xweb6.out"))"

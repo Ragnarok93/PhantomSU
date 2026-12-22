@@ -48,6 +48,19 @@ class ModuleWebUiBridgeTest {
     }
 
     @Test
+    fun sessionFailureIsMappedToActionableMessage() {
+        val localized = "Refresh SRM and open a manager session to manage packages."
+        val mapped = mapWebUiCommandResult(
+            CommandResult(1, "", ManagerController.SESSION_REQUIRED_ERROR),
+            localized,
+        )
+        assertEquals(localized, mapped.stderr)
+        assertEquals(1, mapped.exit)
+        val other = mapWebUiCommandResult(CommandResult(1, "", "permission denied"), localized)
+        assertEquals("permission denied", other.stderr)
+    }
+
+    @Test
     fun localPageCanUseBridge() {
         val context = RuntimeEnvironment.getApplication()
         val gateway = RecordingGateway()

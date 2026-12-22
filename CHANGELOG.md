@@ -1,6 +1,32 @@
 # Changelog
 
-## Unreleased (Release-Candidate working tree, based on `b844628`; eleventh pass uncommitted)
+## Unreleased (Release-Candidate working tree on `248e25b`; pass 14 uncommitted)
+
+### P1 — Shortcut pin callback result-code fix and pass-14 verification (fourteenth pass, 2026-12-22)
+
+- **Shortcut pin callback:** `ShortcutPinReceiver` passes the raw broadcast
+  result code; `acceptPinCallback` accepts standard `RESULT_OK` (-1) and the
+  observed Samsung One UI approval code 0 only for the expected action and a
+  registered, nonblank attempt. Consumption stays one-time; unknown, blank,
+  stale and wrong-action deliveries are ignored; the receiver stays
+  `exported=false`. `ManagerShortcutsTest` now has 14 tests.
+- **Verification:** patched build 45 (`PhantomSU-v0.1(45)-arm64-v8a-release.apk`,
+  4,406,991 bytes, SHA-256
+  `889dc2b640ccf2ae7318c8cba4e6b568c241cd8c80e7f722441d4ac6fd672477`,
+  debug signer `c5228023...`) built with `BUILD SUCCESSFUL in 20m 30s`, exit 0;
+  349 tests in 55 suites, 0 failures/errors/skipped; lint 0 errors/61 warnings/
+  9 hints; `:verifyS20Payload` passed. Device: fresh Cancel settled neutral,
+  Retry Pin showed "Shortcut pinned." with one code-0 callback; WebUI session
+  renewal, Shizuku recovery, theme persistence and cleanup checked. The
+  accompanying patch file was absent; edits were reconciled manually.
+- **Open:** module directory mode `0737` gives other read/list to all local uids
+  (isolated fixture confirmed; independent release blocker, not changed on
+  phone); repeat prompt Cancel/Back on an already-pinned shortcut still
+  delivers a Samsung code-0 callback and shows pinned; production signing,
+  provider metadata recovery/rollback and historical grant attribution remain
+  open. Evidence: `FINDINGS-pass14.md`.
+
+## Historical Unreleased (Release-Candidate working tree, based on `b844628`; eleventh pass uncommitted)
 
 ### P0/P1 — Manager shortcuts, shared package review, consent journal blocking and clean native candidate (eleventh pass, 2026-12-21)
 
@@ -340,3 +366,16 @@
 - Updated `README.md`, `README_ZH.md`, `BUILD-CHECKPOINT.md` and
   `docs/PARITY_MATRIX.md` to separate automated tests, historical device evidence
   and unverified current-build behavior.
+
+### Pass 15 — Repeat pin feedback and permission source correction
+
+- Shortcut pinning now checks the exact stable shortcut ID before submission.
+  A shortcut already reported pinned shows "Already pinned." and does not make
+  an automatic second request. An explicit retry can still request another
+  launcher prompt. Unknown pin state uses neutral wording.
+- Added `ShortcutPinPhase.ALREADY_PINNED` and localized "Already pinned." in
+  English and Simplified Chinese.
+- Source permission setting now uses mode `0770` with the daemon group for
+  module directories, modules root and bpf directory instead of `0737`/`0777`.
+  Existing device directories remain unchanged and still need migration.
+- Updated pass-15 findings, parity matrix, known issues and device checklist.
