@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.NativeProfileDocumentTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:34:42.983Z" hostname="workstation" time="0.486">
+  <properties/>
+  <testcase name="decoder rejects an unknown route id" classname="com.ghostlock.app.data.NativeProfileDocumentTest" time="0.333"/>
+  <testcase name="unknown route keys are ignored on decode" classname="com.ghostlock.app.data.NativeProfileDocumentTest" time="0.062"/>
+  <testcase name="unsigned values round trip exactly without clamping" classname="com.ghostlock.app.data.NativeProfileDocumentTest" time="0.001"/>
+  <testcase name="route section carries exactly the route's short keys" classname="com.ghostlock.app.data.NativeProfileDocumentTest" time="0.075"/>
+  <testcase name="signed values keep their two's complement bits" classname="com.ghostlock.app.data.NativeProfileDocumentTest" time="0.001"/>
+  <testcase name="header uses the agreed magic and version" classname="com.ghostlock.app.data.NativeProfileDocumentTest" time="0.0"/>
+  <testcase name="an oversized release is rejected before encoding" classname="com.ghostlock.app.data.NativeProfileDocumentTest" time="0.003"/>
+  <testcase name="optional fields are omitted while presence is carried by keys" classname="com.ghostlock.app.data.NativeProfileDocumentTest" time="0.001"/>
+  <testcase name="patch safe mode rewrites the meta entry" classname="com.ghostlock.app.data.NativeProfileDocumentTest" time="0.008"/>
+  <testcase name="decoder rejects a wrong version or magic" classname="com.ghostlock.app.data.NativeProfileDocumentTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

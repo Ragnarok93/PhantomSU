@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.ModuleCatalogTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:00:32.382Z" hostname="workstation" time="0.11">
+  <properties/>
+  <testcase name="deviceScopeIsExact" classname="com.srm.manager.data.ModuleCatalogTest" time="0.0"/>
+  <testcase name="cancellationDoesNotPublishFallbackData" classname="com.srm.manager.data.ModuleCatalogTest" time="0.002"/>
+  <testcase name="duplicateIdsInsideOneSourceKeepTheFirstEntry" classname="com.srm.manager.data.ModuleCatalogTest" time="0.001"/>
+  <testcase name="offlineAndInvalidResponsesPreserveLastGoodIndex" classname="com.srm.manager.data.ModuleCatalogTest" time="0.027"/>
+  <testcase name="acceptsUpstreamFieldsAndHonorsVisibility" classname="com.srm.manager.data.ModuleCatalogTest" time="0.003"/>
+  <testcase name="catalogFetchConnectsToValidatedAddressWhenDnsChanges" classname="com.srm.manager.data.ModuleCatalogTest" time="0.029"/>
+  <testcase name="streamLimitAlsoAppliesWithoutContentLength" classname="com.srm.manager.data.ModuleCatalogTest" time="0.002"/>
+  <testcase name="filteringHappensBeforeDeduplicationAcrossSources" classname="com.srm.manager.data.ModuleCatalogTest" time="0.009"/>
+  <testcase name="cacheWriteFailureKeepsLiveData" classname="com.srm.manager.data.ModuleCatalogTest" time="0.006"/>
+  <testcase name="defaultsAndSavedChoicesRoundTrip" classname="com.srm.manager.data.ModuleCatalogTest" time="0.002"/>
+  <testcase name="editedSourceDoesNotReuseCacheFromPreviousUrlAndStaleCacheKeepsAge" classname="com.srm.manager.data.ModuleCatalogTest" time="0.015"/>
+  <testcase name="errorIsDifferentFromEmpty" classname="com.srm.manager.data.ModuleCatalogTest" time="0.002"/>
+  <testcase name="normalizeAndRejectUnsafeInput" classname="com.srm.manager.data.ModuleCatalogTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

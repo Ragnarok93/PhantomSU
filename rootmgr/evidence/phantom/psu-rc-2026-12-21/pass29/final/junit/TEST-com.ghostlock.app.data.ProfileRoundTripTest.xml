@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.ProfileRoundTripTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:34:50.822Z" hostname="workstation" time="0.084">
+  <properties/>
+  <testcase name="route kind maps token and wire both ways" classname="com.ghostlock.app.data.ProfileRoundTripTest" time="0.001"/>
+  <testcase name="binary decode fully restores the document" classname="com.ghostlock.app.data.ProfileRoundTripTest" time="0.003"/>
+  <testcase name="multicast round trip exposes route semantics" classname="com.ghostlock.app.data.ProfileRoundTripTest" time="0.056"/>
+  <testcase name="fromValueMap builds the same authority as fromBinary" classname="com.ghostlock.app.data.ProfileRoundTripTest" time="0.001"/>
+  <testcase name="patch safe mode lands on the meta entry" classname="com.ghostlock.app.data.ProfileRoundTripTest" time="0.001"/>
+  <testcase name="corrupt magic and truncated payload are rejected" classname="com.ghostlock.app.data.ProfileRoundTripTest" time="0.001"/>
+  <testcase name="select round trip exposes waiter shift" classname="com.ghostlock.app.data.ProfileRoundTripTest" time="0.019"/>
+  <testcase name="unresolved route is rejected on decode" classname="com.ghostlock.app.data.ProfileRoundTripTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

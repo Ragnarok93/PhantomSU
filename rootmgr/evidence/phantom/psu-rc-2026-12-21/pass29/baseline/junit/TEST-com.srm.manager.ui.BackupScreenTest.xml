@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.BackupScreenTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:00:44.200Z" hostname="workstation" time="72.114">
+  <properties/>
+  <testcase name="recoveryOutcomeAndNoticeStringsAgree" classname="com.srm.manager.ui.BackupScreenTest" time="18.132"/>
+  <testcase name="slowImportShowsProgressAndBlocksCompetingActions" classname="com.srm.manager.ui.BackupScreenTest" time="36.511"/>
+  <testcase name="importCancellationLeavesSettingsUnchanged" classname="com.srm.manager.ui.BackupScreenTest" time="0.782"/>
+  <testcase name="emptyDocumentDoesNotSelectAllSections" classname="com.srm.manager.ui.BackupScreenTest" time="1.735"/>
+  <testcase name="recoveredJournalRestoresOnceAndDoesNotReplayOnRestart" classname="com.srm.manager.ui.BackupScreenTest" time="0.989"/>
+  <testcase name="staleAppearancePreviewPreservesNewerValueUntilReviewedAgain" classname="com.srm.manager.ui.BackupScreenTest" time="2.896"/>
+  <testcase name="importWithUnreadableJournalFailsWithoutSuccessToast" classname="com.srm.manager.ui.BackupScreenTest" time="1.097"/>
+  <testcase name="unreadableJournalShowsErrorWithoutToastOrSettingsChange" classname="com.srm.manager.ui.BackupScreenTest" time="0.56"/>
+  <testcase name="unrelatedChangeDoesNotInvalidateSelectedSection" classname="com.srm.manager.ui.BackupScreenTest" time="0.45"/>
+  <testcase name="managerRecoveryNoticesMatchBackupScreen" classname="com.srm.manager.ui.BackupScreenTest" time="0.982"/>
+  <testcase name="chineseRecoveryNoticeStringsAgree" classname="com.srm.manager.ui.BackupScreenTest" time="0.613"/>
+  <testcase name="slowRecoveryShowsProgressOffMainThreadAndBlocksActions" classname="com.srm.manager.ui.BackupScreenTest" time="0.67"/>
+  <testcase name="appearanceRestoreBumpsRevisionAndRefreshesHostTheme" classname="com.srm.manager.ui.BackupScreenTest" time="1.039"/>
+  <testcase name="remountWithOpenPreviewDoesNotLaunchImportAgain" classname="com.srm.manager.ui.BackupScreenTest" time="1.277"/>
+  <testcase name="unreadableJournalShowsErrorInSimplifiedChinese" classname="com.srm.manager.ui.BackupScreenTest" time="0.664"/>
+  <testcase name="selectiveAppearanceRestoreUpdatesAppearanceOnlyAndShowsToast" classname="com.srm.manager.ui.BackupScreenTest" time="3.411"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

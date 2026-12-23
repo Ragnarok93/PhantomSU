@@ -4,7 +4,17 @@ Reference: KernelSU-Next v3.4.2 Manager and supported Jailbreak Mode behavior.
 Target: Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13,
 kernel `4.19.113-27095354`, locked bootloader, temporary sessions.
 
-## Current status after pass 28
+## Current status after pass 29
+
+**Partial Manager acceptance. Internal distribution only.** [Pass 29 findings](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass29.md) · [Pass 29 assignment](qa/PhantomSU-Pass-29-Engineering-Prompt.md)
+
+| Area | What changed | Evidence still needed |
+| --- | --- | --- |
+| Settings | Added offline coverage for a pending export picker result delivered after activity recreation; recovery is released first and the recovered snapshot is written once. Cancellation and provider write failure never report success. Same-count repository config changes invalidate preview with localized error, preserve newer config, and source-only re-import restores only sources. Large-font English and Simplified Chinese empty and stale-review states stay usable. | Physical interruption/recovery, physical process loss and real device UI. |
+| UI verification | `BackupScreenLifecycleTest` uses `ActivityScenario` activity recreation during slow write and pending result, distinct from composable removal; UI settles with one document request/write. | Approved current-source debuggable host+test pair; real Samsung launcher, TalkBack, secure-lock authentication, rotation and physical 2.0 font. |
+| Report coverage | Current local reports: 388 tests in 60 suites, 0 failures/errors/skips; all 31 required pass-27 methods once; lint 0 errors/70 warnings/9 hints with no rule/message delta from same-environment baseline. Checker gate remains 378/59/31; seven new methods listed separately. | Full end-to-end acceptance, production upgrade and unresolved issues below. |
+
+## Historical status after pass 28
 
 **Partial Manager acceptance. Internal distribution only.** [Pass 28 findings](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass28.md) · [Pass 29 handoff](qa/PhantomSU-Pass-29-Engineering-Prompt.md)
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.CatalogMetadataTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:00:23.391Z" hostname="workstation" time="0.397">
+  <properties/>
+  <testcase name="missingMetadataStaysAbsentInsteadOfGuessed" classname="com.srm.manager.data.CatalogMetadataTest" time="0.046"/>
+  <testcase name="versionComparisonHandlesNumericSegments" classname="com.srm.manager.data.CatalogMetadataTest" time="0.001"/>
+  <testcase name="sortsByStarsAndVersion" classname="com.srm.manager.data.CatalogMetadataTest" time="0.339"/>
+  <testcase name="parsesReleaseMetadataAndValidatedLinks" classname="com.srm.manager.data.CatalogMetadataTest" time="0.008"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

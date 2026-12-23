@@ -1,0 +1,12 @@
+Pass 29 focused methods, each present once with a successful result
+
+com.srm.manager.ui.BackupScreenTest
+- emptyBackupAndStaleReviewAreUsableAtLargeFontInEnglish
+- emptyBackupAndStaleReviewAreUsableAtLargeFontInSimplifiedChinese
+- exportCancellationWritesNothing
+- exportWriteFailureNeverReportsSuccess
+- staleRepositoryPreviewKeepsNewerConfigAndReimportRestoresOnlySources
+
+com.srm.manager.ui.BackupScreenLifecycleTest
+- activityRecreationDuringSlowWriteSettlesWithoutExtraDocumentRequestOrWrite
+- exportResultAfterActivityRecreationQueuesBehindRecoveryAndWritesRecoveredSnapshotOnce

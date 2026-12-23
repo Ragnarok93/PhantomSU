@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.LocalPackageNameTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:01:59.661Z" hostname="workstation" time="2.225">
+  <properties/>
+  <testcase name="queryFailureFallsBackAndCursorIsClosedOnEveryPath" classname="com.srm.manager.ui.LocalPackageNameTest" time="0.728"/>
+  <testcase name="cancellationIsPreserved" classname="com.srm.manager.ui.LocalPackageNameTest" time="0.224"/>
+  <testcase name="inaccessibleStreamFailureClosesStreamAndIsReported" classname="com.srm.manager.ui.LocalPackageNameTest" time="0.245"/>
+  <testcase name="absentMetadataFallsBackToRecognizableFilenameOrNull" classname="com.srm.manager.ui.LocalPackageNameTest" time="0.25"/>
+  <testcase name="duplicateUnicodeAndLongNamesArePreservedForPresentation" classname="com.srm.manager.ui.LocalPackageNameTest" time="0.28"/>
+  <testcase name="providerDisplayNameIsPreferredForDownloadsAndSecondProvider" classname="com.srm.manager.ui.LocalPackageNameTest" time="0.187"/>
+  <testcase name="rawDocumentIdsAreNeverPresentedAsNames" classname="com.srm.manager.ui.LocalPackageNameTest" time="0.183"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

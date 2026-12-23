@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.SparseOverrideConversionTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-23T13:59:54.164Z" hostname="workstation" time="0.001">
+  <properties/>
+  <testcase name="sparse override keeps only its own fields" classname="com.ghostlock.app.data.SparseOverrideConversionTest" time="0.001"/>
+  <testcase name="empty override map stays empty" classname="com.ghostlock.app.data.SparseOverrideConversionTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

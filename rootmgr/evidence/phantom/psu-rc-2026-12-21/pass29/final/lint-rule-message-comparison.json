@@ -1,0 +1,425 @@
+{
+  "baseline": {
+    "total": 79,
+    "errors": 0,
+    "warnings": 70,
+    "hints": 9,
+    "by_id": {
+      "ApplySharedPref": 2,
+      "AutoboxingStateCreation": 9,
+      "GradleDependency": 8,
+      "NewerVersionAvailable": 2,
+      "PluralsCandidate": 19,
+      "SetJavaScriptEnabled": 1,
+      "TypographyDashes": 6,
+      "UnusedResources": 1,
+      "UseKtx": 31
+    },
+    "by_rule_message": [
+      {
+        "id": "ApplySharedPref",
+        "severity": "warning",
+        "message": "Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background",
+        "count": 2
+      },
+      {
+        "id": "AutoboxingStateCreation",
+        "severity": "hint",
+        "message": "Prefer `mutableIntStateOf` instead of `mutableStateOf`",
+        "count": 5
+      },
+      {
+        "id": "AutoboxingStateCreation",
+        "severity": "hint",
+        "message": "Prefer `mutableLongStateOf` instead of `mutableStateOf`",
+        "count": 4
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "A newer version of androidx.activity:activity-compose than 1.13.0 is available: 1.13.1",
+        "count": 1
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "A newer version of androidx.compose.material3:material3 than 1.3.2 is available: 1.5.0",
+        "count": 1
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "A newer version of androidx.compose.runtime:runtime-saveable than 1.12.1 is available: 1.13.1",
+        "count": 1
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "A newer version of androidx.compose.ui:ui-test-junit4 than 1.12.1 is available: 1.13.1",
+        "count": 2
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "A newer version of androidx.compose.ui:ui-test-manifest than 1.12.1 is available: 1.13.1",
+        "count": 1
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "A newer version of androidx.test.ext:junit than 1.2.1 is available: 1.3.0",
+        "count": 1
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "Upgrade `androidx.compose.foundation` for keyboard and mouse support",
+        "count": 1
+      },
+      {
+        "id": "NewerVersionAvailable",
+        "severity": "warning",
+        "message": "A newer version of com.typesafe:config than 1.4.9 is available: 1.4.10",
+        "count": 1
+      },
+      {
+        "id": "NewerVersionAvailable",
+        "severity": "warning",
+        "message": "A newer version of org.robolectric:robolectric than 4.17 is available: 4.18.1",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"already\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"characters\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"configured\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"failed\"): This should probably be a plural rather than a string",
+        "count": 2
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"keys\"): This should probably be a plural rather than a string",
+        "count": 2
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"lines\"): This should probably be a plural rather than a string",
+        "count": 2
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"matching\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"modules\"): This should probably be a plural rather than a string",
+        "count": 3
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"opened\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"ready\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"seconds\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"templates\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"with\"): This should probably be a plural rather than a string",
+        "count": 2
+      },
+      {
+        "id": "SetJavaScriptEnabled",
+        "severity": "warning",
+        "message": "Using `setJavaScriptEnabled` can introduce XSS vulnerabilities into your application, review carefully",
+        "count": 1
+      },
+      {
+        "id": "TypographyDashes",
+        "severity": "warning",
+        "message": "Replace \"-\" with an \"en dash\" character (–, &#8211;) ?",
+        "count": 6
+      },
+      {
+        "id": "UnusedResources",
+        "severity": "warning",
+        "message": "The resource `R.string.run_blocked_shizuku` appears to be unused",
+        "count": 1
+      },
+      {
+        "id": "UseKtx",
+        "severity": "warning",
+        "message": "Use the KTX extension function `SharedPreferences.edit` instead?",
+        "count": 26
+      },
+      {
+        "id": "UseKtx",
+        "severity": "warning",
+        "message": "Use the KTX extension function `String.toUri` instead?",
+        "count": 3
+      },
+      {
+        "id": "UseKtx",
+        "severity": "warning",
+        "message": "Use the KTX function `createBitmap` instead?",
+        "count": 2
+      }
+    ]
+  },
+  "final": {
+    "total": 79,
+    "errors": 0,
+    "warnings": 70,
+    "hints": 9,
+    "by_id": {
+      "ApplySharedPref": 2,
+      "AutoboxingStateCreation": 9,
+      "GradleDependency": 8,
+      "NewerVersionAvailable": 2,
+      "PluralsCandidate": 19,
+      "SetJavaScriptEnabled": 1,
+      "TypographyDashes": 6,
+      "UnusedResources": 1,
+      "UseKtx": 31
+    },
+    "by_rule_message": [
+      {
+        "id": "ApplySharedPref",
+        "severity": "warning",
+        "message": "Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background",
+        "count": 2
+      },
+      {
+        "id": "AutoboxingStateCreation",
+        "severity": "hint",
+        "message": "Prefer `mutableIntStateOf` instead of `mutableStateOf`",
+        "count": 5
+      },
+      {
+        "id": "AutoboxingStateCreation",
+        "severity": "hint",
+        "message": "Prefer `mutableLongStateOf` instead of `mutableStateOf`",
+        "count": 4
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "A newer version of androidx.activity:activity-compose than 1.13.0 is available: 1.13.1",
+        "count": 1
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "A newer version of androidx.compose.material3:material3 than 1.3.2 is available: 1.5.0",
+        "count": 1
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "A newer version of androidx.compose.runtime:runtime-saveable than 1.12.1 is available: 1.13.1",
+        "count": 1
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "A newer version of androidx.compose.ui:ui-test-junit4 than 1.12.1 is available: 1.13.1",
+        "count": 2
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "A newer version of androidx.compose.ui:ui-test-manifest than 1.12.1 is available: 1.13.1",
+        "count": 1
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "A newer version of androidx.test.ext:junit than 1.2.1 is available: 1.3.0",
+        "count": 1
+      },
+      {
+        "id": "GradleDependency",
+        "severity": "warning",
+        "message": "Upgrade `androidx.compose.foundation` for keyboard and mouse support",
+        "count": 1
+      },
+      {
+        "id": "NewerVersionAvailable",
+        "severity": "warning",
+        "message": "A newer version of com.typesafe:config than 1.4.9 is available: 1.4.10",
+        "count": 1
+      },
+      {
+        "id": "NewerVersionAvailable",
+        "severity": "warning",
+        "message": "A newer version of org.robolectric:robolectric than 4.17 is available: 4.18.1",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"already\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"characters\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"configured\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"failed\"): This should probably be a plural rather than a string",
+        "count": 2
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"keys\"): This should probably be a plural rather than a string",
+        "count": 2
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"lines\"): This should probably be a plural rather than a string",
+        "count": 2
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"matching\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"modules\"): This should probably be a plural rather than a string",
+        "count": 3
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"opened\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"ready\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"seconds\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"templates\"): This should probably be a plural rather than a string",
+        "count": 1
+      },
+      {
+        "id": "PluralsCandidate",
+        "severity": "warning",
+        "message": "Formatting %d followed by words (\"with\"): This should probably be a plural rather than a string",
+        "count": 2
+      },
+      {
+        "id": "SetJavaScriptEnabled",
+        "severity": "warning",
+        "message": "Using `setJavaScriptEnabled` can introduce XSS vulnerabilities into your application, review carefully",
+        "count": 1
+      },
+      {
+        "id": "TypographyDashes",
+        "severity": "warning",
+        "message": "Replace \"-\" with an \"en dash\" character (–, &#8211;) ?",
+        "count": 6
+      },
+      {
+        "id": "UnusedResources",
+        "severity": "warning",
+        "message": "The resource `R.string.run_blocked_shizuku` appears to be unused",
+        "count": 1
+      },
+      {
+        "id": "UseKtx",
+        "severity": "warning",
+        "message": "Use the KTX extension function `SharedPreferences.edit` instead?",
+        "count": 26
+      },
+      {
+        "id": "UseKtx",
+        "severity": "warning",
+        "message": "Use the KTX extension function `String.toUri` instead?",
+        "count": 3
+      },
+      {
+        "id": "UseKtx",
+        "severity": "warning",
+        "message": "Use the KTX function `createBitmap` instead?",
+        "count": 2
+      }
+    ]
+  },
+  "delta": {
+    "total": 0,
+    "errors": 0,
+    "warnings": 0,
+    "hints": 0,
+    "by_id_added": [],
+    "by_id_removed": [],
+    "added_rule_message": [],
+    "removed_rule_message": [],
+    "changed_rule_message_counts": [],
+    "rule_message_match": true,
+    "by_id_match": true
+  }
+}

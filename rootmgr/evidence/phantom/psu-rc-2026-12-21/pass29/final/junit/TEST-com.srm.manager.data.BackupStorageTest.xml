@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.BackupStorageTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:34:54.948Z" hostname="workstation" time="16.019">
+  <properties/>
+  <testcase name="interruptedAppearanceRestoreBlocksReplacementAndRecoversOnlyOnce" classname="com.srm.manager.data.BackupStorageTest" time="14.908"/>
+  <testcase name="corruptJournalSurvivesRecoveryAndNewImport" classname="com.srm.manager.data.BackupStorageTest" time="0.331"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

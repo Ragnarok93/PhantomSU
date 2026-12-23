@@ -1,0 +1,16 @@
+Pass 29 Actions results on code commit 3d119f1f2fb81acbb3a30a3b93e783fea8283947
+
+Manager checks (non-release)
+- Run: 51358791400
+- URL: https://github.com/Ragnarok93/PhantomSU/actions/runs/51358791400
+- Status: completed, success
+- Jobs: Manager checks (no signing) success; Optimized nonproduction Manager smoke (debug-signed, not distributable) success
+- Artifacts recorded by the API: nonproduction smoke APK, unit test HTML report, lint HTML/XML reports, report-check JSON, JUnit XML
+
+Build PhantomSU APK
+- Run: 51358791481
+- URL: https://github.com/Ragnarok93/PhantomSU/actions/runs/51358791481
+- Status: completed, failure
+- Failed step: Non-release Manager checks (exit code 1; step ran about 23 seconds)
+- No non-release Manager reports artifact was created. Public unauthenticated API access does not expose the step log.
+- No workflow file was changed and no automatic retry was issued. The installed Manager is unchanged; no release was published.

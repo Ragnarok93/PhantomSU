@@ -1,0 +1,69 @@
+{
+  "status": "PASS",
+  "junit": {
+    "files": 60,
+    "suites": 60,
+    "tests": 388,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "required_methods": {
+      "corruptJournalDoesNotDestroyNewerSettingsAndReportsManualGuidance": 1,
+      "corruptOrEmptyJournalIsReportedAndNotSilentlyIgnored": 1,
+      "failedWriteRollsBackEveryAttemptedSectionIncludingTheFailure": 1,
+      "interruptedRecoveryAndFailedRollbackKeepJournalUntilExplicitRetryCommits": 1,
+      "interruptionAfterEachSectionLeavesCompletePreviousSnapshotOnRestart": 1,
+      "journalRoundTripsAndDetectsCorruption": 1,
+      "rollbackExceptionKeepsOriginalAndRecoveryCanResumeAfterAnotherFailure": 1,
+      "selectiveRestoreCommitsOnlySelectedSectionAndDoesNotReplay": 1,
+      "silentDeleteFailureCannotCommitOrReplaceTheRecoverySnapshot": 1,
+      "unconfirmedJournalWriteStopsBeforeAnyPreferenceChange": 1,
+      "unreadableOrMalformedJournalBlocksImportBeforeAnyWrite": 1,
+      "corruptJournalSurvivesRecoveryAndNewImport": 1,
+      "interruptedAppearanceRestoreBlocksReplacementAndRecoversOnlyOnce": 1,
+      "appearanceRestoreBumpsRevisionAndRefreshesHostTheme": 1,
+      "chineseRecoveryNoticeStringsAgree": 1,
+      "importCancellationLeavesSettingsUnchanged": 1,
+      "importWithUnreadableJournalFailsWithoutSuccessToast": 1,
+      "managerRecoveryNoticesMatchBackupScreen": 1,
+      "recoveredJournalRestoresOnceAndDoesNotReplayOnRestart": 1,
+      "recoveryOutcomeAndNoticeStringsAgree": 1,
+      "remountWithOpenPreviewDoesNotLaunchImportAgain": 1,
+      "selectiveAppearanceRestoreUpdatesAppearanceOnlyAndShowsToast": 1,
+      "slowImportShowsProgressAndBlocksCompetingActions": 1,
+      "slowRecoveryShowsProgressOffMainThreadAndBlocksActions": 1,
+      "unreadableJournalShowsErrorInSimplifiedChinese": 1,
+      "unreadableJournalShowsErrorWithoutToastOrSettingsChange": 1,
+      "delayedCallbackArmsSecondRetry": 1,
+      "iconRowExposesSwitchStateAndAnnouncesPinFeedback": 1,
+      "lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt": 1,
+      "timeoutArmsSecondRetry": 1,
+      "hostRendersContent": 1
+    }
+  },
+  "lint": {
+    "total": 79,
+    "errors": 0,
+    "warnings": 70,
+    "hints": 9,
+    "by_id": {
+      "ApplySharedPref": 2,
+      "GradleDependency": 8,
+      "NewerVersionAvailable": 2,
+      "PluralsCandidate": 19,
+      "SetJavaScriptEnabled": 1,
+      "AutoboxingStateCreation": 9,
+      "UnusedResources": 1,
+      "TypographyDashes": 6,
+      "UseKtx": 31
+    }
+  },
+  "lint_delta": {
+    "warnings": 0,
+    "hints": 0,
+    "added_issue_ids": [],
+    "removed_issue_ids": [],
+    "added_locations": [],
+    "removed_locations": []
+  }
+}

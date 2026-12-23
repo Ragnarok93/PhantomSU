@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.ui.OnboardingTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-23T13:59:58.313Z" hostname="workstation" time="0.05">
+  <properties/>
+  <testcase name="materiallyRevisedWarningsRequireNewAcknowledgement" classname="com.ghostlock.app.ui.OnboardingTest" time="0.039"/>
+  <testcase name="completedOnboardingDoesNotPromptAgain" classname="com.ghostlock.app.ui.OnboardingTest" time="0.0"/>
+  <testcase name="freshInstallShowsOnboarding" classname="com.ghostlock.app.ui.OnboardingTest" time="0.0"/>
+  <testcase name="upgradeFromVersionWithoutAcknowledgementShowsOnboarding" classname="com.ghostlock.app.ui.OnboardingTest" time="0.0"/>
+  <testcase name="legacySeenKeyIsHonouredAsVersionOne" classname="com.ghostlock.app.ui.OnboardingTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

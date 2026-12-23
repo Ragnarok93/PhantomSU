@@ -18,6 +18,12 @@ The standalone `PhantomSU-Device-Preflight.py` remains a comparison tool. Withou
 
 See [findings](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass28.md) and [local handoff](qa/PhantomSU-Pass-29-Engineering-Prompt.md).
 
+## Pass 29 note (2026-12-23, source `3d119f1`)
+
+- No phone command, preflight rerun, install, removal, data clear, key, launcher or settings change. Installed Manager remains build 45. First missing prerequisite reported once: authorized current-source debuggable Manager host APK and matching test APK for the SM-G986U1 pair; `RUN_APPROVED_UI_TESTS`, `DEVICE_SERIAL`, expected digests/version, `TEST_APK` and `TARGET_AVD` remain unset.
+- Host verification: baseline 381 tests/59 suites, lint 0 errors/70 warnings/9 hints; final source `3d119f1` `:app:testDebugUnitTest :app:lintDebug :app:compileReleaseKotlin` successful, 388 tests in 60 suites (0 failures/errors/skips), lint 0 errors/70 warnings/9 hints and no rule/message delta; current checker PASS; WSL Python suites 16 and 5 tests pass. New tests cover queued export after activity recreation, cancellation/write failure, same-count repository stale preview and source-only re-import, large-font English/Simplified Chinese states. Activity recreation is not process death.
+- Still open with the first prerequisite: approved exact-pair instrumentation, real Samsung launcher, TalkBack, secure-lock authentication, rotation, physical 2.0 font, physical process loss, production signing/upgrade continuity, provider recovery, directory migration and historical grant attribution.
+
 ## Pass 27 note (2026-12-23, source `aa1ea32`)
 
 - Read-only phone inventory only: SM-G986U1, Android 13 (API 33), user 0,

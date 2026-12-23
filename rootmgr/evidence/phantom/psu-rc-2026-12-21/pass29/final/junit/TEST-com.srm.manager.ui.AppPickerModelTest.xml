@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.AppPickerModelTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:35:25.992Z" hostname="workstation" time="0.098">
+  <properties/>
+  <testcase name="disabledAndUnsupportedPackagesAreExcludedWithCounts" classname="com.srm.manager.ui.AppPickerModelTest" time="0.044"/>
+  <testcase name="duplicateLabelsMultipleActivitiesAndMissingMetadataStayDistinctAndSingle" classname="com.srm.manager.ui.AppPickerModelTest" time="0.0"/>
+  <testcase name="pickerWorksWithZeroAuthorizationHistory" classname="com.srm.manager.ui.AppPickerModelTest" time="0.001"/>
+  <testcase name="searchMatchesLabelMixedCasePartialAndExactPackageOnce" classname="com.srm.manager.ui.AppPickerModelTest" time="0.001"/>
+  <testcase name="sharedUidAppWithNoAuthorizationIsDiscoverableOnce" classname="com.srm.manager.ui.AppPickerModelTest" time="0.001"/>
+  <testcase name="packageQueryFailureIsAnErrorAndRecoversOnRetry" classname="com.srm.manager.ui.AppPickerModelTest" time="0.022"/>
+  <testcase name="restrictiveSavedFilterIsVisibleAndResetRestoresList" classname="com.srm.manager.ui.AppPickerModelTest" time="0.025"/>
+  <testcase name="refreshedPackageStateReplacesStaleEntries" classname="com.srm.manager.ui.AppPickerModelTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

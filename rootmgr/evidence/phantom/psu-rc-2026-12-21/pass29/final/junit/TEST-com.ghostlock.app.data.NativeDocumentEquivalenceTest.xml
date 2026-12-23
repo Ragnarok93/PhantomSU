@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.NativeDocumentEquivalenceTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:34:41.461Z" hostname="workstation" time="1.468">
+  <properties/>
+  <testcase name="builtin native documents match the frozen golden" classname="com.ghostlock.app.data.NativeDocumentEquivalenceTest" time="1.386"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

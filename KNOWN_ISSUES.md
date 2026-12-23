@@ -1,5 +1,13 @@
 # Known issues and release blockers
 
+## Pass 29 release status
+
+**Internal only.** See the [verification report](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass29.md) and [physical UI checklist](docs/DEVICE_VALIDATION_CHECKLIST.md#pass-28-physical-ui-runner).
+
+- Host checks pass on source `3d119f1`: 388 tests in 60 suites, 0 failures/errors/skips; lint 0 errors / 70 warnings / 9 hints with no rule-and-message change from the local baseline; current checker PASS with all 31 required methods once; both WSL Python suites pass.
+- Seven focused backup tests close the pass-29 offline gaps: queued export result after activity recreation writes the recovered snapshot once; export cancellation and provider write failure never report success; same-count repository stale preview stays localized, preserves newer config and permits source-only re-import; large-font English and Simplified Chinese empty/stale states remain usable. Activity recreation uses real host activity recreation in Robolectric, not composable removal or process death.
+- First missing input remains an authorized current-source debuggable Manager host APK and matching test APK. Installed build 45 is unchanged (version 45, not debuggable, no debug test activity); the pass-27 test APK is from older source `aa1ea32`. No phone changes or instrumentation ran. Real launcher, TalkBack, secure-lock authentication, rotation, physical 2.0 font, physical process loss, production signing/upgrade continuity, provider recovery, directory migration and historical grant attribution remain open. No release was published.
+
 ## Pass 28 release status
 
 **Internal only.** See the [verification report](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass28.md) and [physical UI checklist](docs/DEVICE_VALIDATION_CHECKLIST.md#pass-28-physical-ui-runner).
