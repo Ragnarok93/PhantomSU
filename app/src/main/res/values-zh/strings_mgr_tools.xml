@@ -355,6 +355,7 @@
     <string name="mgr_audit_unavailable">服务断开连接时无法查看审计日志。</string>
     <string name="mgr_audit_empty">没有可见的审计记录。</string>
     <string name="mgr_audit_export_cancelled">已取消导出审计日志。</string>
+    <string name="mgr_audit_save_interrupted">导出审计日志已中断。请重新导出。</string>
     <string name="mgr_audit_open_failed">无法打开所选文件。</string>
     <string name="mgr_audit_saved">已保存审计日志。</string>
     <string name="mgr_audit_save_failed">无法保存审计日志：%1$s</string>

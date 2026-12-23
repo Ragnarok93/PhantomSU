@@ -364,6 +364,7 @@
     <string name="mgr_audit_unavailable">Audit log unavailable while the service is disconnected.</string>
     <string name="mgr_audit_empty">No audit records visible.</string>
     <string name="mgr_audit_export_cancelled">Audit export cancelled.</string>
+    <string name="mgr_audit_save_interrupted">Audit export was interrupted. Export again to save a fresh copy.</string>
     <string name="mgr_audit_open_failed">Could not open the selected file.</string>
     <string name="mgr_audit_saved">Audit log saved.</string>
     <string name="mgr_audit_save_failed">Could not save audit log: %1$s</string>

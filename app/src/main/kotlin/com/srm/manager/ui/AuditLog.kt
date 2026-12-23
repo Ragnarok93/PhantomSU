@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -34,8 +36,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -59,6 +63,11 @@ import com.srm.manager.data.filterAuditEvents
 import com.srm.manager.data.parseAuditDate
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 private fun auditCategoryLabel(category: AuditCategory): String = stringResource(
@@ -71,20 +80,21 @@ private fun auditCategoryLabel(category: AuditCategory): String = stringResource
 )
 
 @Composable
-internal fun AuditLog(snapshot: ManagerSnapshot) {
+internal fun AuditLog(snapshot: ManagerSnapshot, ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
     PhantomGroup(stringResource(R.string.mgr_audit_title)) {
         when {
             snapshot.serviceDown -> Text(stringResource(R.string.mgr_audit_unavailable))
             snapshot.audit.isEmpty() -> Text(stringResource(R.string.mgr_audit_empty))
-            else -> AuditRecords(snapshot.audit)
+            else -> AuditRecords(snapshot.audit, ioDispatcher)
         }
     }
 }
 
 @Composable
-private fun AuditRecords(records: List<AuditEntry>) {
+private fun AuditRecords(records: List<AuditEntry>, ioDispatcher: CoroutineDispatcher) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
 
     val retentionDays = remember(context) { ManagerSettingsStore(context).settings.auditRetentionDays }
     var query by rememberSaveable { mutableStateOf("") }
@@ -99,28 +109,47 @@ private fun AuditRecords(records: List<AuditEntry>) {
     var inspecting by remember(records) { mutableStateOf<AuditEntry?>(null) }
     var pendingExport by remember { mutableStateOf<String?>(null) }
     var exportNotice by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
     val nowSeconds = remember(records) { System.currentTimeMillis() / 1000L }
 
     fun handleExport(uri: Uri?) {
         val text = pendingExport
         pendingExport = null
-        if (uri == null) {
-            exportNotice = resources.getString(R.string.mgr_audit_export_cancelled)
-        } else if (text != null) {
-            exportNotice = runCatching {
-                context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
-                    output.write(text.toByteArray(Charsets.UTF_8))
-                    output.flush()
-                } ?: error(resources.getString(R.string.mgr_audit_open_failed))
-            }.fold(
-                onSuccess = { resources.getString(R.string.mgr_audit_saved) },
-                onFailure = { error ->
-                    resources.getString(
-                        R.string.mgr_audit_save_failed,
-                        error.message ?: resources.getString(R.string.mgr_audit_write_failed),
+        when {
+            uri == null -> exportNotice = resources.getString(R.string.mgr_audit_export_cancelled)
+            text == null -> exportNotice = resources.getString(R.string.mgr_audit_save_interrupted)
+            else -> {
+                val openFailed = resources.getString(R.string.mgr_audit_open_failed)
+                val writeFailed = resources.getString(R.string.mgr_audit_write_failed)
+                val saved = resources.getString(R.string.mgr_audit_saved)
+                saving = true
+                scope.launch {
+                    val outcome = try {
+                        Result.success(
+                            withContext(ioDispatcher) {
+                                context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
+                                    output.write(text.toByteArray(Charsets.UTF_8))
+                                    output.flush()
+                                } ?: error(openFailed)
+                            },
+                        )
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (error: Exception) {
+                        Result.failure(error)
+                    }
+                    saving = false
+                    exportNotice = outcome.fold(
+                        onSuccess = { saved },
+                        onFailure = { error ->
+                            resources.getString(
+                                R.string.mgr_audit_save_failed,
+                                error.message ?: writeFailed,
+                            )
+                        },
                     )
-                },
-            )
+                }
+            }
         }
     }
     val textExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> handleExport(uri) }
@@ -250,6 +279,19 @@ private fun AuditRecords(records: List<AuditEntry>) {
     )
     exportNotice?.let { notice ->
         Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    }
+    if (saving) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            Text(
+                stringResource(R.string.mgr_action_working),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(onClick = { newestFirst = !newestFirst }, modifier = Modifier.weight(1f)) {
