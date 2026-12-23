@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.ui.ManagerLockGateTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-23T16:12:34.192Z" hostname="workstation" time="10.861">
+  <properties/>
+  <testcase name="stopAtElapsedZeroStillCountsForRelock" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="0.776"/>
+  <testcase name="shortChineseWindowKeepsUnlockReachableAndAnnouncesError" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="1.121"/>
+  <testcase name="shortWindowKeepsUnlockReachableAndAnnouncesError" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="0.541"/>
+  <testcase name="promptCancellationDoesNotDisturbRetryAndBusyFeedbackSettles" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="0.627"/>
+  <testcase name="relockElapsedBoundariesMatchSupportedChoices" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="0.273"/>
+  <testcase name="immediateRelockLocksOnStop" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="0.435"/>
+  <testcase name="cancellationInvalidatesOwnershipBeforeCallbacksAndRetry" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="0.28"/>
+  <testcase name="largeFontLockedScreenInEnglishKeepsHeadingSingleActionAndLongErrorAccessible" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="0.658"/>
+  <testcase name="largeFontLockedScreenInSimplifiedChineseKeepsHeadingSingleActionAndLongErrorAccessible" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="0.482"/>
+  <testcase name="removingGatePreservesExistingWindowPrivacy" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="2.358"/>
+  <testcase name="repeatedStopsKeepEarliestStopAndRelockAtTimeoutBoundary" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="0.414"/>
+  <testcase name="removingGateRestoresWindowWithoutExposingContentWhileLocked" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="2.339"/>
+  <testcase name="fiveMinuteRelockStaysUnlockedJustBeforeBoundaryAndLocksAtBoundary" classname="com.ghostlock.app.ui.ManagerLockGateTest" time="0.442"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.ManagerRepositoryStartTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T16:12:51.536Z" hostname="workstation" time="0.584">
+  <properties/>
+  <testcase name="harnessDeploymentFailureStopsBeforeServiceStart" classname="com.srm.manager.data.ManagerRepositoryStartTest" time="0.373"/>
+  <testcase name="startCommandIsTheProvenColdStartLine" classname="com.srm.manager.data.ManagerRepositoryStartTest" time="0.059"/>
+  <testcase name="failedStartIsReportedAndStillDown" classname="com.srm.manager.data.ManagerRepositoryStartTest" time="0.019"/>
+  <testcase name="stoppedServiceIsStartedAndThenReadable" classname="com.srm.manager.data.ManagerRepositoryStartTest" time="0.133"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

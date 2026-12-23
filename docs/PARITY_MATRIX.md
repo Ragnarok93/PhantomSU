@@ -4,9 +4,17 @@ Reference: KernelSU-Next v3.4.2 Manager and supported Jailbreak Mode behavior.
 Target: Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13,
 kernel `4.19.113-27095354`, locked bootloader, temporary sessions.
 
-## Current status after pass 30
+## Current status after pass 31
 
-**Manager acceptance remains partial. Distribution remains internal.** [Pass 30 findings](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass30.md) · [Pass 31 handoff](qa/PhantomSU-Pass-31-Engineering-Prompt.md)
+**Manager acceptance remains partial. Distribution remains internal.** [Pass 31 findings](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass31.md) · [Pass 31 assignment](qa/PhantomSU-Pass-31-Engineering-Prompt.md)
+
+- The lock timeout handling now keeps the earliest background stop and accepts an elapsed clock of zero. Host cases cover prompt cancellation, late callbacks, retries, repeated stops, deterministic timeout boundaries, activity recreation, rotation and large-font English and Chinese lock layouts with long errors.
+- The current report gate requires 403 tests in 62 suites and 56 named methods. The pass-30 and earlier archive profiles remain explicit.
+- Physical authentication, TalkBack, Recent Apps privacy and process-loss behavior remain unverified. The phone and installed build 45 were not changed.
+
+## Historical status after pass 30
+
+**Manager acceptance remained partial. Distribution remained internal.** [Pass 30 findings](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass30.md) · [Pass 30 handoff](qa/PhantomSU-Pass-31-Engineering-Prompt.md)
 
 - Lock feedback, prompt cancellation, window privacy and large-font reachability now have dedicated host coverage. Physical authentication, Recent Apps, TalkBack, process loss and launcher behavior remain unverified.
 - The old host and test APK combination remains unsuitable. The lock checks do not need that pair on the workstation.

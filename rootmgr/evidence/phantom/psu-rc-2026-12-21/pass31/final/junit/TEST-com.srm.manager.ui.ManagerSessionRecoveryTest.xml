@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.ManagerSessionRecoveryTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-23T16:13:30.086Z" hostname="workstation" time="1.737">
+  <properties/>
+  <testcase name="moduleDetailRenewsExpiredSession" classname="com.srm.manager.ui.ManagerSessionRecoveryTest" time="0.285"/>
+  <testcase name="webrootAssetRenewsExpiredSession" classname="com.srm.manager.ui.ManagerSessionRecoveryTest" time="0.24"/>
+  <testcase name="openModuleWebUiRenewsExpiredSessionAndRetries" classname="com.srm.manager.ui.ManagerSessionRecoveryTest" time="0.162"/>
+  <testcase name="moduleToggleRenewsExpiredSession" classname="com.srm.manager.ui.ManagerSessionRecoveryTest" time="0.34"/>
+  <testcase name="moduleWebUiExecRenewsExpiredSessionAndRetries" classname="com.srm.manager.ui.ManagerSessionRecoveryTest" time="0.246"/>
+  <testcase name="unrecoverableStaleSessionShowsSessionRequiredInsteadOfRawError" classname="com.srm.manager.ui.ManagerSessionRecoveryTest" time="0.149"/>
+  <testcase name="unrecoverableWebUiSessionReturnsStableMarkerNotRawDaemonError" classname="com.srm.manager.ui.ManagerSessionRecoveryTest" time="0.203"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

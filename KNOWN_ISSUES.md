@@ -1,5 +1,13 @@
 # Known issues and release blockers
 
+## Pass 31 release status
+
+**Internal only.** [Findings](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass31.md) · [Pass 31 assignment](docs/qa/PhantomSU-Pass-31-Engineering-Prompt.md)
+
+- The lock timeout logic now keeps the earliest stop time and treats an elapsed clock of zero as a valid stop. Host tests cover pending-prompt cancellation, retries, repeated stops, timeout boundaries, activity recreation, rotation and large-font English and Chinese lock layouts with long errors.
+- Physical authentication, TalkBack, Recent Apps privacy, real rotation and process loss still need an approved current-source debuggable host and matching test APK. The primary phone was not changed.
+- Production signing, upgrade continuity, provider recovery, directory migration, historical grant attribution and the other physical acceptance gates remain open.
+
 ## Pass 30 release status
 
 **Internal only.** [Findings](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass30.md) · [Next local assignment](docs/qa/PhantomSU-Pass-31-Engineering-Prompt.md)

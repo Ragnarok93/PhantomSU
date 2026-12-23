@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.ManagerUpdateTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-23T16:12:54.231Z" hostname="workstation" time="0.666">
+  <properties/>
+  <testcase name="updateCheckDistinguishesFailureStates" classname="com.srm.manager.data.ManagerUpdateTest" time="0.135"/>
+  <testcase name="downloadVerifiesDigestSizeProgressAndRedirects" classname="com.srm.manager.data.ManagerUpdateTest" time="0.059"/>
+  <testcase name="oversizedAndMismatchedDownloadsFail" classname="com.srm.manager.data.ManagerUpdateTest" time="0.076"/>
+  <testcase name="updateFetchMapsHttpAndTransportFailures" classname="com.srm.manager.data.ManagerUpdateTest" time="0.31"/>
+  <testcase name="rejectsReleaseWithoutUsableApkAsset" classname="com.srm.manager.data.ManagerUpdateTest" time="0.002"/>
+  <testcase name="selectsOnlyVerifiedArm64ApkAsset" classname="com.srm.manager.data.ManagerUpdateTest" time="0.007"/>
+  <testcase name="updateFetchRunsBlockingNetworkWorkOffTheCallerThread" classname="com.srm.manager.data.ManagerUpdateTest" time="0.025"/>
+  <testcase name="failedDownloadRemovesPartialFile" classname="com.srm.manager.data.ManagerUpdateTest" time="0.049"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

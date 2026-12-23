@@ -1,5 +1,11 @@
 # SM-G986U1 device validation checklist
 
+## Pass 31 lock acceptance note
+
+- No phone command, preflight rerun, install, removal, data clear, key, launcher or settings change. The installed Manager remains build 45. The first missing input is reported once in [pass 31](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass31.md): an authorized current-source debuggable Manager host APK and matching test APK for the SM-G986U1 pair. `RUN_APPROVED_UI_TESTS` stays unset.
+- Host verification on source `14a6f23`: 403 tests in 62 suites (0 failures/errors/skips), lint 0 errors / 70 warnings / 9 hints, `compileReleaseKotlin` and current report checker pass with all 56 required methods once. New host cases cover real `ManagerLockGate` prompt cancellation, late callbacks, retries, repeated stops, deterministic timeout boundaries, activity recreation, rotation and 2.0 font English and Chinese layouts with long errors. These are Robolectric host results, not physical authentication or TalkBack.
+- Still open, with the first prerequisite or gate: real biometric/credential unlock, physical rotation and 2.0 font, TalkBack announcements, Recent Apps privacy, physical process loss, production signing/upgrade continuity, provider recovery, directory migration and historical grant attribution.
+
 ## Pass 30 lock acceptance
 
 The automated cases run on a host. Keep the physical checklist below open until actual observations are available. Use only an approved physical target that already has a secure credential. Preserve the primary phone's lock settings.

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.RepositoryInstallTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-23T16:12:58.751Z" hostname="workstation" time="0.472">
+  <properties/>
+  <testcase name="resolvesExplicitDownloadUrlWithoutGithubLookup" classname="com.srm.manager.data.RepositoryInstallTest" time="0.056"/>
+  <testcase name="picksZipReleaseAssetAndPrefersMatchingName" classname="com.srm.manager.data.RepositoryInstallTest" time="0.02"/>
+  <testcase name="enforcesRedirectLimitAndSizeLimit" classname="com.srm.manager.data.RepositoryInstallTest" time="0.143"/>
+  <testcase name="resolvesLatestGithubZipAsset" classname="com.srm.manager.data.RepositoryInstallTest" time="0.057"/>
+  <testcase name="followsValidatedRedirectsAndWritesFile" classname="com.srm.manager.data.RepositoryInstallTest" time="0.025"/>
+  <testcase name="downloadSourceRequiresDirectUrlOrGithubRepo" classname="com.srm.manager.data.RepositoryInstallTest" time="0.001"/>
+  <testcase name="githubRepoParsingRejectsNonRepoUrls" classname="com.srm.manager.data.RepositoryInstallTest" time="0.001"/>
+  <testcase name="publicAddressCheckRejectsPrivateAndSpecialRanges" classname="com.srm.manager.data.RepositoryInstallTest" time="0.003"/>
+  <testcase name="connectsToValidatedAddressWhenDnsChanges" classname="com.srm.manager.data.RepositoryInstallTest" time="0.024"/>
+  <testcase name="sizeLimitMatchesValidatorAndNativeLimit" classname="com.srm.manager.data.RepositoryInstallTest" time="0.0"/>
+  <testcase name="rejectsUnsafeRedirectBeforeOpeningTarget" classname="com.srm.manager.data.RepositoryInstallTest" time="0.068"/>
+  <testcase name="pinsUrlToCheckedAddressForIpv4AndIpv6" classname="com.srm.manager.data.RepositoryInstallTest" time="0.001"/>
+  <testcase name="downloadReturnsTempFileAndRejectsMissingSource" classname="com.srm.manager.data.RepositoryInstallTest" time="0.064"/>
+  <testcase name="validatesHttpsSyntaxAndResolvedHost" classname="com.srm.manager.data.RepositoryInstallTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

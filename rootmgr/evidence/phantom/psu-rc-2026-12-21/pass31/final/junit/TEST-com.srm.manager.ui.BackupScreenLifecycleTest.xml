@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.BackupScreenLifecycleTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-23T16:13:03.286Z" hostname="workstation" time="3.768">
+  <properties/>
+  <testcase name="activityRecreationDuringSlowWriteSettlesWithoutExtraDocumentRequestOrWrite" classname="com.srm.manager.ui.BackupScreenLifecycleTest" time="3.0"/>
+  <testcase name="exportResultAfterActivityRecreationQueuesBehindRecoveryAndWritesRecoveredSnapshotOnce" classname="com.srm.manager.ui.BackupScreenLifecycleTest" time="0.643"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
