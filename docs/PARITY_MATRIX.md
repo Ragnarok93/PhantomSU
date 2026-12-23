@@ -4,6 +4,19 @@ Reference: KernelSU-Next v3.4.2 Manager and supported Jailbreak Mode behavior.
 Target: Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13,
 kernel `4.19.113-27095354`, locked bootloader, temporary sessions.
 
+## Current status after pass 26
+
+**Internal use only.** See the [pass-26 evidence review](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass26.md) and the [next engineering assignment](qa/PhantomSU-Pass-27-Engineering-Prompt.md). Passes 17–25 are now in `7aa4c86`. The dated entries below describe earlier snapshots.
+
+| Area | Strongest relevant evidence | Still open |
+| --- | --- | --- |
+| Shortcut dialog | [Pass 25](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass25.md) passed two retry methods on the S20+ in a separate app with an in-memory publisher. Pass 26 adds host coverage for the accessible Chinese switch and dismissal while a new request is pending. | The installed build 45 predates these changes. Full Manager instrumentation, Samsung launcher interaction and TalkBack remain independent checks. |
+| Settings recovery | Pass 26 checks persistence before changing preferences, verifies journal deletion and blocks a second restore while recovery is unresolved. | Verify process interruption, UI feedback and localized recovery with disposable data. |
+| Device capabilities | Earlier module inventory and fixture lifecycle observations apply to those artifacts. The owner observed UID 0 in Termux. | No new full Manager or module acceptance in passes 24–26. Provider recovery and directory migration are unverified on the current phone. |
+| Checks and release | GitHub retained reports after a required check failed. Both workflows passed on `e3e74fb` with 365 JVM tests. Build 52 has a different signer from the installed Manager. | No manual fixture dispatch, production signer verification or production upgrade test. The historical grant remains unattributed. |
+
+## Historical baseline
+
 Starting reviewed head: `62fd14fa73d61765e71a918d0c2e715407f67bb4`.
 Implementation commits on `Release-Candidate`:
 - `35311ec` — P0-A visual recovery: inset floating navigation, compact Home,
@@ -42,7 +55,7 @@ required behavior is still missing; **missing** = not implemented;
 > open. See `FINDINGS-pass5.md`, `FINDINGS-pass4.md`, `FINDINGS-pass3.md` and
 > `FINDINGS-pass2.md` for evidence.
 
-## Current summary — pass 14 (uncommitted on `248e25b`, 2026-12-22)
+## Historical summary — pass 14 (uncommitted on `248e25b`, 2026-12-22)
 
 Branch `Release-Candidate`, HEAD `248e25b` (stop-hang fix committed/pushed); all
 pass-14 work is uncommitted. Pre-fix candidate build 45 (4,406,951 bytes,
@@ -66,7 +79,7 @@ failures/errors/skipped; lint **0 errors, 61 warnings, 9 hints**;
 | Module storage metadata (pass 14 historical) | KernelSU-Next module list | `srmd` module-info size/updatedAt and Manager parsing | Build 45 working tree | Host C tests from earlier pass; device showed 6/6 measured, 12.1 MiB, bindhosts 870.0 KiB | **device verified (historical)** | Pass 16: source uses mode `0770` with GID 2000; CI workflow allows independent Manager evidence; existing device dirs remain `0737` and migration is unverified |
 | WebUI session recovery and service recovery (pass 14) | Manager WebUI/session limits | `ManagerController` renews expired session for WebUI exec/assets, returns stable `session required` marker mapped to localized message; session/service recovery paths | Patched build 45 | Host tests; device: closed session 3 then reopened WebUI (new sessions loaded); stopped/restarted Shizuku and app recovered; theme persisted across process recreation | **device verified (partial)** | Unrecoverable session error message not induced on device; provider failures not run |
 
-## Current summary — pass 13 (commit `cd89efc8`, 2026-12-21)
+## Historical summary — pass 13 (commit `cd89efc8`, 2026-12-21)
 
 Start revision `fc03cc9c17a9e0275754d65b30ecb4d56315923d`; code commit
 `cd89efc8a755d3d452d37ade1c34a654daf80e73` on `Release-Candidate` (pushed).
@@ -542,7 +555,7 @@ checked with `uiautomator dump`). Key references:
 - CI failure matrix validated locally (16 combos). Real runner run unavailable.
 - Device, recovery, signing, directory migration remain open. Candidate internal.
 
-## Current summary — pass 20 (uncommitted on `4b011e5`, 2026-12-23)
+## Historical summary — pass 20 (uncommitted on `4b011e5`, 2026-12-23)
 
 Branch `Release-Candidate`, HEAD `4b011e5` (remote unchanged); pass-20 work is
 uncommitted on top of passes 17-19. Host checks from a disposable clean copy:

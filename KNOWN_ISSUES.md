@@ -1,5 +1,16 @@
 # Known issues and release blockers
 
+## Pass 26 release status
+
+Keep the candidate internal. [Pass 26 findings](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass26.md) reconcile the committed evidence through pass 25 with GitHub Actions and the latest Manager changes.
+
+- The two pass-25 device tests used a separate application and an in-memory publisher. The installed build 45 did not run the current Manager tests. The one-run approval was used.
+- Restore now checks journal persistence and deletion. A failed rollback or cleanup leaves recovery pending. An unreadable journal blocks replacement. Real process interruption and screen-level behavior still need testing with disposable data.
+- The historical grant at 03:14:52Z remains unattributed. Provider recovery, existing directory migration, production signing and upgrade continuity remain open. Secure lock, TalkBack and translated layouts still need device evidence.
+- Both GitHub workflows passed at `e3e74fb`. CI build 52 has a different signer from the installed Manager and cannot update it in place. The separate workflow fixture has not been dispatched.
+
+See [pass 27](docs/qa/PhantomSU-Pass-27-Engineering-Prompt.md) for the next local verification. The dated notes below retain the original status at each pass.
+
 ## Twentieth-pass status update (2026-12-23)
 
 - Branch `Release-Candidate`, HEAD `4b011e5` (unchanged remote). Pass-20 work is uncommitted on top of passes 17-19 (11 tracked edits + 10 untracked files).
@@ -220,7 +231,7 @@ It is not a release announcement.
    on broad other access. The blocker stays open until source and device state
    are both verified. Tracked separately from the shortcut callback fix.
 
-## Verified limitations of the current tree
+## Previously recorded limitations
 
 - **Manager update download/installer handoff is contract-tested but device-unverified.**
   Selection now requires exactly one canonical `PhantomSU-arm64-v8a-release.apk`
