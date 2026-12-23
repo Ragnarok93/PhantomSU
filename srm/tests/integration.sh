@@ -696,7 +696,13 @@ while [ $n -lt 60 ]; do
     n=$((n+1))
 done
 SRM_DB="$DB13" "$SRM" grant com.example.contend >/dev/null 2>&1
-now_ms() { date +%s%3N; }
+now_ms() {
+    # Read the full %N field and truncate here: uutils date's width form
+    # (%3N) drops leading zeros before truncating, so it can go backwards.
+    local ns
+    ns=$(date +%s%N)
+    echo $((ns / 1000000))
+}
 MARK='sleep 8183'
 SRM_DB="$DB13" SRM_PKG=com.example.contend "$SRM" su -c "$MARK" >/dev/null 2>&1 &
 CT=$!
