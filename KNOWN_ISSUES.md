@@ -1,5 +1,13 @@
 # Known issues and release blockers
 
+## Pass 30 release status
+
+**Internal only.** [Findings](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass30.md) · [Next local assignment](docs/qa/PhantomSU-Pass-31-Engineering-Prompt.md)
+
+- Real biometric and credential flows still require a suitable approved physical device. The existing Manager installation is unchanged. The earlier debug host and test-pair block remains.
+- GitHub job 158673269652 failed while Maven Central was rate limiting requests. This explains the earlier dependency and configuration cache errors. Future rate limiting is still possible.
+- Production signing, upgrade continuity, provider recovery, directory migration, historical grant attribution and the other physical acceptance gates remain open.
+
 ## Pass 29 release status
 
 **Internal only.** See the [verification report](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass29.md) and [physical UI checklist](docs/DEVICE_VALIDATION_CHECKLIST.md#pass-28-physical-ui-runner).

@@ -1,5 +1,15 @@
 # SM-G986U1 device validation checklist
 
+## Pass 30 lock acceptance
+
+The automated cases run on a host. Keep the physical checklist below open until actual observations are available. Use only an approved physical target that already has a secure credential. Preserve the primary phone's lock settings.
+
+- [ ] Confirm the lock heading and instructions are readable with English and Chinese at 2.0 font scale. Reach the unlock control in landscape and verify spoken errors with TalkBack.
+- [ ] Cancel a prompt, leave the screen and return. A retry must accept feedback only from the current prompt. Confirm that protected content stays hidden on cancellation.
+- [ ] Verify the original window privacy setting when leaving the gate. Record actual Recent Apps behavior separately from host window-flag assertions.
+
+See [pass 30](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass30.md) and [the pass-31 handoff](qa/PhantomSU-Pass-31-Engineering-Prompt.md).
+
 ## Pass 28 physical UI runner
 
 The last recorded phone has build 45. It cannot host these tests. No run or installation is authorized by this checklist. Use an explicitly selected, approved physical SM-G986U1 (API 33, arm64-v8a, user 0). The test publisher is in memory.

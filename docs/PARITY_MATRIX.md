@@ -4,7 +4,15 @@ Reference: KernelSU-Next v3.4.2 Manager and supported Jailbreak Mode behavior.
 Target: Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13,
 kernel `4.19.113-27095354`, locked bootloader, temporary sessions.
 
-## Current status after pass 29
+## Current status after pass 30
+
+**Manager acceptance remains partial. Distribution remains internal.** [Pass 30 findings](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass30.md) · [Pass 31 handoff](qa/PhantomSU-Pass-31-Engineering-Prompt.md)
+
+- Lock feedback, prompt cancellation, window privacy and large-font reachability now have dedicated host coverage. Physical authentication, Recent Apps, TalkBack, process loss and launcher behavior remain unverified.
+- The old host and test APK combination remains unsuitable. The lock checks do not need that pair on the workstation.
+- The earlier APK job failure on `3d119f1` came from an HTTP 429 dependency fetch. The separate Manager checks passed on that commit. Current report validation covers all 41 selected pass-29 methods and the five lock cases.
+
+## Historical status after pass 29
 
 **Partial Manager acceptance. Internal distribution only.** [Pass 29 findings](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass29.md) · [Pass 29 assignment](qa/PhantomSU-Pass-29-Engineering-Prompt.md)
 
