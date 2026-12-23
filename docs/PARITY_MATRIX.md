@@ -4,16 +4,16 @@ Reference: KernelSU-Next v3.4.2 Manager and supported Jailbreak Mode behavior.
 Target: Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13,
 kernel `4.19.113-27095354`, locked bootloader, temporary sessions.
 
-## Current status after pass 32
+## Current status after pass 33
 
-**Partial Manager acceptance. Internal builds only.** [Release evidence](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass32.md) · [Open gates](../KNOWN_ISSUES.md) · [Local assignment](qa/PhantomSU-Pass-33-Engineering-Prompt.md)
+**Partial Manager acceptance. Internal builds only.** [Release evidence](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass33.md) · [Open gates](../KNOWN_ISSUES.md) · [Device checklist](DEVICE_VALIDATION_CHECKLIST.md)
 
 | Capability | Best direct evidence | Remaining limit |
 | --- | --- | --- |
 | Manager and device | [Pass 27](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass27.md) identified build 45 on the S20+. | The full current Manager has no physical acceptance result. |
 | Modules | [Pass 12](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass12.md) covered review and cancellation. [Pass 14](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass14.md) covered inventory, measured sizes and WebUI reopening. | Reviewing an archive is distinct from applying or recovering an update. Broad module compatibility remains unproven. |
 | Lock and settings | Host tests cover lock lifecycle, short layouts, recovery journals and activity recreation. | Real authentication, physical interruption, TalkBack and Recents privacy are outstanding. |
-| Diagnostics | Optional audit excerpt per preview, bounded records and filtered metadata. | Physical document and accessibility checks remain open. |
+| Diagnostics | Host tests cover preview, saved bytes and share text agreement, later screen data, cancellation, write failure, recreation interruption, off-UI-thread storage, 0/1/60 entries, both languages and long text. | Physical document provider and accessibility checks remain open. |
 | Other parity gaps | Earlier comparisons identified limited audit history, partial profile verification, no emulated soft restart and user 0 only. | No closure claimed in this pass. |
 
 ## Historical status after pass 31

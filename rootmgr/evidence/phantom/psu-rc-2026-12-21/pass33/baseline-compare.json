@@ -1,0 +1,23 @@
+{
+  "junit_baseline_tests": 403,
+  "junit_fresh_tests": 415,
+  "junit_added_methods": [
+    "com.srm.manager.ui.DiagnosticsExportTest.cancelledSaveWritesNothingAndNextPreviewStartsWithoutOptionalEntries",
+    "com.srm.manager.ui.DiagnosticsExportTest.chineseLargeFontPreviewKeepsLongEntryBoundedAndSavesReviewedText",
+    "com.srm.manager.ui.DiagnosticsExportTest.failedWriteReportsErrorAndAReviewedRetrySavesOnce",
+    "com.srm.manager.ui.DiagnosticsExportTest.previewMatchesSavedBytesAndShareTextAndRejectsLaterScreenData",
+    "com.srm.manager.ui.DiagnosticsExportTest.recreationDuringPendingSaveRequiresFreshReviewAndDoesNotWrite",
+    "com.srm.manager.ui.DiagnosticsExportTest.slowSaveRunsOffMainThreadAndSettlesAfterRelease",
+    "com.srm.manager.ui.DiagnosticsExportTest.zeroOneAndManyEntriesFollowDefaultExclusionAndSinglePreviewOptIn",
+    "com.srm.manager.ui.DiagnosticsPrivacyTest.archiveOmitsUnknownFieldsAndMultilineValues",
+    "com.srm.manager.ui.DiagnosticsPrivacyTest.auditIsOffByDefaultAndOptInCoversOnlyOnePreview",
+    "com.srm.manager.ui.DiagnosticsPrivacyTest.chineseConsentClearsWhenAuditBecomesUnavailable",
+    "com.srm.manager.ui.DiagnosticsPrivacyTest.diagnosticTextHidesQuotedValuesAndAuthorizationHeaders",
+    "com.srm.manager.ui.DiagnosticsPrivacyTest.includedLogEntriesAreBoundedAndStayOnOneLine"
+  ],
+  "junit_removed_methods": [],
+  "junit_duplicates": [],
+  "lint_baseline_total": 79,
+  "lint_fresh_total": 79,
+  "lint_rule_message_delta": []
+}

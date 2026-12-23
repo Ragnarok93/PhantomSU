@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.AuditViewTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-23T17:34:38.227Z" hostname="workstation" time="0.205">
+  <properties/>
+  <testcase name="filtersByQueryApplicationOperationRangeAndOrder" classname="com.srm.manager.data.AuditViewTest" time="0.04"/>
+  <testcase name="repositoryConfigImportValidatesAndPreservesOrder" classname="com.srm.manager.data.AuditViewTest" time="0.092"/>
+  <testcase name="parsesInclusiveDateBoundaries" classname="com.srm.manager.data.AuditViewTest" time="0.015"/>
+  <testcase name="tailWindowLimitDuplicatesAndDroppedEventsStayExplicit" classname="com.srm.manager.data.AuditViewTest" time="0.033"/>
+  <testcase name="exportsTextAndStructuredJsonWithOrigin" classname="com.srm.manager.data.AuditViewTest" time="0.022"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

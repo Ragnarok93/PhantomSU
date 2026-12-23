@@ -1,0 +1,876 @@
+{
+  "status": "PASS",
+  "junit": {
+    "files": 64,
+    "suites": 64,
+    "tests": 415,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "required_methods": {
+      "corruptJournalDoesNotDestroyNewerSettingsAndReportsManualGuidance": 1,
+      "corruptOrEmptyJournalIsReportedAndNotSilentlyIgnored": 1,
+      "failedWriteRollsBackEveryAttemptedSectionIncludingTheFailure": 1,
+      "interruptedRecoveryAndFailedRollbackKeepJournalUntilExplicitRetryCommits": 1,
+      "interruptionAfterEachSectionLeavesCompletePreviousSnapshotOnRestart": 1,
+      "journalRoundTripsAndDetectsCorruption": 1,
+      "rollbackExceptionKeepsOriginalAndRecoveryCanResumeAfterAnotherFailure": 1,
+      "selectiveRestoreCommitsOnlySelectedSectionAndDoesNotReplay": 1,
+      "silentDeleteFailureCannotCommitOrReplaceTheRecoverySnapshot": 1,
+      "unconfirmedJournalWriteStopsBeforeAnyPreferenceChange": 1,
+      "unreadableOrMalformedJournalBlocksImportBeforeAnyWrite": 1,
+      "corruptJournalSurvivesRecoveryAndNewImport": 1,
+      "interruptedAppearanceRestoreBlocksReplacementAndRecoversOnlyOnce": 1,
+      "appearanceRestoreBumpsRevisionAndRefreshesHostTheme": 1,
+      "chineseRecoveryNoticeStringsAgree": 1,
+      "importCancellationLeavesSettingsUnchanged": 1,
+      "importWithUnreadableJournalFailsWithoutSuccessToast": 1,
+      "managerRecoveryNoticesMatchBackupScreen": 1,
+      "recoveredJournalRestoresOnceAndDoesNotReplayOnRestart": 1,
+      "recoveryOutcomeAndNoticeStringsAgree": 1,
+      "remountWithOpenPreviewDoesNotLaunchImportAgain": 1,
+      "selectiveAppearanceRestoreUpdatesAppearanceOnlyAndShowsToast": 1,
+      "slowImportShowsProgressAndBlocksCompetingActions": 1,
+      "slowRecoveryShowsProgressOffMainThreadAndBlocksActions": 1,
+      "unreadableJournalShowsErrorInSimplifiedChinese": 1,
+      "unreadableJournalShowsErrorWithoutToastOrSettingsChange": 1,
+      "emptyBackupAndStaleReviewAreUsableAtLargeFontInEnglish": 1,
+      "emptyBackupAndStaleReviewAreUsableAtLargeFontInSimplifiedChinese": 1,
+      "emptyDocumentDoesNotSelectAllSections": 1,
+      "exportCancellationWritesNothing": 1,
+      "exportWriteFailureNeverReportsSuccess": 1,
+      "staleAppearancePreviewPreservesNewerValueUntilReviewedAgain": 1,
+      "staleRepositoryPreviewKeepsNewerConfigAndReimportRestoresOnlySources": 1,
+      "unrelatedChangeDoesNotInvalidateSelectedSection": 1,
+      "delayedCallbackArmsSecondRetry": 1,
+      "iconRowExposesSwitchStateAndAnnouncesPinFeedback": 1,
+      "lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt": 1,
+      "timeoutArmsSecondRetry": 1,
+      "hostRendersContent": 1,
+      "activityRecreationDuringSlowWriteSettlesWithoutExtraDocumentRequestOrWrite": 1,
+      "exportResultAfterActivityRecreationQueuesBehindRecoveryAndWritesRecoveredSnapshotOnce": 1,
+      "cancellationInvalidatesOwnershipBeforeCallbacksAndRetry": 1,
+      "removingGateRestoresWindowWithoutExposingContentWhileLocked": 1,
+      "removingGatePreservesExistingWindowPrivacy": 1,
+      "shortWindowKeepsUnlockReachableAndAnnouncesError": 1,
+      "shortChineseWindowKeepsUnlockReachableAndAnnouncesError": 1,
+      "fiveMinuteRelockStaysUnlockedJustBeforeBoundaryAndLocksAtBoundary": 1,
+      "immediateRelockLocksOnStop": 1,
+      "largeFontLockedScreenInEnglishKeepsHeadingSingleActionAndLongErrorAccessible": 1,
+      "largeFontLockedScreenInSimplifiedChineseKeepsHeadingSingleActionAndLongErrorAccessible": 1,
+      "promptCancellationDoesNotDisturbRetryAndBusyFeedbackSettles": 1,
+      "relockElapsedBoundariesMatchSupportedChoices": 1,
+      "repeatedStopsKeepEarliestStopAndRelockAtTimeoutBoundary": 1,
+      "stopAtElapsedZeroStillCountsForRelock": 1,
+      "activityRecreationDuringPendingPromptCancelsOldPromptAndLocksAgain": 1,
+      "rotationRequiresAuthenticationAgainAndKeepsProtectedContentAbsent": 1
+    }
+  },
+  "lint": {
+    "total": 79,
+    "errors": 0,
+    "warnings": 70,
+    "hints": 9,
+    "by_id": {
+      "ApplySharedPref": 2,
+      "GradleDependency": 8,
+      "NewerVersionAvailable": 2,
+      "PluralsCandidate": 19,
+      "SetJavaScriptEnabled": 1,
+      "AutoboxingStateCreation": 9,
+      "UnusedResources": 1,
+      "TypographyDashes": 6,
+      "UseKtx": 31
+    }
+  },
+  "lint_delta": {
+    "warnings": 0,
+    "hints": 0,
+    "added_issue_ids": [],
+    "removed_issue_ids": [],
+    "added_locations": [
+      [
+        "ApplySharedPref",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt",
+        "473"
+      ],
+      [
+        "ApplySharedPref",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/DecisionJournal.kt",
+        "164"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt",
+        "137"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt",
+        "140"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/AuditLog.kt",
+        "92"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "1343"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "2399"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "2404"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "2405"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "2724"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/TemplateScreen.kt",
+        "157"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "330"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "331"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "332"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "333"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "355"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "356"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "357"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "358"
+      ],
+      [
+        "NewerVersionAvailable",
+        "app-root/app/build.gradle.kts",
+        "335"
+      ],
+      [
+        "NewerVersionAvailable",
+        "app-root/app/build.gradle.kts",
+        "354"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings.xml",
+        "285"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_app.xml",
+        "285"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_app.xml",
+        "384"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_app.xml",
+        "385"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_app.xml",
+        "386"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_app.xml",
+        "62"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_core.xml",
+        "109"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_core.xml",
+        "134"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_core.xml",
+        "179"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_core.xml",
+        "194"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_core.xml",
+        "195"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "191"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "282"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "294"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "355"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "356"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "371"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "372"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "389"
+      ],
+      [
+        "SetJavaScriptEnabled",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "1765"
+      ],
+      [
+        "TypographyDashes",
+        "app-root/app/src/main/res/values-zh/strings_mgr_host.xml",
+        "19"
+      ],
+      [
+        "TypographyDashes",
+        "app-root/app/src/main/res/values-zh/strings_mgr_host.xml",
+        "72"
+      ],
+      [
+        "TypographyDashes",
+        "app-root/app/src/main/res/values/strings_mgr_host.xml",
+        "19"
+      ],
+      [
+        "TypographyDashes",
+        "app-root/app/src/main/res/values/strings_mgr_host.xml",
+        "72"
+      ],
+      [
+        "TypographyDashes",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "238"
+      ],
+      [
+        "TypographyDashes",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "239"
+      ],
+      [
+        "UnusedResources",
+        "app-root/app/src/main/res/values/strings.xml",
+        "58"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "23"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "27"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "32"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "36"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "41"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "46"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "52"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/ManagerLockPreferences.kt",
+        "12"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/ManagerLockPreferences.kt",
+        "17"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/ui/GhostlockUI.kt",
+        "584"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt",
+        "470"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt",
+        "27"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt",
+        "31"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt",
+        "35"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt",
+        "41"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt",
+        "45"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt",
+        "49"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/ManagerUpdateInstaller.kt",
+        "106"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/SettingsBackup.kt",
+        "23"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/SettingsBackup.kt",
+        "34"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/SettingsBackup.kt",
+        "54"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/TemplateRefresh.kt",
+        "133"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/TemplateRefresh.kt",
+        "136"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt",
+        "27"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt",
+        "31"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt",
+        "40"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt",
+        "44"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/DecisionJournal.kt",
+        "164"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "1821"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ModuleWebUiBridge.kt",
+        "289"
+      ]
+    ],
+    "removed_locations": [
+      [
+        "ApplySharedPref",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt",
+        "473"
+      ],
+      [
+        "ApplySharedPref",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/DecisionJournal.kt",
+        "164"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt",
+        "137"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt",
+        "140"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/AuditLog.kt",
+        "92"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "1343"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "2465"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "2470"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "2471"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "2790"
+      ],
+      [
+        "AutoboxingStateCreation",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/TemplateScreen.kt",
+        "157"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "330"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "331"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "332"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "333"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "355"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "356"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "357"
+      ],
+      [
+        "GradleDependency",
+        "app-root/app/build.gradle.kts",
+        "358"
+      ],
+      [
+        "NewerVersionAvailable",
+        "app-root/app/build.gradle.kts",
+        "335"
+      ],
+      [
+        "NewerVersionAvailable",
+        "app-root/app/build.gradle.kts",
+        "354"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings.xml",
+        "285"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_app.xml",
+        "283"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_app.xml",
+        "382"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_app.xml",
+        "383"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_app.xml",
+        "384"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_app.xml",
+        "62"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_core.xml",
+        "109"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_core.xml",
+        "134"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_core.xml",
+        "179"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_core.xml",
+        "194"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_core.xml",
+        "195"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "191"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "282"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "294"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "355"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "356"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "371"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "372"
+      ],
+      [
+        "PluralsCandidate",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "389"
+      ],
+      [
+        "SetJavaScriptEnabled",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "1765"
+      ],
+      [
+        "TypographyDashes",
+        "app-root/app/src/main/res/values-zh/strings_mgr_host.xml",
+        "19"
+      ],
+      [
+        "TypographyDashes",
+        "app-root/app/src/main/res/values-zh/strings_mgr_host.xml",
+        "72"
+      ],
+      [
+        "TypographyDashes",
+        "app-root/app/src/main/res/values/strings_mgr_host.xml",
+        "19"
+      ],
+      [
+        "TypographyDashes",
+        "app-root/app/src/main/res/values/strings_mgr_host.xml",
+        "72"
+      ],
+      [
+        "TypographyDashes",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "238"
+      ],
+      [
+        "TypographyDashes",
+        "app-root/app/src/main/res/values/strings_mgr_tools.xml",
+        "239"
+      ],
+      [
+        "UnusedResources",
+        "app-root/app/src/main/res/values/strings.xml",
+        "58"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "23"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "27"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "32"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "36"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "41"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "46"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/AppearancePreferences.kt",
+        "52"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/ManagerLockPreferences.kt",
+        "12"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/data/ManagerLockPreferences.kt",
+        "17"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/ui/GhostlockUI.kt",
+        "584"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/ghostlock/app/ui/PhantomSuApp.kt",
+        "470"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt",
+        "27"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt",
+        "31"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt",
+        "35"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt",
+        "41"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt",
+        "45"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/CatalogStore.kt",
+        "49"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/ManagerUpdateInstaller.kt",
+        "106"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/SettingsBackup.kt",
+        "23"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/SettingsBackup.kt",
+        "34"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/SettingsBackup.kt",
+        "54"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/TemplateRefresh.kt",
+        "133"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/TemplateRefresh.kt",
+        "136"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt",
+        "27"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt",
+        "31"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt",
+        "40"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/data/UpdatePreferences.kt",
+        "44"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/DecisionJournal.kt",
+        "164"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt",
+        "1821"
+      ],
+      [
+        "UseKtx",
+        "app-root/app/src/main/kotlin/com/srm/manager/ui/ModuleWebUiBridge.kt",
+        "289"
+      ]
+    ]
+  }
+}

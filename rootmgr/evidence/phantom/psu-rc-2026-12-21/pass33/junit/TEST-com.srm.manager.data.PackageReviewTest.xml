@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.PackageReviewTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-23T17:34:50.735Z" hostname="workstation" time="0.565">
+  <properties/>
+  <testcase name="malformedModuleMetadataAndMissingPropAreBlocked" classname="com.srm.manager.data.PackageReviewTest" time="0.378"/>
+  <testcase name="corruptAndUnsupportedFilesAreBlocked" classname="com.srm.manager.data.PackageReviewTest" time="0.027"/>
+  <testcase name="localCopyIsBoundedReviewedAndTemporaryCopyRemoved" classname="com.srm.manager.data.PackageReviewTest" time="0.03"/>
+  <testcase name="versionChangesUseVersionNameOrKnownVersionCode" classname="com.srm.manager.data.PackageReviewTest" time="0.069"/>
+  <testcase name="catalogProvenanceChecksExpectedIdAndDigest" classname="com.srm.manager.data.PackageReviewTest" time="0.055"/>
+  <testcase name="validInertZipIsOnlyStructurallyReadyAndNeverTrusted" classname="com.srm.manager.data.PackageReviewTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

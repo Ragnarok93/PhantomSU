@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.ModuleWebUiBridgeTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-23T17:35:36.074Z" hostname="workstation" time="1.846">
+  <properties/>
+  <testcase name="sessionFailureIsMappedToActionableMessage" classname="com.srm.manager.ui.ModuleWebUiBridgeTest" time="0.148"/>
+  <testcase name="remotePageCannotReachRootBridge" classname="com.srm.manager.ui.ModuleWebUiBridgeTest" time="1.325"/>
+  <testcase name="localPageCanUseBridge" classname="com.srm.manager.ui.ModuleWebUiBridgeTest" time="0.307"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

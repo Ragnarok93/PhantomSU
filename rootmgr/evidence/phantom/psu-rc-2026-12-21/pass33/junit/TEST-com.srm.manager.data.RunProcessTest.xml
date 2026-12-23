@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.RunProcessTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-23T17:34:53.172Z" hostname="workstation" time="2.649">
+  <properties/>
+  <testcase name="timeoutReturns124AndDestroysProcess" classname="com.srm.manager.data.RunProcessTest" time="2.174"/>
+  <testcase name="timedWaitFallbackReadsOutputFromShizukuLikeProcess" classname="com.srm.manager.data.RunProcessTest" time="0.088"/>
+  <testcase name="stdinIsWrittenAndClosed" classname="com.srm.manager.data.RunProcessTest" time="0.026"/>
+  <testcase name="waitFailureIsReportedAndNextCallRecovers" classname="com.srm.manager.data.RunProcessTest" time="0.048"/>
+  <testcase name="interruptionReturns124AndDestroysProcess" classname="com.srm.manager.data.RunProcessTest" time="0.156"/>
+  <testcase name="concurrentOutputDrainingAvoidsPipeDeadlock" classname="com.srm.manager.data.RunProcessTest" time="0.15"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.domain.usecase.OffsetMatchingTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-23T17:33:38.863Z" hostname="workstation" time="0.028">
+  <properties/>
+  <testcase name="scalar differing from the builtin is not a match" classname="com.ghostlock.app.domain.usecase.OffsetMatchingTest" time="0.024"/>
+  <testcase name="unknown release is not a match" classname="com.ghostlock.app.domain.usecase.OffsetMatchingTest" time="0.001"/>
+  <testcase name="scalar absent from the builtin does not block a match" classname="com.ghostlock.app.domain.usecase.OffsetMatchingTest" time="0.002"/>
+  <testcase name="explicit kernel_phys_load differing from an omitted builtin is not a match" classname="com.ghostlock.app.domain.usecase.OffsetMatchingTest" time="0.001"/>
+  <testcase name="null kernel_phys_load is ignored" classname="com.ghostlock.app.domain.usecase.OffsetMatchingTest" time="0.0"/>
+  <testcase name="kernel_phys_load equal to the builtin is a match" classname="com.ghostlock.app.domain.usecase.OffsetMatchingTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

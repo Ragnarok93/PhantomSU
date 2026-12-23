@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.ControllerInternalsTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T17:33:09.606Z" hostname="workstation" time="5.842">
+  <properties/>
+  <testcase name="switching routes prunes the previous branch from the override" classname="com.ghostlock.app.data.ControllerInternalsTest" time="0.646"/>
+  <testcase name="an invalid required value is reported and stays visible in the tree" classname="com.ghostlock.app.data.ControllerInternalsTest" time="4.58"/>
+  <testcase name="route tuning is excluded from the tree but offered by the general list" classname="com.ghostlock.app.data.ControllerInternalsTest" time="0.237"/>
+  <testcase name="advanced tree picks up numeric leaves from the resolved document" classname="com.ghostlock.app.data.ControllerInternalsTest" time="0.303"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

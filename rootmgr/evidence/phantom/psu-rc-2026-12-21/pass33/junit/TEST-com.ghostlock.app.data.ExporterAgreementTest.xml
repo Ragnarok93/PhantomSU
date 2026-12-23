@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.ExporterAgreementTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T17:33:19.500Z" hostname="workstation" time="4.232">
+  <properties/>
+  <testcase name="exporter output matches the app native documents" classname="com.ghostlock.app.data.ExporterAgreementTest" time="4.15"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.PhantomWebrootTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-23T17:34:51.939Z" hostname="workstation" time="0.072">
+  <properties/>
+  <testcase name="decodedTraversalAndControlCharactersGoToDaemonRejection" classname="com.srm.manager.data.PhantomWebrootTest" time="0.023"/>
+  <testcase name="navigationPolicyAllowsOnlyLocalOriginAndSendsHttpToBrowser" classname="com.srm.manager.data.PhantomWebrootTest" time="0.024"/>
+  <testcase name="mapsMimeTypesForTextStylesImagesAndBinary" classname="com.srm.manager.data.PhantomWebrootTest" time="0.0"/>
+  <testcase name="buildsCleanSuccessAndFailureResponses" classname="com.srm.manager.data.PhantomWebrootTest" time="0.021"/>
+  <testcase name="mapsRelativeAssetUrlsIntoTheModuleWebroot" classname="com.srm.manager.data.PhantomWebrootTest" time="0.002"/>
+  <testcase name="remotePagesCannotReachTheRootBridge" classname="com.srm.manager.data.PhantomWebrootTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.LegacyProfileConverterTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-23T17:33:25.799Z" hostname="workstation" time="0.025">
+  <properties/>
+  <testcase name="existing values are never overwritten by shared defaults" classname="com.ghostlock.app.data.LegacyProfileConverterTest" time="0.02"/>
+  <testcase name="conversion is idempotent" classname="com.ghostlock.app.data.LegacyProfileConverterTest" time="0.001"/>
+  <testcase name="seeded branch keeps its fields" classname="com.ghostlock.app.data.LegacyProfileConverterTest" time="0.0"/>
+  <testcase name="select report without pselect has no fallback and no empty branch" classname="com.ghostlock.app.data.LegacyProfileConverterTest" time="0.001"/>
+  <testcase name="v2 profile is not seeded and keeps its missing fields" classname="com.ghostlock.app.data.LegacyProfileConverterTest" time="0.0"/>
+  <testcase name="imported 6x report gains kernel_major and shared defaults" classname="com.ghostlock.app.data.LegacyProfileConverterTest" time="0.0"/>
+  <testcase name="sparse override without a release is not seeded" classname="com.ghostlock.app.data.LegacyProfileConverterTest" time="0.0"/>
+  <testcase name="tcp report keeps pselect as explicit select fallback" classname="com.ghostlock.app.data.LegacyProfileConverterTest" time="0.0"/>
+  <testcase name="upstream extractor report converts to current profile layout" classname="com.ghostlock.app.data.LegacyProfileConverterTest" time="0.001"/>
+  <testcase name="empty route branch from old switches is dropped" classname="com.ghostlock.app.data.LegacyProfileConverterTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

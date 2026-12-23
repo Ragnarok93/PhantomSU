@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.HoconSupportTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-23T17:33:23.758Z" hostname="workstation" time="2.008">
+  <properties/>
+  <testcase name="hocon syntax is accepted" classname="com.ghostlock.app.data.HoconSupportTest" time="1.99"/>
+  <testcase name="legacy json document parses" classname="com.ghostlock.app.data.HoconSupportTest" time="0.001"/>
+  <testcase name="top level array keeps brackets and round trips" classname="com.ghostlock.app.data.HoconSupportTest" time="0.003"/>
+  <testcase name="special keys and escaped strings round trip" classname="com.ghostlock.app.data.HoconSupportTest" time="0.002"/>
+  <testcase name="value model round trips nested route and fallback" classname="com.ghostlock.app.data.HoconSupportTest" time="0.007"/>
+  <testcase name="object round trip keeps null empty group and empty array" classname="com.ghostlock.app.data.HoconSupportTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

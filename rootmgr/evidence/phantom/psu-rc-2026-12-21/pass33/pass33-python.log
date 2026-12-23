@@ -1,0 +1,35 @@
+test_archived_reports_need_explicit_profile (tools.test_report_check.ReportCheckTest.test_archived_reports_need_explicit_profile) ... ok
+test_baseline (tools.test_report_check.ReportCheckTest.test_baseline) ... ok
+test_duplicate_replacing_method (tools.test_report_check.ReportCheckTest.test_duplicate_replacing_method) ... ok
+test_duplicate_suite (tools.test_report_check.ReportCheckTest.test_duplicate_suite) ... ok
+test_each_new_method_is_required_at_constant_counts (tools.test_report_check.ReportCheckTest.test_each_new_method_is_required_at_constant_counts) ... ok
+test_empty_directory (tools.test_report_check.ReportCheckTest.test_empty_directory) ... ok
+test_failed_errored_or_skipped_test (tools.test_report_check.ReportCheckTest.test_failed_errored_or_skipped_test) ... ok
+test_floors (tools.test_report_check.ReportCheckTest.test_floors) ... ok
+test_invalid_lint (tools.test_report_check.ReportCheckTest.test_invalid_lint) ... ok
+test_lint_severity (tools.test_report_check.ReportCheckTest.test_lint_severity) ... ok
+test_location_delta_with_missing_attributes (tools.test_report_check.ReportCheckTest.test_location_delta_with_missing_attributes) ... ok
+test_malformed_xml (tools.test_report_check.ReportCheckTest.test_malformed_xml) ... ok
+test_missing_lint_replaces_stale_success (tools.test_report_check.ReportCheckTest.test_missing_lint_replaces_stale_success) ... ok
+test_negative_or_inconsistent_counts (tools.test_report_check.ReportCheckTest.test_negative_or_inconsistent_counts) ... ok
+test_new_cases_are_required_even_when_counts_match (tools.test_report_check.ReportCheckTest.test_new_cases_are_required_even_when_counts_match) ... ok
+test_previous_profiles_are_scoped (tools.test_report_check.ReportCheckTest.test_previous_profiles_are_scoped) ... ok
+test_suite_identity_matters (tools.test_report_check.ReportCheckTest.test_suite_identity_matters) ... ok
+test_wrong_class_cannot_satisfy_requirement (tools.test_report_check.ReportCheckTest.test_wrong_class_cannot_satisfy_requirement) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 12.127s
+
+OK
+REPORT_EXIT=0
+test_failure_stops_before_second_method (tools.test_physical_ui_tests.PhysicalRunnerTest.test_failure_stops_before_second_method) ... ok
+test_identity_and_pair_only_never_execute (tools.test_physical_ui_tests.PhysicalRunnerTest.test_identity_and_pair_only_never_execute) ... ok
+test_invalid_or_incomplete_rejected_before_launch (tools.test_physical_ui_tests.PhysicalRunnerTest.test_invalid_or_incomplete_rejected_before_launch) ... ok
+test_only_two_methods_with_strict_target_and_receipts (tools.test_physical_ui_tests.PhysicalRunnerTest.test_only_two_methods_with_strict_target_and_receipts) ... ok
+test_parser_rejects_ambiguous_or_unrelated_results (tools.test_physical_ui_tests.PhysicalRunnerTest.test_parser_rejects_ambiguous_or_unrelated_results) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 39.299s
+
+OK
+PHYSICAL_EXIT=0
