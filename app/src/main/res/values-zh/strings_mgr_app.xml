@@ -269,7 +269,8 @@
     <string name="mgr_diag_start">开始</string>
     <string name="mgr_diag_stop">停止</string>
     <string name="mgr_diag_archive_title">诊断归档</string>
-    <string name="mgr_diag_archive_desc">已脱敏预览，包含构建标识、设备信息、Manager 配置、依赖状态、服务状态、能力、清单数量和错误。服务离线时也可使用。</string>
+    <string name="mgr_diag_archive_desc">包含设备、构建和服务信息，以及设置、统计和错误。默认不包含审计记录。分享前请检查预览中是否有个人信息。</string>
+    <string name="mgr_diag_include_audit">仅在本次预览中包含最近的审计记录（最多 %1$d 条）</string>
     <string name="mgr_diag_preview_archive">预览已脱敏归档</string>
     <string name="mgr_diag_preview_title">诊断预览</string>
     <string name="mgr_diag_share_subject">PhantomSU 诊断</string>

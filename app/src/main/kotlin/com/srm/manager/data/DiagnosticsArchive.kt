@@ -2,16 +2,31 @@ package com.srm.manager.data
 
 /** Redacted, shareable diagnostics preview that works even while the service is offline. */
 internal object DiagnosticsArchive {
+    const val MAX_LOGS = 50
+
+    // Only fields the diagnostics screen deliberately publishes belong in this report.
+    private val CONFIG_FIELDS = setOf(
+        "theme_mode", "navigation_style", "dynamic_colors", "amoled", "language",
+        "webui_debug_logging", "manager_lock_enabled", "relock_seconds",
+    )
+    private val DEPENDENCY_FIELDS = setOf("service", "catalog_supported", "module_inventory")
+
     private val PACKAGE = Regex("\\b[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+){2,}\\b")
     private val EMAIL = Regex("\\b[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}\\b")
     private val LONG_HEX = Regex("\\b[0-9a-fA-F]{24,}\\b")
     private val BEARER = Regex("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+")
+    private val AUTH_HEADER = Regex("""(?i)\b(?:proxy-)?authorization\s*:\s*.*""")
+    private val QUOTED_SECRET = Regex(
+        """(?i)["']?\b(?:[\w-]{1,40}[_-])?(?:token|secret|password|passwd|authorization|session|api[_-]?key|credential|android_id|serial|imei|mac)["']?\s*[=:]\s*["'].*""",
+    )
     private val SECRET_ASSIGNMENT = Regex(
-        "(?i)\\b(token|secret|password|passwd|authorization|session|api[_-]?key|credential|android_id|serial|imei|mac)\\s*[=:]\\s*[^\\s,;]+",
+        "(?i)\\b((?:access[_-]?|refresh[_-]?|auth[_-]?)?token|secret|password|passwd|authorization|session|api[_-]?key|credential|android_id|serial|imei|mac)\\s*[=:]\\s*[^\\s,;]+",
     )
 
     fun redact(text: String): String = text.lineSequence().joinToString("\n") { line ->
         line
+            .replace(AUTH_HEADER, "Authorization <redacted-token>")
+            .replace(QUOTED_SECRET, "<redacted>")
             .replace(BEARER, "Bearer <redacted-token>")
             .replace(SECRET_ASSIGNMENT, "$1=<redacted>")
             .replace(EMAIL, "<redacted-email>")
@@ -55,20 +70,22 @@ internal object DiagnosticsArchive {
         appendLine("actorUidPresent=${snapshot.actorUid >= 0}")
         appendLine()
         appendLine("[Manager configuration]")
-        if (managerConfig.isEmpty()) {
+        val config = managerConfig.filterKeys { it in CONFIG_FIELDS }
+        if (config.isEmpty()) {
             appendLine("configuration=unavailable")
         } else {
-            managerConfig.toSortedMap().forEach { (key, value) ->
-                if (key.length <= 64 && value.length <= 128) appendLine("${redact(key)}=${redact(value)}")
+            config.toSortedMap().forEach { (key, value) ->
+                if (value.length <= 128 && value.none { it.isISOControl() }) appendLine("$key=${redact(value)}")
             }
         }
         appendLine()
         appendLine("[Dependencies]")
-        if (dependencies.isEmpty()) {
+        val reported = dependencies.filterKeys { it in DEPENDENCY_FIELDS }
+        if (reported.isEmpty()) {
             appendLine("dependencies=not reported")
         } else {
-            dependencies.toSortedMap().forEach { (key, value) ->
-                if (key.length <= 64 && value.length <= 128) appendLine("${redact(key)}=${redact(value)}")
+            reported.toSortedMap().forEach { (key, value) ->
+                if (value.length <= 128 && value.none { it.isISOControl() }) appendLine("$key=${redact(value)}")
             }
         }
         appendLine()
@@ -103,7 +120,9 @@ internal object DiagnosticsArchive {
         if (logs.isNotEmpty()) {
             appendLine()
             appendLine("[Recent logs]")
-            logs.takeLast(50).forEach { appendLine(redact(it).take(500)) }
+            logs.takeLast(MAX_LOGS).forEach { entry ->
+                appendLine(redact(entry).replace('\n', ' ').take(500))
+            }
         }
     }
 }

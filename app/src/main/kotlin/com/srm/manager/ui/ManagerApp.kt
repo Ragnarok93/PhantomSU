@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -110,6 +111,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
@@ -2057,6 +2059,35 @@ fun ModuleActionScreen(state: UiState, controller: ManagerController) {
 // -------------------------------------------------------------- Diagnostics
 
 @Composable
+internal fun DiagnosticsPreviewControls(hasEntries: Boolean, onPreview: (Boolean) -> Unit) {
+    // The selection belongs to this preview only. Never persist it in preferences or saved state.
+    var includeAudit by remember(hasEntries) { mutableStateOf(false) }
+    if (hasEntries) {
+        Row(
+            modifier = Modifier.fillMaxWidth().toggleable(
+                value = includeAudit,
+                role = Role.Switch,
+                onValueChange = { includeAudit = it },
+            ).padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                stringResource(R.string.mgr_diag_include_audit, DiagnosticsArchive.MAX_LOGS),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Switch(checked = includeAudit, onCheckedChange = null)
+        }
+    }
+    Button(onClick = {
+        val requested = hasEntries && includeAudit
+        includeAudit = false
+        onPreview(requested)
+    }) { Text(stringResource(R.string.mgr_diag_preview_archive)) }
+}
+
+@Composable
 private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
     val context = LocalContext.current
@@ -2351,7 +2382,7 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
         exportNotice?.let { notice ->
             Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
-        Button(onClick = {
+        DiagnosticsPreviewControls(hasEntries = snapshot.audit.isNotEmpty()) { includeAudit ->
             archive = DiagnosticsArchive.build(
                 appVersion = BuildConfig.VERSION_NAME,
                 appVersionCode = BuildConfig.VERSION_CODE,
@@ -2360,7 +2391,7 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                 sdkInt = Build.VERSION.SDK_INT,
                 snapshot = snapshot,
                 catalogSupported = supportsCatalog(Build.MODEL, snapshot.kernel.release.orEmpty()),
-                logs = snapshot.audit.map { it.auditLine() },
+                logs = if (includeAudit) snapshot.audit.takeLast(DiagnosticsArchive.MAX_LOGS).map { it.auditLine() } else emptyList(),
                 managerConfig = mapOf(
                     "theme_mode" to appearance.themeMode,
                     "navigation_style" to appearance.navigationStyle,
@@ -2377,7 +2408,7 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                     "module_inventory" to if (snapshot.moduleError == null && state.sessionId != null) "available" else "unavailable",
                 ),
             )
-        }) { Text(stringResource(R.string.mgr_diag_preview_archive)) }
+        }
     }
     archive?.let { text ->
         AlertDialog(
