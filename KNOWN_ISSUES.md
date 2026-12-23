@@ -1,5 +1,35 @@
 # Known issues and release blockers
 
+## Twentieth-pass status update (2026-12-23)
+
+- Branch `Release-Candidate`, HEAD `4b011e5` (unchanged remote). Pass-20 work is uncommitted on top of passes 17-19 (11 tracked edits + 10 untracked files).
+- Clean-copy reproducibility verified: a disposable source copy without build outputs reproduces 57 suites, 356 tests, 0 failures/errors/skips after the new regression; lint 0 errors/69 warnings; `compileReleaseKotlin` passes. Configuration cache fails on a non-git copy because `gitVersionCode` runs `git rev-list`; use `--no-configuration-cache` or a git checkout.
+- Compose regression added: `ShortcutRetryComposeTest.lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt` (late callback after dismissal ignored; reopened attempt keeps its own identity/target; no extra dispatch or success).
+- CI: workflows inspected; aggregate logic matches the local truth table. Fixture is absent on `main`, so dispatch-only runner verification is blocked on authorization to create a disposable branch or isolated test repo. No commit/push/dispatch performed.
+- Android user journey: blocked on this host. No API 33 system image (only android-36.1 x86_64), no adb in PATH, no AVD, no device authorization. Compose behavior is established only under Robolectric API 33.
+- Directory migration, provider recovery/rollback, consent attribution, production signing, TalkBack/secure-lock and translated-layout verification remain open. Candidate stays internal.
+
+
+## Nineteenth-pass status update (2026-12-23)
+
+- Compose UI test restored: dependency scope fixed (manifest → debugImplementation), host smoke passes, two retry tests pass. 355 tests in 57 suites, 0 failures. Lint 0 errors/69 warnings. `compileReleaseKotlin` passes; full assemble still blocked by missing NDK/Rust.
+- CI failure matrix validated locally (16 combinations; only all-success passes). Real runner run still unavailable.
+- Device, recovery, signing, directory migration remain open. Candidate internal.
+
+## Eighteenth-pass status update (2026-12-22)
+
+- Branch `Release-Candidate`, base `4b011e5`. Pass 18 added Compose test dependencies, validated CI wiring and the synthetic aggregate gate, compared lint (base 67 vs changed 69, +2 from new deps), and ran full tests (352/55, 0 failures). `compileReleaseKotlin` passed; full assemble blocked by missing NDK/Rust.
+- Compose UI test is blocked by Robolectric activity resolution (no `ComponentActivity` in manifest). Shared eligibility logic remains unit-tested.
+- Open: production signing, isolated-device tests, directory migration, provider recovery/rollback, consent attribution.
+
+## Seventeenth-pass status update (2026-12-22)
+
+- Branch `Release-Candidate`, base `4b011e5` (pass 16 committed and pushed). Pass-17 changes add the async "Pin again" eligibility fix, the deferred CI aggregate failure step, a disposable fixture workflow and documentation.
+- Host checks: 352 Manager JVM tests in 55 suites, 0 failures; lint 0 errors/67 warnings; C tests unchanged from pass 16.
+- Build artifacts unchanged: build 45 `889dc2b6...` remains the last installed device build; build 46 `2c0e6111...` remains the last local optimized build. No new APK was published.
+- Directory source remains `0770` with GID 2000; phone directories remain `0737`. Migration still open.
+- Open: production signing, isolated-device tests, secure-lock/TalkBack, provider recovery/rollback, interrupted restore, the 03:14:52Z attribution, Compose UI tests.
+
 ## Sixteenth-pass status update (2026-12-22)
 
 - Branch `Release-Candidate`, base `457b3a5`; pass-16 work is uncommitted.
@@ -270,3 +300,6 @@ It is not a release announcement.
 - Controlled, inert fixtures for privileged grant, module, ZIP and Zygisk tests.
 - Release signing credentials and an independently verified release artifact.
 - A clean checkout with the ignored native helper libraries.
+
+## Pass 22 note
+- Instrumentation test APK signer does not match installed Manager signer; physical device execution blocked. No device changes.

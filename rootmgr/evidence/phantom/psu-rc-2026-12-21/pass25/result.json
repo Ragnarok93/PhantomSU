@@ -1,0 +1,126 @@
+{
+  "cleanup": {
+    "fixture_absent_after": true,
+    "host": {
+      "removed": true,
+      "stderr": "",
+      "stdout": "Success"
+    },
+    "manager_after": {
+      "present": true,
+      "sha256": "889dc2b640ccf2ae7318c8cba4e6b568c241cd8c80e7f722441d4ac6fd672477"
+    },
+    "manager_unchanged": true,
+    "shortcuts_after": {
+      "com.phantomsu.app": {
+        "entries": [],
+        "error": "",
+        "rc": 0
+      },
+      "com.phantomsu.shortcutfixture": {
+        "entries": [],
+        "error": "",
+        "rc": 0
+      }
+    },
+    "test": {
+      "removed": true,
+      "stderr": "",
+      "stdout": "Success"
+    },
+    "test_absent_after": true
+  },
+  "cleanup_ok": true,
+  "finished_at": "2026-12-23T02:37:48Z",
+  "install": {
+    "host": {
+      "rc": 0,
+      "stderr": "",
+      "stdout": "Performing Streamed Install\r\nSuccess"
+    },
+    "test": {
+      "rc": 0,
+      "stderr": "",
+      "stdout": "Performing Streamed Install\r\nSuccess"
+    }
+  },
+  "installed": {
+    "host": {
+      "matches": true,
+      "path": "/data/app/~~v5HknNK6LhnDfvtkRKyx7A==/com.phantomsu.shortcutfixture--TL7Ojtx6eEJy3OAneE8vw==/base.apk",
+      "sha256": "76aa315e38bc37081320c9403c5c4f2999f7ad11e740c63d3658f1276f5d6a9f"
+    },
+    "instrumentation": [
+      "instrumentation:com.phantomsu.shortcutfixture.test/androidx.test.runner.AndroidJUnitRunner (target=com.phantomsu.shortcutfixture)"
+    ],
+    "instrumentation_matches": true,
+    "test": {
+      "matches": true,
+      "path": "/data/app/~~pRugZhbDX3bAkSNpdQXdBg==/com.phantomsu.shortcutfixture.test-n0niRJG3YY_isI-DQgmoIg==/base.apk",
+      "sha256": "af86d2e5990fc0f13256f26bf777c03a003a33f1be2df36ef55dc00db22b9c28"
+    }
+  },
+  "methods": {
+    "callbackAllowsAnotherRetry": {
+      "duration_seconds": 2.287,
+      "exit_code": 0,
+      "failures": 0,
+      "instrumentation_code_minus_one": true,
+      "ok_one_test": true,
+      "output_file": "C:\\Users\\Admin\\PhantomSU-QA\\pass24-20261222202107\\pass25-one-run\\callbackAllowsAnotherRetry.txt",
+      "passed": true,
+      "started_at": "2026-12-23T02:37:41Z",
+      "starts": 1,
+      "successes": 1
+    },
+    "timeoutAllowsAnotherRetry": {
+      "duration_seconds": 2.076,
+      "exit_code": 0,
+      "failures": 0,
+      "instrumentation_code_minus_one": true,
+      "ok_one_test": true,
+      "output_file": "C:\\Users\\Admin\\PhantomSU-QA\\pass24-20261222202107\\pass25-one-run\\timeoutAllowsAnotherRetry.txt",
+      "passed": true,
+      "started_at": "2026-12-23T02:37:44Z",
+      "starts": 1,
+      "successes": 1
+    }
+  },
+  "methods_ok": true,
+  "preflight": {
+    "device": {
+      "model": "SM-G986U1",
+      "sdk": "33",
+      "user": "0"
+    },
+    "device_state": "device",
+    "fixture_present": false,
+    "host_apk": "C:\\Users\\Admin\\PhantomSU-QA\\pass24-20261222202107\\app/build/outputs/apk/debug/app-debug.apk",
+    "instrumentation_present": [],
+    "manager_before": {
+      "present": true,
+      "sha256": "889dc2b640ccf2ae7318c8cba4e6b568c241cd8c80e7f722441d4ac6fd672477"
+    },
+    "passed": true,
+    "problems": [],
+    "read_only": true,
+    "receipt_present": false,
+    "shortcuts_before": {
+      "com.phantomsu.app": {
+        "entries": [],
+        "error": "",
+        "rc": 0
+      },
+      "com.phantomsu.shortcutfixture": {
+        "entries": [],
+        "error": "",
+        "rc": 0
+      }
+    },
+    "test_apk": "C:\\Users\\Admin\\PhantomSU-QA\\pass24-20261222202107\\app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+    "test_present": false,
+    "time": "2026-12-23T02:37:11Z"
+  },
+  "result": "passed",
+  "started_at": "2026-12-23T02:37:13Z"
+}

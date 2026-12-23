@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.HostSmokeComposeTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T00:33:32.914Z" hostname="DESKTOP-982DQ1R" time="21.384">
+  <properties/>
+  <testcase name="hostRendersContent" classname="com.srm.manager.ui.HostSmokeComposeTest" time="20.345"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

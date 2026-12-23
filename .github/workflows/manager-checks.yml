@@ -57,22 +57,51 @@ jobs:
         continue-on-error: true
         run: make -C srm test-c
 
-      - name: Fail if SRM host tests failed
-        if: always()
-        run: |
-          if [ "${{ steps.srm-tests.outcome }}" = "failure" ]; then
-            echo "SRM host C or integration tests failed" >&2
-            exit 1
-          fi
-
       - name: Run Manager JVM and Robolectric unit tests
+        id: manager-jvm-tests
+        continue-on-error: true
         run: ./gradlew :app:testDebugUnitTest --console=plain
 
       - name: Run Android lint
+        id: manager-lint
+        continue-on-error: true
         run: ./gradlew :app:lintDebug --console=plain
 
       - name: Compile release variant (no signing or packaging)
+        id: manager-compile
+        continue-on-error: true
         run: ./gradlew :app:compileReleaseKotlin --console=plain
+
+      - name: Validate Manager reports
+        id: manager-report-check
+        if: always()
+        continue-on-error: true
+        run: |
+          python3 PhantomSU-Report-Check.py \
+            --junit build/app/test-results/testDebugUnitTest \
+            --lint build/app/reports/lint-results-debug.xml \
+            --json-out build/manager-report-check.json
+
+      - name: Fail if any required check failed
+        if: always()
+        run: |
+          failed=0
+          for pair in "srm-tests:${{ steps.srm-tests.outcome }}" \
+                      "manager-jvm-tests:${{ steps.manager-jvm-tests.outcome }}" \
+                      "manager-lint:${{ steps.manager-lint.outcome }}" \
+                      "manager-compile:${{ steps.manager-compile.outcome }}" \
+                      "manager-report-check:${{ steps.manager-report-check.outcome }}"; do
+            name="${pair%%:*}"
+            outcome="${pair##*:}"
+            echo "$name=$outcome"
+            if [ "$outcome" != "success" ]; then
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "One or more required Manager checks failed" >&2
+            exit 1
+          fi
 
       - name: Upload unit test report
         if: always()
@@ -80,7 +109,15 @@ jobs:
         with:
           name: manager-unit-test-report
           path: build/app/reports/tests/testDebugUnitTest
-          if-no-files-found: ignore
+          if-no-files-found: error
+
+      - name: Upload JUnit XML
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-junit-xml
+          path: build/app/test-results/testDebugUnitTest/TEST-*.xml
+          if-no-files-found: error
 
       - name: Upload lint report
         if: always()
@@ -88,7 +125,23 @@ jobs:
         with:
           name: manager-lint-report
           path: build/app/reports/lint-results-debug.html
-          if-no-files-found: ignore
+          if-no-files-found: error
+
+      - name: Upload lint XML
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-lint-xml
+          path: build/app/reports/lint-results-debug.xml
+          if-no-files-found: error
+
+      - name: Upload report check JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-report-check-json
+          path: build/manager-report-check.json
+          if-no-files-found: error
 
   manager-smoke:
     name: Optimized nonproduction Manager smoke (debug-signed, not distributable)

@@ -190,6 +190,22 @@ internal interface ShortcutPublisher {
 
 internal enum class ShortcutPinPhase { IDLE, REQUESTING, CONFIRMED, ALREADY_PINNED, NOT_CONFIRMED, UNSUPPORTED, FAILED }
 
+/**
+ * One source of truth for the "Pin again" affordance. Both the visible button
+ * label and the forced retry decision are derived from the settled phase and the
+ * exact shortcut id it belongs to. A retry is eligible only when the settled
+ * state is ALREADY_PINNED for the same stable id the user is currently looking
+ * at; a stale or inherited state for another id never forces a request.
+ */
+internal fun shortcutPinRetryEligible(
+    phase: ShortcutPinPhase,
+    settledShortcutId: String?,
+    currentShortcutId: String,
+): Boolean =
+    phase == ShortcutPinPhase.ALREADY_PINNED &&
+        !settledShortcutId.isNullOrBlank() &&
+        settledShortcutId == currentShortcutId
+
 internal data class ShortcutPinState(
     val phase: ShortcutPinPhase = ShortcutPinPhase.IDLE,
     val attemptId: String? = null,

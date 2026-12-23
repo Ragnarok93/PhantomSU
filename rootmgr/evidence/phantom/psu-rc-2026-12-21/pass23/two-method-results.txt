@@ -1,0 +1,33 @@
+# Two-method results — pass 23
+
+## Method 1
+- name: com.srm.manager.ui.ShortcutDialogInstrumentedTest.freshStateRendersAndSendsNoRequest
+- expected: dialog renders, "Pin shortcut" enabled, no request sent
+- start: not started
+- terminal status: not run
+- duration: n/a
+- failure output: n/a
+- reason: blocked. Required host capability (CreateShortcutDialog with
+  publisher/initialSession, injectable ShortcutPinSession) absent in build 45;
+  signer mismatch between installed Manager (WSL key) and test APK (Windows
+  key). No zero-exit, skipped or aborted runner counted as pass.
+
+## Method 2
+- name: com.srm.manager.ui.ShortcutDialogInstrumentedTest.cancelRetryTimeoutIssuesOneAttemptPerTap
+- expected: one attempt per tap, matching shortcut ID
+- start: not started
+- terminal status: not run
+- duration: n/a
+- failure output: n/a
+- reason: blocked (same as method 1).
+
+## Adapted runs
+- None. No method was adapted or run against the Manager. Original Manager
+  methods remain marked unexecuted.
+
+## Manual substitute (build 45 historical dialog)
+- Observed: cancel Samsung prompt -> dialog shows "Pinning wasn't confirmed.
+  You can try again." with "Pin shortcut" enabled. No broadcast/shortcut
+  created. This is the pass-14 revision behavior, not the current source.
+EOF
+echo written

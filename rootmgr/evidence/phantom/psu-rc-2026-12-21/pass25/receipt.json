@@ -1,0 +1,17 @@
+{
+  "device": {
+    "model": "SM-G986U1",
+    "sdk": "33",
+    "user": "0"
+  },
+  "host_apk_sha256": "76aa315e38bc37081320c9403c5c4f2999f7ad11e740c63d3658f1276f5d6a9f",
+  "host_pkg": "com.phantomsu.shortcutfixture",
+  "manager_sha256_before": "889dc2b640ccf2ae7318c8cba4e6b568c241cd8c80e7f722441d4ac6fd672477",
+  "methods": [
+    "callbackAllowsAnotherRetry",
+    "timeoutAllowsAnotherRetry"
+  ],
+  "started_at": "2026-12-23T02:37:13Z",
+  "test_apk_sha256": "af86d2e5990fc0f13256f26bf777c03a003a33f1be2df36ef55dc00db22b9c28",
+  "test_pkg": "com.phantomsu.shortcutfixture.test"
+}

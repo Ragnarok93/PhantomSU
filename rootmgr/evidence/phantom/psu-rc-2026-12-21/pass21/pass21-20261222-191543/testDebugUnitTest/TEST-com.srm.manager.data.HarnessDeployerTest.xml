@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.HarnessDeployerTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:15:21.409Z" hostname="DESKTOP-982DQ1R" time="0.148">
+  <properties/>
+  <testcase name="deployStagesVerifiedFilesAndSwapsAtomicallyKeepingDb" classname="com.srm.manager.data.HarnessDeployerTest" time="0.113"/>
+  <testcase name="incompletePackagedHarnessIsRefusedBeforeStaging" classname="com.srm.manager.data.HarnessDeployerTest" time="0.004"/>
+  <testcase name="upgradeStopsTheRunningDaemonForRestart" classname="com.srm.manager.data.HarnessDeployerTest" time="0.011"/>
+  <testcase name="upToDateHarnessSkipsStaging" classname="com.srm.manager.data.HarnessDeployerTest" time="0.007"/>
+  <testcase name="hashMismatchFailsBeforeAnyDeviceChange" classname="com.srm.manager.data.HarnessDeployerTest" time="0.004"/>
+  <testcase name="stagingFailureCleansUpAndLeavesInstalledHarness" classname="com.srm.manager.data.HarnessDeployerTest" time="0.007"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

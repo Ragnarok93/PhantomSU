@@ -522,3 +522,40 @@ checked with `uiautomator dump`). Key references:
   from unit tests).
 - Exploit, privilege acquisition, injection, concealment, kernel/firmware
   mechanisms and any new privileged command surface.
+
+## Pass 17 note (2026-12-22)
+
+- Async "Pin again" eligibility now derives from `shortcutPinRetryEligible` (settled phase + exact current shortcut id); 352 Manager tests pass.
+- CI aggregate failure is deferred until SRM, JVM, lint and compile all finish; uploads require files.
+- Directory source remains `0770`/GID 2000; phone directories remain `0737`. Migration open.
+- Build stays internal. See `FINDINGS-pass17.md`.
+
+## Pass 18 note (2026-12-22)
+
+- CI wiring and synthetic aggregate gate validated; fixture dispatch-only. Lint base 67 vs changed 69 (+2 new test deps). Tests 352/55 pass. `compileReleaseKotlin` passes; full assemble blocked by missing NDK/Rust.
+- Compose UI test blocked by Robolectric activity resolution. Shared eligibility logic unit-tested.
+- Device, recovery, signing and directory migration remain open. Candidate internal.
+
+## Pass 19 note (2026-12-23)
+
+- Compose tests restored and passing (host smoke + 2 retry). 355 tests/57 suites. Lint 69 warnings (67 baseline + 2 deps). `compileReleaseKotlin` passes; assemble blocked by missing NDK/Rust.
+- CI failure matrix validated locally (16 combos). Real runner run unavailable.
+- Device, recovery, signing, directory migration remain open. Candidate internal.
+
+## Current summary — pass 20 (uncommitted on `4b011e5`, 2026-12-23)
+
+Branch `Release-Candidate`, HEAD `4b011e5` (remote unchanged); pass-20 work is
+uncommitted on top of passes 17-19. Host checks from a disposable clean copy:
+**356 tests in 57 suites**, 0 failures/errors/skips; lint **0 errors, 69
+warnings, 9 hints**; `:app:compileReleaseKotlin` BUILD SUCCESSFUL. Full
+assemble remains blocked by missing NDK/Rust.
+
+| Capability | Upstream source | PhantomSU implementation | Artifact | Test | Result | Remaining limitation |
+| --- | --- | --- | --- | --- | --- | --- |
+| Manager Compose UI tests | KernelSU-Next Manager UI patterns | `HostSmokeComposeTest` + 3 `ShortcutRetryComposeTest` methods (delayed callback, timeout, late callback after dismissal) under Robolectric API 33; fake publisher/session, deterministic clocks | Source tree + clean-copy reports in `pass20/` | 356 tests/57 suites, 0 failures | **host tested** | No device/emulator run; accessibility/translated layouts pending |
+| Shortcut retry eligibility | KernelSU-Next shortcut patterns | `shortcutPinRetryEligible` authoritative for both label and retry; late callback after dismissal ignored; selection changes covered | Source tree | Unit + Compose regression | **host tested** | Samsung repeat-prompt behavior still pending on device |
+| CI aggregate failure handling | Workflow checks | Deferred aggregate step, strict uploads (`if-no-files-found: error`); local truth table matches (16 combos) | `.github/workflows/manager-checks.yml` + fixture | Local simulation | **local verified** | Fixture absent on `main`; runner verification blocked on authorization |
+| Directory permissions | Module framework | Source uses mode `0770` with GID 2000 | Source tree | Fixture-level | **partial** | Existing device dirs remain `0737`; migration unverified |
+| Production release | Release process | Debug-signed internal artifacts only | Build 46 `2c0e6111...` | Host checks | **blocked** | Production signing, clean native rebuild, device verification open |
+
+Candidate remains internal.

@@ -1,5 +1,35 @@
 # Changelog
 
+## Pass 20 — Clean-copy reproducibility and Android journey verification (2026-12-23)
+
+- **Reproducibility:** a disposable source copy without build outputs reproduces 57 suites / 356 tests, 0 failures, lint 0 errors/69 warnings, and `compileReleaseKotlin`. Configuration cache fails on a non-git copy due to `gitVersionCode`; documented.
+- **Compose regression:** added `ShortcutRetryComposeTest.lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt` (late callback after dismissal ignored; reopened attempt keeps its own identity/target; no extra dispatch or success). Three original named tests still pass.
+- **CI:** workflows inspected; aggregate logic matches the local truth table. Fixture is absent on `main`; runner verification blocked on authorization. No commit/push/dispatch.
+- **Android journey:** blocked on this host (no API 33 image, no adb, no AVD, no device authorization). Compose behavior established only under Robolectric API 33.
+- **Evidence:** clean-copy manifest, test XML and lint XML saved under `pass20/`. Candidate stays internal.
+
+## Pass 19 — Restore Compose test and prove CI failure handling (2026-12-23)
+
+- **Compose tests:** fixed `ui-test-manifest` scope to `debugImplementation`; host smoke and two retry tests pass (355 tests/57 suites). Dialog gained `initialSession` injection; pass-17 eligibility helper unchanged.
+- **CI matrix:** 16 combinations validated locally; only all-success passes; missing/skipped/cancelled fail. Real runner run unavailable.
+- **Lint/build:** 0 errors/69 warnings; `compileReleaseKotlin` passes; assemble blocked by missing NDK/Rust. No new APK.
+- **Evidence:** test XML, merged manifest, lint XML saved under `pass19/`.
+
+## Pass 18 — Manager verification and remaining test gaps (2026-12-22)
+
+- **CI:** validated workflow wiring, step IDs, aggregate raw-outcome gate and strict uploads; ran synthetic gate locally. Fixture remains dispatch-only.
+- **Compose tests:** added `ui-test-junit4` and `ui-test-manifest` 1.12.1 dependencies. A Robolectric-hosted Compose test is blocked by activity resolution; shared eligibility logic stays unit-tested (352 tests).
+- **Lint:** base 67 vs changed 69 warnings; the +2 are `GradleDependency` from the new Compose test dependencies. No source-warning regression.
+- **Build:** tests 352/55 pass, lint 0 errors, `compileReleaseKotlin` passes. Full optimized assemble blocked by missing NDK/Rust (CI uses ONDK r30.1). No new APK.
+- **Device/recovery/signing:** unchanged and open. Candidate stays internal.
+
+## Pass 17 — CI aggregate failure path and async Pin again fix (2026-12-22)
+
+- **Shortcut feedback:** removed the separate `retryShortcutId` flag. `Pin again` label and forced retry now derive from one function, `shortcutPinRetryEligible`, using the settled phase and the exact current shortcut id. Asynchronous transitions into `ALREADY_PINNED` now arm the next explicit retry. 352 Manager tests in 55 suites pass (was 350).
+- **CI:** `manager-checks.yml` now defers the aggregate failure decision until SRM, JVM, lint and release Kotlin compilation all finish. Uploads require files. A disposable fixture workflow exercises the failure path.
+- **Evidence:** added `FINDINGS-pass17.md` with the artifact identity table, build-size reconciliation notes and QA gate status. Original pass-16 measurements preserved.
+- **Open:** Compose UI tests still blocked by missing dependencies; directory migration, device tests, signing, recovery and consent gates remain open. Build stays internal.
+
 ## Pass 16 — CI reconciliation and shortcut lookup state (2026-12-22)
 
 - **CI:** job `157843952030` reported the SRM M5 teardown at 465 ms against a

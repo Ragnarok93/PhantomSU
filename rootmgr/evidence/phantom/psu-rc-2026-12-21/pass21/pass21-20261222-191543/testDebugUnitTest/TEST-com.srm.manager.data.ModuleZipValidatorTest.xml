@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.ModuleZipValidatorTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:15:22.341Z" hostname="DESKTOP-982DQ1R" time="0.136">
+  <properties/>
+  <testcase name="rejectsDuplicateEntriesAndSymbolicLinks" classname="com.srm.manager.data.ModuleZipValidatorTest" time="0.112"/>
+  <testcase name="rejectsTraversalAbsoluteAndBackslashPaths" classname="com.srm.manager.data.ModuleZipValidatorTest" time="0.014"/>
+  <testcase name="validModuleZipPasses" classname="com.srm.manager.data.ModuleZipValidatorTest" time="0.005"/>
+  <testcase name="rejectsEmptyAndMalformedArchives" classname="com.srm.manager.data.ModuleZipValidatorTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

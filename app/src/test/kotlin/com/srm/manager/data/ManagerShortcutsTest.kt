@@ -398,6 +398,105 @@ class ManagerShortcutsTest {
     }
 
     @Test
+    fun shortcutPinRetryEligibilityIsDerivedFromSettledPhaseAndExactId() {
+        val shortcutId = "phantomsu-action-m3probe"
+        assertTrue(
+            shortcutPinRetryEligible(
+                ShortcutPinPhase.ALREADY_PINNED,
+                shortcutId,
+                shortcutId,
+            ),
+        )
+        assertFalse(
+            shortcutPinRetryEligible(
+                ShortcutPinPhase.ALREADY_PINNED,
+                shortcutId,
+                "phantomsu-webui-m3probe",
+            ),
+        )
+        assertFalse(
+            shortcutPinRetryEligible(
+                ShortcutPinPhase.ALREADY_PINNED,
+                null,
+                shortcutId,
+            ),
+        )
+        assertFalse(
+            shortcutPinRetryEligible(
+                ShortcutPinPhase.REQUESTING,
+                shortcutId,
+                shortcutId,
+            ),
+        )
+        assertFalse(
+            shortcutPinRetryEligible(
+                ShortcutPinPhase.CONFIRMED,
+                shortcutId,
+                shortcutId,
+            ),
+        )
+        assertFalse(
+            shortcutPinRetryEligible(
+                ShortcutPinPhase.NOT_CONFIRMED,
+                shortcutId,
+                shortcutId,
+            ),
+        )
+    }
+
+    @Test
+    fun asyncRetrySettleArmsRetryEligibilityForSameStableId() {
+        val callbacks = ShortcutPinCallbacks()
+        val publisher = FakePublisher(callbacks = callbacks)
+        val shortcutId = "phantomsu-action-m3probe"
+        publisher.pinnedIds += shortcutId
+        // Existing pin: precheck reports already pinned, no request dispatched.
+        val session = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "retry" })
+        session.start(ShortcutPinSpec(request, "Daily")) {}
+        assertEquals(ShortcutPinPhase.ALREADY_PINNED, session.state.phase)
+        assertEquals(shortcutId, session.state.shortcutId)
+        assertTrue(
+            shortcutPinRetryEligible(
+                session.state.phase,
+                session.state.shortcutId,
+                shortcutId,
+            ),
+        )
+
+        // Explicit retry is dispatched and, when it settles to an existing pin via
+        // an asynchronous callback, the settled state still arms the next retry.
+        val retrySession = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "retry-2" })
+        retrySession.start(ShortcutPinSpec(request, "Daily"), force = true) {}
+        val retryAttempt = publisher.attempts.last()
+        publisher.pinnedIds += retryAttempt.shortcutId
+        // Asynchronous existing-pin callback path.
+        assertTrue(callbacks.deliver(retryAttempt.attemptId))
+        assertEquals(ShortcutPinPhase.ALREADY_PINNED, retrySession.state.phase)
+        assertTrue(
+            shortcutPinRetryEligible(
+                retrySession.state.phase,
+                retrySession.state.shortcutId,
+                shortcutId,
+            ),
+        )
+
+        // Timeout reconciliation path yields the same eligibility.
+        val timeoutSession = ShortcutPinSession(publisher, callbacks, newAttemptToken = { "retry-3" })
+        timeoutSession.start(ShortcutPinSpec(request, "Daily"), force = true) {}
+        val timeoutAttempt = publisher.attempts.last()
+        publisher.pinnedIds += timeoutAttempt.shortcutId
+        timeoutSession.settleNotConfirmed(timeoutAttempt.attemptId)
+        assertEquals(ShortcutPinPhase.ALREADY_PINNED, timeoutSession.state.phase)
+        assertTrue(
+            shortcutPinRetryEligible(
+                timeoutSession.state.phase,
+                timeoutSession.state.shortcutId,
+                shortcutId,
+            ),
+        )
+    }
+
+    @Test
     fun failedPinLookupStaysUnknownAndDoesNotClaimFreshPin() {
         val callbacks = ShortcutPinCallbacks()
         val publisher = FakePublisher(callbacks = callbacks)

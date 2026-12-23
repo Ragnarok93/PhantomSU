@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.ShortcutRetryComposeTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:04:30.266Z" hostname="DESKTOP-982DQ1R" time="2.58">
+  <properties/>
+  <testcase name="lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt" classname="com.srm.manager.ui.ShortcutRetryComposeTest" time="1.786"/>
+  <testcase name="timeoutArmsSecondRetry" classname="com.srm.manager.ui.ShortcutRetryComposeTest" time="0.428"/>
+  <testcase name="delayedCallbackArmsSecondRetry" classname="com.srm.manager.ui.ShortcutRetryComposeTest" time="0.354"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

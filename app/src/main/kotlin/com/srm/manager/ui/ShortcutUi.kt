@@ -53,6 +53,7 @@ import com.srm.manager.data.ShortcutNameError
 import com.srm.manager.data.ShortcutPinAttempt
 import com.srm.manager.data.ShortcutPinCallbacks
 import com.srm.manager.data.ShortcutPinPhase
+import com.srm.manager.data.shortcutPinRetryEligible
 import com.srm.manager.data.ShortcutPinSession
 import com.srm.manager.data.ShortcutPinSpec
 import com.srm.manager.data.ShortcutPublisher
@@ -187,12 +188,14 @@ internal fun CreateShortcutDialog(
     module: ModuleInfo,
     actorUid: Int?,
     onDismiss: () -> Unit,
+    publisher: ShortcutPublisher? = null,
+    initialSession: ShortcutPinSession? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val session = remember(module.id) {
+    val session = initialSession ?: remember(module.id) {
         ShortcutPinSession(
-            publisher = AndroidShortcutPublisher(context.applicationContext),
+            publisher = publisher ?: AndroidShortcutPublisher(context.applicationContext),
             callbacks = ShortcutPinBus.callbacks,
         )
     }
@@ -204,11 +207,13 @@ internal fun CreateShortcutDialog(
     var kind by remember(module.id) { mutableStateOf(availableKinds.firstOrNull()) }
     var includeIcon by remember(module.id) { mutableStateOf(false) }
     var pinState by remember(module.id) { mutableStateOf(session.state) }
-    var retryShortcutId by remember(module.id) { mutableStateOf<String?>(null) }
     var nameError by remember(module.id) { mutableStateOf<ShortcutNameError?>(null) }
     var resumeGeneration by remember(module.id) { mutableIntStateOf(0) }
     var dispatchResumeGeneration by remember(module.id) { mutableIntStateOf(0) }
     val pinning = pinState.phase == ShortcutPinPhase.REQUESTING
+    val currentShortcutId = kind?.let { ShortcutContract.shortcutId(ShortcutRequest(it, module.id, actorUid)) }
+    val retryEligible = currentShortcutId != null &&
+        shortcutPinRetryEligible(pinState.phase, pinState.shortcutId, currentShortcutId)
     val dismissDialog = {
         session.dismiss()
         pinState = session.state
@@ -271,7 +276,6 @@ internal fun CreateShortcutDialog(
                                         kind = option
                                         session.dismiss()
                                         pinState = session.state
-                                        retryShortcutId = null
                                         nameError = null
                                     }
                                 },
@@ -349,25 +353,27 @@ internal fun CreateShortcutDialog(
                     dispatchResumeGeneration = resumeGeneration
                     val request = ShortcutRequest(selectedKind, module.id, actorUid)
                     val shortcutId = ShortcutContract.shortcutId(request)
-                    val forceRetry = pinState.phase == ShortcutPinPhase.ALREADY_PINNED &&
-                        retryShortcutId == shortcutId
-                    retryShortcutId = null
+                    // One source of truth: both the label and the forced retry are
+                    // derived from the settled phase and the exact current shortcut
+                    // id. No separate armed flag is kept, so an asynchronous
+                    // transition into ALREADY_PINNED arms the next explicit tap.
+                    val forceRetry = shortcutPinRetryEligible(
+                        pinState.phase,
+                        pinState.shortcutId,
+                        shortcutId,
+                    )
                     session.start(
                         ShortcutPinSpec(request, name, includeIcon),
                         forceRetry,
                     ) { next -> pinState = next }
                     pinState = session.state
-                    if (pinState.phase == ShortcutPinPhase.ALREADY_PINNED) {
-                        retryShortcutId = shortcutId
-                    }
                 },
             ) {
                 Text(
                     stringResource(
                         when {
                             pinning -> R.string.mgr_shortcut_requesting
-                            pinState.phase == ShortcutPinPhase.ALREADY_PINNED ->
-                                R.string.mgr_shortcut_pin_again
+                            retryEligible -> R.string.mgr_shortcut_pin_again
                             else -> R.string.mgr_shortcut_pin
                         },
                     ),

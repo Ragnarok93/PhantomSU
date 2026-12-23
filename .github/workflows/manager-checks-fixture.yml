@@ -1,0 +1,72 @@
+name: Manager checks fixture (disposable)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "manager-checks-fixture-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  fixture:
+    name: Disposable failure-path fixture
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Simulated host step (fails)
+        id: host
+        continue-on-error: true
+        run: |
+          echo "simulated host failure" >&2
+          exit 1
+
+      - name: Manager JVM step (must still run)
+        id: jvm
+        continue-on-error: true
+        run: |
+          echo "JVM step ran despite host failure"
+          test -f app/build.gradle.kts
+
+      - name: Lint step (must still run)
+        id: lint
+        continue-on-error: true
+        run: |
+          echo "Lint step ran despite host failure"
+
+      - name: Release Kotlin compile step (must still run)
+        id: compile
+        continue-on-error: true
+        run: |
+          echo "Compile step ran despite host failure"
+
+      - name: Aggregate failure (must fail the job)
+        if: always()
+        run: |
+          failed=0
+          for pair in "host:${{ steps.host.outcome }}" \
+                      "jvm:${{ steps.jvm.outcome }}" \
+                      "lint:${{ steps.lint.outcome }}" \
+                      "compile:${{ steps.compile.outcome }}"; do
+            echo "$pair"
+            outcome="${pair##*:}"
+            if [ "$outcome" != "success" ]; then failed=1; fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "Aggregate correctly fails" >&2
+            exit 1
+          fi
+
+      - name: Upload fixture marker (if-no-files-found: error)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-checks-fixture-marker
+          path: README.md
+          if-no-files-found: error

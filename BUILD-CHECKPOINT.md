@@ -1,5 +1,16 @@
 # PhantomSU build checkpoint — installed and verified on SM-G986U1
 
+## Twentieth-pass checkpoint (2026-12-23, base `4b011e5`, uncommitted working tree)
+
+- **Revision:** HEAD `4b011e5ad189ea18f6f176f76b710a86f9d4a48b`, branch `Release-Candidate`, tracking `origin/Release-Candidate` at the same SHA. No commit/push.
+- **Working tree:** 11 tracked edits + 10 untracked files (passes 17-19 plus pass-20 regression). `git diff --check` clean.
+- **Clean-copy verification:** disposable source copy (no build outputs) reproduces 57 suites / 356 tests, 0 failures, 0 errors, 0 skips (was 355; +1 regression). Lint 0 errors, 69 warnings, 9 hints. `:app:compileReleaseKotlin` BUILD SUCCESSFUL. Full assemble still blocked by missing NDK/Rust.
+- **Compose regression:** `ShortcutRetryComposeTest.lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt` added and passes.
+- **CI:** aggregate logic reviewed against local truth table; fixture absent on `main`; runner verification blocked on authorization. No dispatch performed.
+- **Android journey:** blocked (no API 33 image, no adb, no AVD, no device authorization). Robolectric API 33 only.
+- **Release gates still open:** production signing, directory migration, provider recovery/rollback, consent attribution, TalkBack/secure-lock, translated layouts, interrupted restore, native rebuild.
+- **Candidate stays internal.**
+
 ## Eleventh-pass checkpoint (2026-12-21, base `b844628`, uncommitted working tree)
 
 - **Revision:** HEAD `b844628741f381ed2271c0e4ac21cd0eda824eb7`, branch
@@ -748,3 +759,17 @@ What this run does and does not prove:
   artifact contains `lib/arm64-v8a/libghostlock_s20.so` (304,464 bytes),
   `libextract.so`, `libghostlock.so`, `classes.dex` and the kernel profiles.
 - Nothing here is device proof, and the merged UI is still unproved on the phone.
+
+## Pass 17 note (2026-12-22)
+
+- Host checks for this pass: 352 Manager JVM tests in 55 suites, 0 failures; lint 0 errors/67 warnings. C tests unchanged from pass 16.
+- No new APK was produced or published. Build 45 (`889dc2b6...`) remains the last installed device build; build 46 (`2c0e6111...`) remains the last local optimized build.
+- CI workflow now defers the aggregate failure decision; a disposable fixture workflow is provided.
+
+## Pass 18 note (2026-12-22)
+
+- Tests 352/55 pass; lint 0 errors/69 warnings; `compileReleaseKotlin` passes. Full assemble blocked by missing NDK/Rust. CI wiring validated synthetically. See FINDINGS-pass18.md.
+
+## Pass 19 note (2026-12-23)
+
+- Tests 355/57 pass; lint 0 errors/69 warnings; `compileReleaseKotlin` passes. Compose host smoke + retry pass. Assemble blocked by missing NDK/Rust. See FINDINGS-pass19.md.

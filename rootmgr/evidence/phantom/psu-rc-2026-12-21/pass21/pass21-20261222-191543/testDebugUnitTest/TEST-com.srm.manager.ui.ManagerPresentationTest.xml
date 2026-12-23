@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.ManagerPresentationTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:15:33.774Z" hostname="DESKTOP-982DQ1R" time="0.019">
+  <properties/>
+  <testcase name="noSelinuxResultIsUnknown" classname="com.srm.manager.ui.ManagerPresentationTest" time="0.003"/>
+  <testcase name="sortingPreservesIdentityAndDefaultOrder" classname="com.srm.manager.ui.ManagerPresentationTest" time="0.004"/>
+  <testcase name="distinguishesMissingInventoryFromEmptyInventory" classname="com.srm.manager.ui.ManagerPresentationTest" time="0.001"/>
+  <testcase name="sizeSortOrderKeepsUnknownSizesLastAndNeverZero" classname="com.srm.manager.ui.ManagerPresentationTest" time="0.003"/>
+  <testcase name="auditOrderUsesSourceSequence" classname="com.srm.manager.ui.ManagerPresentationTest" time="0.001"/>
+  <testcase name="copyUsesOnlyVisibleRowsAndPreservesPid" classname="com.srm.manager.ui.ManagerPresentationTest" time="0.001"/>
+  <testcase name="softRestartReportsDependencyStatesWithoutSubstitutingReboot" classname="com.srm.manager.ui.ManagerPresentationTest" time="0.001"/>
+  <testcase name="searchUsesVisibleMetadataAndFallbacks" classname="com.srm.manager.ui.ManagerPresentationTest" time="0.0"/>
+  <testcase name="disconnectedAndUnverifiedReportsCannotShowSuccess" classname="com.srm.manager.ui.ManagerPresentationTest" time="0.002"/>
+  <testcase name="partialActivityDoesNotClaimBothComponentsRunning" classname="com.srm.manager.ui.ManagerPresentationTest" time="0.001"/>
+  <testcase name="ruleSearchKeepsTheOriginalPackageAndUid" classname="com.srm.manager.ui.ManagerPresentationTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

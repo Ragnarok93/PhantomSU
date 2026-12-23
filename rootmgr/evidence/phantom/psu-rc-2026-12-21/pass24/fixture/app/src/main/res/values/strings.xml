@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mgr_shortcut_add_title">Add launcher shortcut</string>
+    <string name="mgr_shortcut_module">Module %1$s</string>
+    <string name="mgr_shortcut_none_available">This module has no WebUI or action to pin.</string>
+    <string name="mgr_shortcut_type">Shortcut type</string>
+    <string name="mgr_shortcut_kind_webui">WebUI</string>
+    <string name="mgr_shortcut_kind_action">Module action</string>
+    <string name="mgr_shortcut_name">Shortcut name</string>
+    <string name="mgr_shortcut_icon_label">Use PhantomSU icon</string>
+    <string name="mgr_shortcut_icon_summary">Optional. Without it, the launcher uses the app icon.</string>
+    <string name="mgr_shortcut_open_notice">The shortcut opens Manager at review. It never runs an action on launch. The Manager lock, identity and module availability are checked again on every open.</string>
+    <string name="mgr_shortcut_name_error_empty">Enter a shortcut name.</string>
+    <string name="mgr_shortcut_name_error_too_long">Use at most %1$d characters.</string>
+    <string name="mgr_shortcut_name_error_control">The name cannot contain control characters.</string>
+    <string name="mgr_shortcut_status_waiting">Confirm the shortcut with your launcher.</string>
+    <string name="mgr_shortcut_status_pinned">Shortcut pinned.</string>
+    <string name="mgr_shortcut_status_already_pinned">Already pinned.</string>
+    <string name="mgr_shortcut_status_unconfirmed">Pinning wasn’t confirmed. You can try again.</string>
+    <string name="mgr_shortcut_status_unsupported">This launcher does not support pinned shortcuts.</string>
+    <string name="mgr_shortcut_status_failed">Could not request a pinned shortcut.</string>
+    <string name="mgr_shortcut_pin_again">Pin again</string>
+    <string name="mgr_shortcut_pin">Pin shortcut</string>
+    <string name="mgr_shortcut_requesting">Requesting…</string>
+    <string name="mgr_shortcut_close">Close</string>
+    <string name="mgr_shortcut_cancel">Cancel</string>
+    <string name="mgr_shortcut_review_title_webui">WebUI shortcut review</string>
+    <string name="mgr_shortcut_review_title_action">Action review shortcut</string>
+    <string name="mgr_shortcut_review_unavailable_format">%1$s The shortcut did not run anything.</string>
+    <string name="mgr_shortcut_review_checked">Manager lock, identity and module availability were checked again now.</string>
+    <string name="mgr_shortcut_review_webui_hint">Confirm to open this module’s WebUI. Nothing runs on launch.</string>
+    <string name="mgr_shortcut_review_action_hint">No action has run. Confirm to run action.sh for this module now.</string>
+    <string name="mgr_shortcut_open_webui">Open WebUI</string>
+    <string name="mgr_shortcut_run_action">Run action</string>
+    <string name="mgr_shortcut_unavailable_invalid">The shortcut request is invalid.</string>
+    <string name="mgr_shortcut_unavailable_service">The root service is unavailable.</string>
+    <string name="mgr_shortcut_unavailable_inventory">The module inventory is unavailable.</string>
+    <string name="mgr_shortcut_unavailable_session">The manager session has expired.</string>
+    <string name="mgr_shortcut_unavailable_identity">The Manager actor or identity changed.</string>
+    <string name="mgr_shortcut_unavailable_missing">The module is no longer installed.</string>
+    <string name="mgr_shortcut_unavailable_removal">The module is pending removal.</string>
+    <string name="mgr_shortcut_unavailable_disabled">The module is disabled.</string>
+    <string name="mgr_shortcut_unavailable_webui">The module no longer provides a WebUI.</string>
+    <string name="mgr_shortcut_unavailable_action">The module no longer provides an action.</string>
+    <string name="mgr_shortcut_unavailable_review">There is no active shortcut review.</string>
+</resources>

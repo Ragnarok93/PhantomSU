@@ -1,0 +1,35 @@
+{
+  "result": 1,
+  "device": {
+    "model": "SM-G986U1",
+    "api": "33",
+    "abi": "arm64-v8a",
+    "current_user": "0"
+  },
+  "manager": {
+    "package": "com.phantomsu.app",
+    "versionCode": "45",
+    "versionName": "0.1",
+    "minSdk": null,
+    "targetSdk": "37",
+    "abi": "arm64-v8a",
+    "sha256": "889dc2b640ccf2ae7318c8cba4e6b568c241cd8c80e7f722441d4ac6fd672477",
+    "signer_sha256": "c52280233413f380159fb7ab6dcd76bad1336e94e5d3163fee6c28bdbc70b8ae"
+  },
+  "test_apk": {
+    "path": "C:/Users/Admin/Documents/S20+/PhantomSU-repro/build/app/outputs/apk/androidTest/debug/PhantomSU-v0.1(47)-debug-androidTest.apk",
+    "package": "com.phantomsu.app.test",
+    "target_package": "com.phantomsu.app",
+    "instrumentation_runner": "androidx.test.runner.AndroidJUnitRunner",
+    "minSdk": null,
+    "targetSdk": "37",
+    "abi": null,
+    "signer_sha256": "37a33801970045a8ca87ef8db58f5c16979ceffcf9a606840a45218697fbec2f"
+  },
+  "checks": {
+    "target_package_match": true,
+    "signer_match": false,
+    "host_sha_match": null,
+    "expected_host_sha256": null
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.ManagerSelfGrantTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:15:33.798Z" hostname="DESKTOP-982DQ1R" time="0.099">
+  <properties/>
+  <testcase name="providerReconnectRefreshDoesNotRewriteExistingSelfGrant" classname="com.srm.manager.ui.ManagerSelfGrantTest" time="0.096"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

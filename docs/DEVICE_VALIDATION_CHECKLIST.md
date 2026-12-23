@@ -1,5 +1,15 @@
 # SM-G986U1 device validation checklist
 
+## Pass 20 note (2026-12-23)
+
+- No new device or emulator run was performed. Host-only verification: clean copy
+  reproduces 356 tests/57 suites, lint 0 errors/69 warnings, compileReleaseKotlin.
+- Android journey remains blocked on this host: no API 33/arm64 system image,
+  no adb, no AVD, no device authorization. Robolectric API 33 only.
+- Directory migration, secure-lock/TalkBack, translated layouts, interrupted
+  restore and Samsung-launcher repeat-prompt behavior remain open.
+
+
 Target: Samsung Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13
 (API 33), stock kernel `4.19.113-27095354`, locked bootloader.
 
@@ -358,3 +368,23 @@ the exact stable shortcut ID before submission and shows "Already pinned." for a
 known pinned shortcut without an automatic second request. Mode `0737` source
 was changed to `0770` with daemon group; existing phone directories remain
 `0737` and still need migration verification. No new device install was made.
+
+## Pass 17 note (2026-12-22)
+
+- No new device tests run. Build 45 (`889dc2b6...`) remains the last installed device build. CI workflow aggregate failure path is now deferred and exercisable via the disposable fixture workflow. Compose UI tests still blocked by missing dependencies. See `FINDINGS-pass17.md`.
+
+## Pass 18 note (2026-12-22)
+
+- No new device tests. CI wiring validated synthetically. Compose UI test blocked by Robolectric activity resolution. Full assemble blocked by missing NDK/Rust locally (CI uses ONDK r30.1). See FINDINGS-pass18.md.
+
+## Pass 22 note (2026-12-23)
+
+- Physical Samsung SM-G986U1 (API 33, user 0) baseline recorded. Installed
+  Manager build 45, SHA-256 `889dc2b6...`, signer `c5228023...`.
+- Instrumentation test APK signer `37a33801...` does not match. Both reviewed
+  methods not run. No device changes made.
+- See `FINDINGS-pass22.md`.
+
+## Pass 19 note (2026-12-23)
+
+- Compose host smoke + retry tests pass under Robolectric API 33. CI matrix validated locally. Full assemble blocked by missing NDK/Rust. See FINDINGS-pass19.md.

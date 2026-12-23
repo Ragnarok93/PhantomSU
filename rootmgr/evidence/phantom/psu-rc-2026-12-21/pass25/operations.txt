@@ -1,0 +1,6 @@
+2026-12-23T02:37:13Z run approved once; starting
+2026-12-23T02:37:38Z install host rc=0
+2026-12-23T02:37:41Z install test rc=0
+2026-12-23T02:37:44Z method callbackAllowsAnotherRetry passed=True duration=2.287
+2026-12-23T02:37:46Z method timeoutAllowsAnotherRetry passed=True duration=2.076
+2026-12-23T02:37:48Z finished result=passed methods_ok=True cleanup_ok=True
