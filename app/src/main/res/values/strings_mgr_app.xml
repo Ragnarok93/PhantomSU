@@ -272,7 +272,7 @@
     <string name="mgr_diag_stop">Stop</string>
     <string name="mgr_diag_archive_title">Diagnostics archive</string>
     <string name="mgr_diag_archive_desc">Includes device, build and service details, settings, counts and errors. Audit entries are off by default. Review the preview for personal information before sharing.</string>
-    <string name="mgr_diag_include_audit">Include up to %1$d recent audit entries in this preview</string>
+    <string name="mgr_diag_include_audit">Include recent audit entries in this preview (up to %1$d)</string>
     <string name="mgr_diag_preview_archive">Preview redacted archive</string>
     <string name="mgr_diag_preview_title">Diagnostics preview</string>
     <string name="mgr_diag_share_subject">PhantomSU diagnostics</string>
