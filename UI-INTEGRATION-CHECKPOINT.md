@@ -1,5 +1,13 @@
 # Unified UI checkpoint
 
+## Pass 32 UI checkpoint
+
+The last phone result and the latest source differ. [Pass 27](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass27.md) identified the installed build 45. The [isolated shortcut tests](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass25.md) exercised a separate app. No later physical acceptance is implied.
+
+- Manager lock and recovery have [host lifecycle coverage](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass31.md).
+- Diagnostics now offers an accessible, one-preview switch in English and Simplified Chinese. See [pass 32](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass32.md).
+- Actual authentication, TalkBack feedback, physical rotation, font-scale rendering, Recents privacy, process loss and current Manager acceptance remain open. The [checklist](docs/DEVICE_VALIDATION_CHECKLIST.md) separates these from host tests.
+
 ## Pass 20 note (2026-12-23)
 
 - Compose UI tests remain reproducible on a clean copy: `HostSmokeComposeTest.hostRendersContent` and three `ShortcutRetryComposeTest` methods (delayed, timeout, late-callback-after-dismissal) pass under Robolectric API 33; 356 tests total, 0 failures.

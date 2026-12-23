@@ -5,7 +5,7 @@
 A root manager in the shape of KernelSU-Next, for Samsung devices whose stock
 kernel matches a GhostLock profile: a Superuser page with per-app grants, a
 module page that installs Magisk-format zips, `ksud`-compatible module listing, a
-boot hook and an audit log. It is developed and proven on the Galaxy S20+
+boot hook and an audit log. Earlier builds were tested on one Galaxy S20+
 (`SM-G986U1`, kernel `4.19.113-27095354`); the repository also ships profiles for
 5.10 and 5.15 kernels.
 
@@ -19,100 +19,24 @@ drives the root service.
 
 ## Status
 
-> **Current `Release-Candidate` branch (2026-12-21, eleventh pass, uncommitted working tree on `b844628`):**
-> The installed and device-checked artifact remains the pass-8/9 build 37 debug
-> APK (sha256 `0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e`,
-> 26,397,442 bytes). The eleventh-pass tree is uncommitted and unpushed on
-> `b844628` and was not installed on the primary SM-G986U1. No device state
-> changed in this pass.
->
-> - **Host checks (eleventh pass):** 323 unit tests in 52 suites, 0 failures;
->   lint 0 errors, 36 warnings, 8 hints (offline lint; 4 dependency and 2 version
->   warnings were not evaluated); `:verifyS20Payload` passes; `make -C srm
->   test-c` passed in WSL (`integration ok`, `MAKE=0`).
-> - **Clean native candidate:** WSL clean build with NDK 27.2.12479018, Rust
->   1.99.1 and R8 produced
->   `PhantomSU-v0.1(38)-arm64-v8a-release.apk` (4,223,595 bytes, SHA-256
->   `394d49388c1cddb9bac0433bf77785add9c6e978ab97cb3f19d79575ebc0d098`,
->   package `com.phantomsu.app`, versionCode 38, targetSdk 37, arm64-v8a). v2
->   debug signature verified with cert `c5228023...` (same debug key as installed
->   build 37; differs from pass-10 Windows smoke signer `37a33801...`). It is a
->   nonproduction, non-distributable test artifact and was not installed.
-> - **Added (host-tested only):** Manager launcher shortcuts (non-exported pin
->   receiver, optional icon, review/confirm dialog, no launch effect, availability
->   and actor/session/module recheck); shared local/catalog package review (ZIP
->   structure, root `module.prop`, SHA-256, version/catalog/digest/provenance,
->   explicit confirm, cancel cleanup); consent journal commits before dispatch,
->   blocks on record failure, settles first callback once and reports update
->   failure; added recovery/audit/catalog tests.
-> - **Fixed:** internal type exposure and `PackageReview` syntax compile errors;
->   test expectation/logic failures; WSL build memory stall (use 1.7 GB Gradle
->   heap, 2 workers, 1 Cargo job); lint `MissingClass` from the manifest receiver
->   name (now fully qualified `com.srm.manager.ui.ShortcutPinReceiver`, rebuilt).
-> - **Still open:** production signing and certificate continuity; isolated
->   device/AVD upgrade and runtime checks (primary build 37 must not change;
->   available emulator is x86_64 and APK is arm64-only); Compose UI tests (test deps
->   absent offline); optimized APK ZIP/shortcut/review/Manager-lock runtime;
->   TalkBack, large text, reduced motion, dark/AMOLED/dynamic color and Chinese
->   device checks; provider metadata recovery gap and failed provider rollback;
->   03:14:52Z Termux grant attribution (backend has no operation ID; revoke is
->   separate); CI run `50754211957` covers only `b844628`, so revised workflows
->   are unrun. The build stays internal.
->
-> **Prior tenth-pass record (historical):**
->
-> **Current `Release-Candidate` branch (2026-12-21, tenth pass, uncommitted working tree on `b844628`):**
-> The installed and device-checked artifact remains the pass-8/9 build 37 debug
-> APK (sha256 `0078f14c2677e9108e66ff3c970663ae1880b4cfcb8815c84b504b5e88d80c7e`,
-> 26,397,442 bytes). App-facing `su`, module actions and module boot stages
-> (`late-load`, `metamount`, `post-mount`, `service`, `boot-completed`) were
-> verified in `u:r:su:s0` on that artifact; the setup-only `prepare` stage and
-> admin `srm` shells stay `u:r:shell:s0`. The tenth pass adds host-tested only:
-> explicit consent review with identity/user/session revalidation, 120-second
-> expiry, double-tap lock, non-sensitive operation-ID decision journal and
-> audit separation of policy changes vs system bookkeeping; the canonical
-> `PhantomSU-arm64-v8a-release.apk` build/update contract with digest, package,
-> version and signer gates plus opt-in rate-limited launch checks and explicit
-> prerelease support; a durable backup recovery journal; template provenance,
-> intended-vs-effective comparison and optional validated read-only remote
-> refresh with offline cache; module size ordering and measured/unknown totals;
-> and distinct KernelSU-Next soft-restart unavailable reasons.
-> Host checks for this working tree: host C/integration `make -C srm test-c`
-> passed; 302 unit tests in 49 suites passed with 0 failures; lint 0 errors,
-> 41 warnings, 8 hints (six more style warnings than pass 8, mostly `UseKtx` in
-> new code). A debug-signed optimized release smoke APK
-> (`PhantomSU-v0.1(38)-arm64-v8a-release.apk`, 4,204,259 bytes, sha256
-> `b691d333511a7903eebbd21757338985e5f0ad78c4902b00bad6d5aba29b1a65`, signer
-> `37a33801...`, debug certificate) reached R8 after four narrowly scoped
-> `-dontwarn` rules for unused commons-compress zstd/xz classes; its native
-> tasks were excluded and it is not production-signed, not distributable and
-> not installed on the device. Production signing, clean native NDK/Rust
-> rebuild, Manager lock runtime, provider metadata recovery, live update
-> handoff, Compose/instrumentation and device retest remain blocked or
-> unverified. The historical 03:14:52Z grant remains unattributed and stays an
-> open incident separate from the later revocation. Keep this build internal.
-> Read [KNOWN_ISSUES.md](KNOWN_ISSUES.md), [RECOVERY.md](RECOVERY.md) and
-> [CHANGELOG.md](CHANGELOG.md) first.
+**Internal test builds only.** The last observed phone installation was build 45 on one Galaxy S20+ (SM-G986U1, Android 13, user 0). Pass 31 verified the Manager lock lifecycle on the host. Pass 32 changes how diagnostics are shared. Neither pass installed that source on the phone.
 
-The Manager also includes settings backup/restore through Android's document
-picker (with preview, differences, selective sections, durable recovery journal
-and rollback; routine backups exclude live authorizations and executable
-modules), permission-template search, edit summaries, provenance, comparison and
-optional read-only refresh, repository offline/sync/update indicators,
-connection tests, reordering and configuration import/export, pinned-HTTPS
-update checks with canonical asset selection, verified APK download and
-explicit installer handoff, audit coverage/truncation labels with date-range
-filters and text/JSON export, broader diagnostics redaction and SAF save,
-configurable floating or standard navigation, first-run onboarding, lock
-`FLAG_SECURE`/prompt cancellation, bounded concurrent shell execution, and a
-release-signing guard that prevents silent debug-signed production builds. The
-device findings from build 36 and current-build visual/accessibility checks
-remain partially unverified on the tenth-pass tree; see the parity matrix and
-device checklist.
+| Area | What the evidence supports |
+| --- | --- |
+| Manager | [Pass 31](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass31.md) recorded 403 passing tests. [Pass 32](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass32.md) recorded 408 passing tests including five diagnostics privacy cases. Real biometric authentication, TalkBack, Recent Apps privacy and physical process loss are still open. |
+| Modules | [Build 45](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass14.md) displayed six installed modules, measured all six and reopened a WebUI. This does not establish compatibility with arbitrary modules or recovery after a provider update. |
+| Device testing | [Pass 25](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass25.md) used a separate test app. [Pass 27](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass27.md) identified the older installed host and missing debug activity. Full Manager acceptance is pending. |
+| Distribution | Production signing and a data-preserving upgrade remain unverified. A successful GitHub build alone does not establish either. |
 
-Historical device-proven behavior on `SM-G986U1`, kernel
-`4.19.113-27095354`, build
-`PhantomSU-v0.1(36)-arm64-v8a-debug.apk` (commit `4c8d435`):
+**Diagnostics privacy.** Recent audit entries are excluded by default. You can include up to 50 entries in one preview. Review the actual text before saving or sharing. The preview can still contain device details, error messages and personal information.
+
+See [known issues](KNOWN_ISSUES.md), [supported devices](SUPPORTED_DEVICES.md), [recovery](RECOVERY.md) and the [parity matrix](docs/PARITY_MATRIX.md). Older measurements are archived in [pass 10](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass10.md) and [pass 11](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass11.md).
+
+**Manager features.** Settings backups support preview, selective restore and recovery after a failed write. Backups exclude authorizations and module inventory. The Manager also includes permission templates, repository search and offline cache indicators, update review, audit filters, navigation choices and Chinese localization. For what has been exercised on a phone, see the [device checklist](docs/DEVICE_VALIDATION_CHECKLIST.md).
+
+### Historical device results
+
+The table below records earlier work on the SM-G986U1. Entries refer to build 36 at `4c8d435` unless a later build or pass is named. Its observations belong to those builds. For the latest evidence by revision see the [build checkpoint](BUILD-CHECKPOINT.md).
 
 | Capability | State |
 | --- | --- |
@@ -126,7 +50,7 @@ Historical device-proven behavior on `SM-G986U1`, kernel
 | Module ZIP install, `customize.sh`, late-load stages, module ELF helpers | Works (`late-load` and `post-mount` blocking; `service` and `boot-completed` non-blocking; `post-fs-data` is skipped in late-load mode) |
 | `su` for Termux | Device-verified on build 37 (sixth pass) with a permanent grant: overlay `app_su=on`, loopback TCP `srmd`, `untrusted_app_27` permissive. Termux `su -c id` returns `uid=0(root) ... context=u:r:su:s0`; `su cat /proc/self/attr/current` prints `u:r:su:s0`, child shells inherit `u:r:su:s0`, and `su whoami`, `su touch` (root-owned file), `su ls /data/adb/modules` and `su cat` of `policy.conf` succeed. App-facing `su` uses the permissive `u:r:su:s0` domain; the setup-only `prepare` stage and admin `srm` shells stay in `u:r:shell:s0`. Other apps still need separate validation. |
 | Module `action.sh` and boot-stage script context | Device-verified on build 37 (seventh through ninth passes): an on-demand module action runs `boot_hook.sh action` and `action.sh` in permissive `u:r:su:s0`. Boot-stage module scripts in `late-load`, `metamount`, `post-mount`, `service` and `boot-completed` also use `u:r:su:s0`; a probe module reported `u:r:su:s0` for all four blocking/background script stages, and an isolated probe metamodule verified `metamount` in both zygote mount namespaces (`ok=2 failed=0`). `prepare` and admin `srm` shells stay in `u:r:shell:s0`. Probe files were removed; grants and policy were unchanged. |
-| Zygisk | Provider-driven late-load transactions via `srm zygisk start|stop|status`, with a NyaZygisk adapter, supervisor state machine, rollback and per-app `Umount modules` policy. Fresh Zygisk Next stop/start verified on the fourth-pass artifact: Zygote restarted from PID 22466 to 15748 and kept `overlay=on app_su=on`. The supervisor path and module-install `module.prop.orig` backup still need work. Old post-fs-data-only ReZygisk is rejected; there is no built-in kernel injector. |
+| Zygisk | Provider-driven late-load transactions via `srm zygisk start|stop|status`, with a NyaZygisk adapter, supervisor state machine, rollback and per-app `Umount modules` policy. Fresh Zygisk Next stop/start verified on the fourth-pass artifact: Zygote restarted from PID 22466 to 15748 and kept `overlay=on app_su=on`. The provider recovery path still needs separate validation. Old post-fs-data-only ReZygisk is rejected; there is no built-in kernel injector. |
 
 The exact artifacts, digests, commands and screenshots are in
 [BUILD-CHECKPOINT.md](BUILD-CHECKPOINT.md).

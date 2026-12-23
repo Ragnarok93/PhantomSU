@@ -1,24 +1,17 @@
 # Supported devices
 
-## Verified for PhantomSU Manager work
+## Physical evidence and support boundary
 
-| Device | SoC / ABI | Android | Kernel | Bootloader | Current status |
+PhantomSU is an internal research build. No device has completed public-release acceptance.
+
+| Device | SoC / ABI | Android | Kernel | Bootloader | Last recorded Manager |
 | --- | --- | --- | --- | --- | --- |
-| Samsung Galaxy S20+ `SM-G986U1` | Snapdragon 865 / arm64-v8a | 13 (API 33) | Stock `4.19.113-27095354` | Locked | Manager and SRM device evidence recorded through the pass-8/9 build 37 debug artifact (`0078f14c...`, 26,397,442 bytes). The current eleventh-pass working tree has host checks and a clean debug-signed candidate (`394d4938...`) only; it still needs device retest and was not installed. |
+| Samsung Galaxy S20+ `SM-G986U1` | Snapdragon 865 / arm64-v8a | 13 (API 33) | Stock `4.19.113-27095354` | Locked | Build 45, SHA-256 `889dc2b6…2477` |
 
-No other Samsung device is advertised as supported. A matching kernel profile
-does not prove that every Manager feature, module, Zygisk provider or privilege
-operation works on that device.
-
-Manager work in the current eleventh-pass working tree (launcher shortcuts,
-shared local/catalog package review, synchronous consent journal blocking,
-consent recovery/audit tests, plus the tenth-pass consent review, update
-contract, backup recovery journal, template provenance/refresh and soft-restart
-unavailable state) is source-, unit- and host-test-verified only unless an older
-artifact evidence entry says otherwise. A successful compile or debug-signed
-release smoke build is not a device install or upgrade test. Use
-[docs/DEVICE_VALIDATION_CHECKLIST.md](docs/DEVICE_VALIDATION_CHECKLIST.md) for
-the required device checks before any support claim.
+- [Pass 14](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass14.md) recorded an inventory of six modules, measured storage and a WebUI reopening on the test phone. This is evidence for specific operations on one installation.
+- [Pass 25](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass25.md) exercised a separate shortcut fixture with an in-memory publisher. The installed Manager remained unchanged.
+- [Pass 27](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass27.md) confirmed matching certificates but an incompatible host version, debug flag and test activity. The full Manager instrumentation methods did not run.
+- [Pass 32](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass32.md) separates host verification from the [remaining physical checks](docs/DEVICE_VALIDATION_CHECKLIST.md). Matching a bundled profile does not establish support for other devices or software versions.
 
 **User 0 and isolation scope.** Only Android user 0 is supported; work profiles
 and other users are reported unsupported. Packages sharing an Android UID share

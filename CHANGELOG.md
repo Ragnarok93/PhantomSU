@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased · Passes 21–32
+
+- **Diagnostics** now omits recent audit entries by default. An optional switch includes up to 50 entries for one preview. The report filters configuration and dependency fields and masks additional quoted values and authorization headers.
+- **Manager lock** handles cancellation, late callbacks, repeated stops and a stop at clock zero. Short layouts scroll and expose error feedback to accessibility services.
+- **Settings restore** checks the recovery journal, protects pending recovery, detects changes after preview and leaves empty imports unselected. Document operations run off the UI thread.
+- **Shortcuts and tests** gained accessible controls, stronger retry checks and a physical runner limited to the verified, installed test pair. The isolated fixture passed two methods. Current full Manager acceptance remains open.
+
+For the limits of each result, see [pass 25](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass25.md), [pass 29](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass29.md), [pass 31](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass31.md) and [pass 32](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass32.md). No public release is recorded here.
+
 ## Pass 20 — Clean-copy reproducibility and Android journey verification (2026-12-23)
 
 - **Reproducibility:** a disposable source copy without build outputs reproduces 57 suites / 356 tests, 0 failures, lint 0 errors/69 warnings, and `compileReleaseKotlin`. Configuration cache fails on a non-git copy due to `gitVersionCode`; documented.

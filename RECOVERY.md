@@ -1,14 +1,10 @@
 # Recovery and removal
 
-## Eleventh-pass note (2026-12-21)
+## Settings recovery scope
 
-Backup/restore tests now add interruption/failed clear/retry and corrupt journal
-coverage; total host tests are 323 in 52 suites. Backups still exclude active
-grants, tokens, sessions, credentials and executable module inventory. The
-provider metadata recovery gap and failed provider rollback remain open and
-unverified. The eleventh-pass candidate (`394d4938...`, debug-signed) was not
-installed, so no recovery procedure was run on a device. See
-`rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass11.md`.
+A settings backup covers selected Manager preferences. It cannot restore an installation, signing identity, authorization records or modules. Keep an independent copy of your original backup. Avoid clearing app data when recovery is pending.
+
+[Pass 26](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass26.md) covers journal failures. [Pass 29](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass29.md) covers host activity recreation. Recovery after actual process loss on the phone and provider metadata rollback remain unverified.
 
 This procedure covers Manager-owned data and settings. Privileged session,
 module and kernel-profile behavior is separate; do not attempt new privileged
@@ -40,14 +36,7 @@ operations as part of a Manager recovery step.
    known-good settings backup, or clear a specific preference file through a
    controlled adb command only if you are the device owner and understand the
    effect. Uninstalling clears all app data; see below.
-2. **Interrupted backup import.** If import is cancelled or fails validation,
-   no settings are changed. If a section write fails, already-applied sections
-   are rolled back to the captured previous values. Before any section is
-   written, a durable recovery journal with the complete previous snapshot is
-   written atomically. If the process is killed during an import, the next
-   Manager or Backup screen launch restores the complete previous snapshot and
-   clears the journal. A corrupt journal is reported and settings are left
-   unchanged; if recovery itself fails, the journal is kept for retry.
+2. **Interrupted backup import.** Cancelling before confirmation or failing validation leaves settings untouched. Before writing, Manager saves and checks a snapshot of the previous settings. If a section fails, Manager attempts to restore the affected sections. If a valid journal remains, opening Manager or Backup retries recovery. A corrupt journal blocks import. Preserve it and record the error without sharing its contents.
 3. **Invalid or tampered backup.** The app rejects the file on schema, identity,
    size, integrity or secret-key validation. No settings are changed. Export a
    fresh backup and try again.
@@ -85,10 +74,9 @@ operations as part of a Manager recovery step.
 3. Review the creation time, schema, integrity status, differences and selected
    sections. Authorization records, sessions and module inventory are never
    restored.
-4. Tap **Restore selected**. If appearance was restored, the activity recreates
-   to apply the theme and system bar colors.
-5. If the result says a write failed, no section remains changed. Check storage
-   and permissions, then retry.
+4. Tap **Restore selected** only after checking each selection. An empty backup starts with no selected sections. If values changed since the preview, import the file again and review the updated differences.
+5. Read the result. **Previous settings restored** means the import failed and rollback completed. **Recovery pending** means a write or cleanup may still need attention. Check available storage and reopen Backup before trying another import. If the journal is unreadable or recovery still fails, stop and retain both the original backup and the local recovery data.
+6. Verify the intended settings in Manager. A successful restore of appearance settings refreshes the theme.
 
 ## Remove PhantomSU from the device
 
@@ -114,8 +102,4 @@ Recommended order when removal is intended and you have authorization:
 
 ## Diagnostics
 
-**Settings → Diagnostics and audit log** includes a redacted diagnostics
-preview that works while the root service is offline. It can be saved through
-the system document picker or shared. It excludes credentials and redacts
-packages, emails, long tokens, bearer values and secret assignments. Review the
-preview before sharing.
+**Settings → Diagnostics and audit log** offers a preview even when the service is offline. Recent audit entries are excluded unless you choose them for that preview. Saving or sharing sends the text shown. Inspect device details, errors and any optional audit excerpt for personal information. Keep the original recovery journal private.

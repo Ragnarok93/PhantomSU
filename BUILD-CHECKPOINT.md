@@ -1,4 +1,16 @@
-# PhantomSU build checkpoint — installed and verified on SM-G986U1
+# PhantomSU build checkpoint
+
+## Pass 32 · Internal test source and device baseline
+
+[Manager source 9e4d98b](https://github.com/Ragnarok93/PhantomSU/commit/9e4d98b98d93ab5428f6984e20147e47dafe5cfc) includes the diagnostics privacy change and the final label. [Pass 32 findings](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass32.md) record the GitHub results. The following documentation revision does not identify a new phone installation.
+
+| Evidence | Revision or build | Limit |
+| --- | --- | --- |
+| Last phone inventory | [Build 45](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass27.md), SHA-256 `889dc2b640ccf2ae7318c8cba4e6b568c241cd8c80e7f722441d4ac6fd672477` | Older host, debug test activity absent. |
+| Lock changes | [14a6f23](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass31.md) | 403 host tests, 62 suites. The later evidence revision failed a separate host integration timing check. |
+| Diagnostics | [9e4d98b](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass32.md) | Current source. Physical acceptance pending. |
+
+See [known issues](KNOWN_ISSUES.md) for the release gates. Earlier notes below apply to the revisions recorded in them.
 
 ## Pass 29 checkpoint (2026-12-23, source `3d119f1`, docs/evidence follow-up)
 

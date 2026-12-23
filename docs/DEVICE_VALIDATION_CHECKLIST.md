@@ -1,5 +1,14 @@
 # SM-G986U1 device validation checklist
 
+## Pass 32 diagnostics privacy
+
+The [host checks](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass32.md) are separate from these open physical observations. Use only synthetic content on an approved target. Do not export actual device history.
+
+- [ ] With no audit entries, confirm the preview is available without the optional switch.
+- [ ] With disposable entries, confirm the default preview has counts but no recent log text. Toggle once, preview, close and preview again. Only the middle preview should include entries.
+- [ ] Check the single switch label, focus order and announcements in English and Simplified Chinese, at 2.0 font scale in both orientations.
+- [ ] Confirm that a saved copy matches the reviewed text and that cancelling does not send anything. Use a controlled test destination. Do not send a message or share externally.
+
 ## Pass 31 lock acceptance note
 
 - No phone command, preflight rerun, install, removal, data clear, key, launcher or settings change. The installed Manager remains build 45. The first missing input is reported once in [pass 31](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass31.md): an authorized current-source debuggable Manager host APK and matching test APK for the SM-G986U1 pair. `RUN_APPROVED_UI_TESTS` stays unset.

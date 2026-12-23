@@ -1,6 +1,20 @@
 # Known issues and release blockers
 
-## Pass 31 release status
+## Pass 32 release decision
+
+**Internal only.** [Evidence and checks](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass32.md) · [Next local assignment](docs/qa/PhantomSU-Pass-33-Engineering-Prompt.md)
+
+| Release question | Evidence still needed |
+| --- | --- |
+| Can a user keep their data across the intended upgrade? | Production certificate continuity and a verified upgrade path. The last observed phone installation was build 45. |
+| Has the current Manager run on the supported phone? | Full Manager acceptance on an approved physical target. Host tests do not cover the actual Android credential prompt, Recents, TalkBack or physical process death. |
+| Are modules fully validated? | Current-device acceptance and recovery evidence. Earlier module inventory, package review and WebUI observations are limited to their specific builds. Provider metadata recovery and migration of existing directory permissions are still open. |
+| Can the historical 03:14:52Z grant be attributed? | The [incident evidence](rootmgr/evidence/phantom/psu-rc-2026-12-21/INCIDENT-termux-grant-2026-12-21.md) leaves the actor unknown. The later revocation does not resolve attribution. |
+| Are automated checks consistently passing? | The evidence-only commit `2930f62` failed a host timing check even though its JUnit and lint reports passed. Keep the failure visible in release review. |
+
+The privacy change concerns Manager diagnostics. The separate Audit screen retains its own export behavior. Users should review actual text before sharing.
+
+## Historical pass 31 release status
 
 **Internal only.** [Findings](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass31.md) · [Pass 31 assignment](docs/qa/PhantomSU-Pass-31-Engineering-Prompt.md)
 

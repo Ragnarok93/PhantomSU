@@ -1,6 +1,12 @@
 # Security policy and model
 
-## Eleventh-pass note (2026-12-21)
+## Diagnostics and device privacy
+
+Manager diagnostics omit recent audit entries by default. With entries available, the user may opt in for one preview. That selection resets after preview and when the list becomes empty. The separate Audit export has its own controls. Review every preview for personal data before saving or sharing, including device details and error text. Filtering known formats cannot guarantee anonymity.
+
+Host checks exercise lock timing, prompt ownership, rotation and window privacy flags. Physical authentication, lock-screen accessibility and the actual Recent Apps preview remain unverified. See [the device checklist](docs/DEVICE_VALIDATION_CHECKLIST.md) and [pass 31](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass31.md).
+
+## Earlier consent changes (pass 11, 2026-12-21)
 
 Consent decisions now commit the journal synchronously before dispatch; a failed
 record blocks the backend call. Shortcut launches have no privileged effect and
