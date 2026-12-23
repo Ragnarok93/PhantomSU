@@ -274,15 +274,18 @@ It is not a release announcement.
    APK (v2 signature verified, package `com.phantomsu.app`, versionName 0.1,
    versionCode 38) was not installed or exercised on the SM-G986U1. Production
    signing and device checks of shrunk Manager screens/WebUI remain blockers.
-6. **Zygisk Next module install backup remains open.** SRM's manual module
-   install does not create Zygisk Next's `module.prop.orig` as its `customize.sh`
-   does. After `zygisk stop`, the next start failed in pass 4 until the original
-   prop was restored from the bundled ZIP and `module.prop.orig` was created
-   manually. A backend/installer fix is still needed so fresh stop/start works
-   without manual recovery. Failed or interrupted provider metadata updates and
-   autonomous provider recovery/rollback are not implemented or verified with
-   inert fixtures; this remains a release blocker tracked separately from
-   Manager settings recovery.
+6. **Zygisk Next module install backup is host-fixed but not device-verified.**
+   SRM's `tools/module_install.sh` ZIP installer now keeps the ZIP's original
+   `module.prop` as `module.prop.orig` for `id=zygisksu` or a module with the
+   `machikado` marker when `customize.sh` skips the copy or leaves it empty.
+   The inert host test `srm/tests/module_install_test.sh` covers the installer
+   path, an existing or empty backup, an upgrade and a non-Zygisk module. No
+   fresh install or `zygisk stop`/`zygisk start` sequence was run on the
+   SM-G986U1, so the installed build 45 tree still needs manual recovery until
+   a device install is authorized. Failed or interrupted provider metadata
+   updates and autonomous provider recovery/rollback are not implemented or
+   verified with inert fixtures; this remains a release blocker tracked
+   separately from Manager settings recovery.
 7. **The 03:14:52Z grant is still unattributed.** Audit recorded
    `uid=2000 pid=18265 op=grant decision=allow com.termux via=root-delegation`
    with no matching automation tap; it was reverted at 03:20:03Z. The cause,
@@ -356,15 +359,15 @@ It is not a release announcement.
   (including `NOT_IMPLEMENTED`, Shizuku unavailable, permission missing,
   incomplete installation, service unavailable, session ended and unsupported
   profile); no full reboot is substituted.
-- **Zygisk fresh start is device-verified; supervisor and module-install
-  backup remain open.** On the fourth-pass artifact, stop then fresh start of
-  Zygisk Next made Zygote restart from PID 22466 to 15748 and kept
-  `overlay=on app_su=on`; real Termux ran `su -v`. The supervisor path (Zygote
-  PID change without `zygisk start`) is host-tested only. SRM's manual module
-  install did not copy `module.prop` to `module.prop.orig` as Zygisk Next's
-  `customize.sh` does; `zygisk stop` followed by `zygisk start` failed until
-  the original prop was restored from the bundled ZIP and `module.prop.orig`
-  was recreated. A backend/installer fix is still needed.
+- **Zygisk fresh start is device-verified; supervisor remains open.** On the
+  fourth-pass artifact, stop then fresh start of Zygisk Next made Zygote
+  restart from PID 22466 to 15748 and kept `overlay=on app_su=on`; real Termux
+  ran `su -v`. The supervisor path (Zygote PID change without `zygisk start`) is
+  host-tested only. Earlier, SRM's manual module install did not copy
+  `module.prop` to `module.prop.orig` as Zygisk Next's `customize.sh` does, and
+  `zygisk stop` followed by `zygisk start` failed until the file was recreated
+  manually. The installer now creates that backup in source and has an inert
+  host test; a fresh physical install and stop/start retest have not run.
 - **No automated Compose screenshot/diff tests.** Device screenshots are manual
   adb captures; before/after baseline images for confirmed visual defects are
   limited to the pass captures.

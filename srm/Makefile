@@ -100,6 +100,7 @@ test: $(TESTBIN) $(test_jailbreak_policy) $(test_ksud) $(test_selinux_stage) $(t
 	./$(test_selinux_stage)
 	./$(test_bpf_diag)
 	./$(test_zygisk)
+	bash tests/module_install_test.sh
 	bash tests/integration.sh ./srmd ./srm
 	$(MAKE) manager-test
 
@@ -111,6 +112,7 @@ test-c: $(TESTBIN) $(test_jailbreak_policy) $(test_ksud) $(test_selinux_stage) $
 	./$(test_selinux_stage)
 	./$(test_bpf_diag)
 	./$(test_zygisk)
+	bash tests/module_install_test.sh
 	bash tests/integration.sh ./srmd ./srm
 
 # Cross-compile for the device; needs NDK_ROOT pointing at an NDK install.

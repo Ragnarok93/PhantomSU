@@ -29,7 +29,7 @@ DB=${SRM_DB:-/data/local/tmp/srm/db}
 MODULES_ROOT=${SRM_MODULES:-/data/local/tmp/srm/db/modules}
 HELPER=${SRM_HELPER:-/data/local/tmp/srm/libjailbreak.so}
 SU=${SRM_SU:-/data/local/tmp/srm/su}
-ADB=/data/adb
+ADB=${SRM_ADB:-/data/adb}
 
 if [ -n "$SRM_BOOT_HOOK" ] && [ -f "$SRM_BOOT_HOOK" ]; then
     sh "$SRM_BOOT_HOOK" prepare 2>&1 || true
@@ -47,11 +47,11 @@ export KSU_UAPI_VER=2
 export ASH_STANDALONE=1
 export MAGISK_VER=25.2
 export MAGISK_VER_CODE=25200
-export NVBASE=/data/adb
-export PATH="$SCRIPT_DIR:$PATH:/data/adb/ksu/bin"
+export NVBASE="$ADB"
+export PATH="$SCRIPT_DIR:$PATH:$ADB/ksu/bin"
 unset KSU_MODULE MODPATH
 
-TMPDIR=/data/adb/ksu/tmp/install-$$
+TMPDIR="$ADB/ksu/tmp/install-$$"
 STAGE=""
 MODPATH=""
 cleanup() {
@@ -249,6 +249,8 @@ api_level_arch_detect
 ui_print "- Unzip: $ZIPFILE"
 unzip -o "$ZIPFILE" module.prop -d "$TMPDIR" >&2 || abort "! Unable to extract zip file!"
 [ -f "$TMPDIR/module.prop" ] || abort "module.prop missing or invalid"
+ORIGINAL_PROP="$TMPDIR/.srm-original-module.prop"
+cp -f "$TMPDIR/module.prop" "$ORIGINAL_PROP" || abort "! Unable to preserve original module.prop"
 
 MODID=$(grep_prop id "$TMPDIR/module.prop")
 MODNAME=$(grep_prop name "$TMPDIR/module.prop")
@@ -323,12 +325,16 @@ fi
 
 [ -f "$STAGE/module.prop" ] || abort "module.prop missing after install scripts"
 
-# Zygisk Next copies its module.prop to module.prop.orig in customize.sh and
-# restores that backup on stop. Keep the same backup from the ZIP's original
-# prop when its marker is present and customize.sh skipped the copy.
-if [ -f "$STAGE/machikado" ] && [ ! -f "$STAGE/module.prop.orig" ] && [ -f "$TMPDIR/module.prop" ]; then
-    cp -f "$TMPDIR/module.prop" "$STAGE/module.prop.orig" || abort "! Unable to create module.prop.orig"
+# Zygisk Next (id zygisksu, or a module carrying its machikado marker) reads
+# module.prop.orig when it stops and restores module.prop from it on the next
+# start. Its customize.sh creates that copy, but if the copy is skipped or
+# left empty, keep the ZIP's original prop as module.prop.orig.
+if [ "$MODID" = "zygisksu" ] || [ -f "$STAGE/machikado" ]; then
+    if [ ! -s "$STAGE/module.prop.orig" ]; then
+        cp -f "$ORIGINAL_PROP" "$STAGE/module.prop.orig" || abort "! Unable to create module.prop.orig"
+    fi
     chmod 0644 "$STAGE/module.prop.orig" 2>/dev/null
+    [ -s "$STAGE/module.prop.orig" ] || abort "! Unable to create module.prop.orig"
 fi
 
 for TARGET in $REPLACE; do
