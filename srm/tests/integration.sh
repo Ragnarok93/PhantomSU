@@ -645,11 +645,18 @@ note "a request-triggered teardown does not block other requests (M5 concurrency
 # removes the session's staged view through the root delegation. On device the
 # cancel waits up to a second for the wrapper's poll; on the host the daemon can
 # SIGKILL the group itself (same uid), so this test stretches the other half of
-# the same teardown - the delegated view removal - into a 0.7 s root round trip
-# and measures a second request against that window. Both halves run inside the
-# global state lock before the fix and outside it after.
+# the same teardown - the delegated view removal - and measures a second request
+# against that window. The root wrapper stops the teardown's rm -rf on an
+# explicit gate instead of a bare sleep: it writes <gate>/entered, waits for
+# <gate>/release, and the test opens that gate only after the second request has
+# been answered and at least 700 ms have elapsed since close started. A skipped
+# or shortened sleep can no longer decide the precondition; the window is held
+# until the test has observed it. Both halves run inside the global state lock
+# before the fix and outside it after.
 DB13="$TMP/db13"
 mkdir -p "$DB13"
+GATE="$TMP/db13.gate"
+mkdir -p "$GATE"
 SLOWROOT="$TMP/slowroot"
 cat >"$SLOWROOT" <<'SLOWEOF'
 #!/bin/sh
@@ -658,14 +665,25 @@ case "$cmd" in
   *chown*) cmd=$(printf '%s' "$cmd" | sed 's/ && chown -R 0:0 [^&]*//') ;;
 esac
 case "$cmd" in
-  rm\ -rf*) sleep 0.7 ;;
+  rm\ -rf*)
+    if [ -n "${SLOWROOT_GATE:-}" ] && [ -f "$SLOWROOT_GATE/arm" ]; then
+      : > "$SLOWROOT_GATE/entered"
+      n=0
+      while [ ! -f "$SLOWROOT_GATE/release" ] && [ "$n" -lt 600 ]; do
+        sleep 0.05
+        n=$((n+1))
+      done
+    else
+      sleep 0.7
+    fi
+    ;;
 esac
 exec sh -c "$cmd"
 SLOWEOF
 chmod 755 "$SLOWROOT"
 # TCP transport, like the device. The unix-socket stdio path is covered by its own
 # teardown block below (open item 7, closed 2026-11-28).
-SRM_DB="$DB13" "$SRMD" --db "$DB13" --allow-unpriv --ttl 60 --tcp 0 --root-exec "$SLOWROOT" 2>"$TMP/srmd13.err" &
+SLOWROOT_GATE="$GATE" SRM_DB="$DB13" "$SRMD" --db "$DB13" --allow-unpriv --ttl 60 --tcp 0 --root-exec "$SLOWROOT" 2>"$TMP/srmd13.err" &
 DAEMON13=$!
 n=0
 wait_ready "$DB13" || bad "daemon DB13 never listened"
@@ -688,17 +706,50 @@ SID=$(SRM_DB="$DB13" "$SRM" sessions 2>/dev/null | sed -n 's/.*count=[0-9]* \([0
 n=0
 while [ ! -f "$DB13/cancel/$SID.live" ] && [ $n -lt 200 ]; do sleep 0.01; n=$((n+1)); done
 [ -f "$DB13/cancel/$SID.live" ] || bad "the session wrapper never recorded its pid"
+: > "$GATE/arm"
 t0=$(now_ms)
 SRM_DB="$DB13" "$SRM" close "$SID" >"$TMP/cont1.out" 2>&1 &
 CLP=$!
-sleep 0.15
+# Wait until the delegated view removal is blocked on the gate. This is also the
+# moment the teardown is known to be in progress, so the second request lands
+# inside the window instead of after an arbitrary sleep.
+n=0
+while [ ! -f "$GATE/entered" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done
+if [ ! -f "$GATE/entered" ]; then
+    bad "the teardown never entered the gated view removal"
+fi
+if [ -s "$TMP/cont1.out" ]; then
+    bad "the close replied before the gated view removal was released ($(cat "$TMP/cont1.out"))"
+fi
 t1=$(now_ms)
-SRM_DB="$DB13" "$SRM" sessions >"$TMP/cont2.out" 2>&1
-t2=$(now_ms)
+SRM_DB="$DB13" "$SRM" sessions >"$TMP/cont2.out" 2>&1 &
+SP=$!
+# Wait for the second request while the gate is still closed. If the daemon
+# holds its state lock across the teardown, this request blocks until the gate
+# opens; never release the gate on that path before recording the failure, or
+# the test would deadlock instead of reporting the measured wait.
+n=0
+while [ ! -s "$TMP/cont2.out" ] && [ $n -lt 30 ]; do sleep 0.01; n=$((n+1)); done
+if [ -s "$TMP/cont2.out" ]; then
+    wait $SP
+    t2=$(now_ms)
+else
+    t2=$(now_ms)
+    bad "the second request did not answer while the teardown was held at the gate (waited $((t2 - t1))ms)"
+fi
+S=$((t2 - t1))
+# Keep the root removal held until the teardown window is at least 700 ms old,
+# then release it. The assertion below still requires at least 500 ms.
+while :; do
+    el=$(( $(now_ms) - t0 ))
+    [ "$el" -ge 700 ] && break
+    sleep 0.05
+done
+: > "$GATE/release"
+wait $SP 2>/dev/null
 wait $CLP
 t3=$(now_ms)
 T=$((t3 - t0))
-S=$((t2 - t1))
 echo "[int]   teardown_ms=$T second_ms=$S"
 grep -q "count=" "$TMP/cont2.out" || bad "the second request was not answered ($(cat "$TMP/cont2.out"))"
 grep -q "closed=$SID" "$TMP/cont1.out" || bad "the teardown did not report the close ($(cat "$TMP/cont1.out"))"
