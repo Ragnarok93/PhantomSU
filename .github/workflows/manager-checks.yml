@@ -57,9 +57,21 @@ jobs:
         continue-on-error: true
         run: make -C srm test-c
 
+      # Robolectric fetches its Android runtime outside Gradle's dependency cache.
+      - name: Cache Robolectric runtime for Manager tests
+        continue-on-error: true
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'app/src/test/**/ui/*ComposeTest.kt') }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-
+
       - name: Run Manager JVM and Robolectric unit tests
         id: manager-jvm-tests
         continue-on-error: true
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
         run: ./gradlew :app:testDebugUnitTest --console=plain
 
       - name: Run Android lint
@@ -81,6 +93,7 @@ jobs:
             --junit build/app/test-results/testDebugUnitTest \
             --lint build/app/reports/lint-results-debug.xml \
             --json-out build/manager-report-check.json
+          python3 tools/test_report_check.py
 
       - name: Fail if any required check failed
         if: always()
