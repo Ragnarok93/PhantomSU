@@ -63,7 +63,7 @@ jobs:
             exit 1
           fi
 
-      - name: Upload fixture marker (if-no-files-found: error)
+      - name: "Upload fixture marker (if-no-files-found: error)"
         if: always()
         uses: actions/upload-artifact@v4
         with:

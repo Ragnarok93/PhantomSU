@@ -1,203 +1,162 @@
 #!/usr/bin/env python3
-"""Validate PhantomSU Manager test and lint reports.
+"""Check Gradle's flat TEST-*.xml reports and Android lint XML.
 
-Exits 0 on success, 1 on any validation failure. Prints a JSON summary to
-stdout (or --json-out). Expects Gradle's flat TEST-*.xml files in --junit and
-one Android lint XML file in --lint.
+Print a JSON summary and, if requested, write the same summary to --json-out.
+A validation failure also produces JSON, with exit code 1.
 """
 import argparse
-import glob
+from collections import Counter
 import json
-import os
+from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
-REQUIRED_METHODS = [
-    "hostRendersContent",
-    "delayedCallbackArmsSecondRetry",
-    "timeoutArmsSecondRetry",
-    "lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt",
-]
+REQUIRED_METHODS = {
+    "hostRendersContent": "com.srm.manager.ui.HostSmokeComposeTest",
+    "delayedCallbackArmsSecondRetry": "com.srm.manager.ui.ShortcutRetryComposeTest",
+    "timeoutArmsSecondRetry": "com.srm.manager.ui.ShortcutRetryComposeTest",
+    "lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt":
+        "com.srm.manager.ui.ShortcutRetryComposeTest",
+}
 
-def fail(msg):
-    print(json.dumps({"status": "FAIL", "reason": msg}, indent=2))
-    sys.exit(1)
 
-def parse_junit(junit_dir):
-    files = sorted(glob.glob(os.path.join(junit_dir, "TEST-*.xml")))
+def read_report(path, tag):
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as error:
+        raise ValueError(f"Malformed XML in {path}: {error}") from error
+    if root.tag != tag:
+        raise ValueError(f"Expected <{tag}> in {path}, got <{root.tag}>")
+    return root
+
+
+def parse_junit(directory, min_tests, min_suites):
+    files = sorted(directory.glob("TEST-*.xml"))
     if not files:
-        fail("no TEST-*.xml files found in " + junit_dir)
-    total_tests = 0
-    total_failures = 0
-    total_errors = 0
-    total_skipped = 0
-    suites = 0
-    method_counts = {}
+        raise ValueError(f"No TEST-*.xml files found in {directory}")
+
+    seen = set()
+    counts = Counter()
+    methods = Counter()
     for path in files:
-        try:
-            tree = ET.parse(path)
-        except ET.ParseError as e:
-            fail("malformed JUnit XML: %s (%s)" % (path, e))
-        root = tree.getroot()
-        if root.tag != "testsuite":
-            fail("unexpected JUnit root element %r in %s" % (root.tag, path))
-        try:
-            tests = int(root.get("tests", "0"))
-            failures = int(root.get("failures", "0"))
-            errors = int(root.get("errors", "0"))
-            skipped = int(root.get("skipped", "0"))
-        except ValueError as e:
-            fail("non-integer count attribute in %s: %s" % (path, e))
-        suites += 1
-        total_tests += tests
-        total_failures += failures
-        total_errors += errors
-        total_skipped += skipped
-        # validate declared counts against actual testcase nodes
+        root = read_report(path, "testsuite")
+        suite = root.get("name", "").strip()
+        if not suite or suite in seen:
+            raise ValueError(f"Missing or duplicate suite name {suite!r} in {path}")
+        seen.add(suite)
         cases = root.findall("testcase")
-        if len(cases) != tests:
-            fail("declared tests=%d but %d testcase nodes in %s" % (tests, len(cases), path))
+        for field in ("tests", "failures", "errors", "skipped"):
+            value = root.get(field, "")
+            if not value.isdecimal():
+                raise ValueError(f"Missing or invalid {field}={value!r} in {path}")
+            count = int(value)
+            if field == "tests" and count != len(cases):
+                raise ValueError(f"Declared {count} tests but found {len(cases)} in {path}")
+            if field != "tests" and count:
+                raise ValueError(f"{field}={count} in {path}")
+            counts[field] += count
         for case in cases:
-            name = case.get("name")
-            if name is None:
-                fail("testcase without name in %s" % path)
-            method_counts[name] = method_counts.get(name, 0) + 1
-            if case.find("failure") is not None or case.find("error") is not None:
-                fail("failed/errored test %s in %s" % (name, path))
-            if case.find("skipped") is not None:
-                fail("skipped test %s in %s" % (name, path))
+            cls = case.get("classname", "").strip()
+            method = case.get("name", "").strip()
+            if not cls or not method:
+                raise ValueError(f"Missing testcase class or name in {path}")
+            for status in ("failure", "error", "skipped"):
+                if case.find(status) is not None:
+                    raise ValueError(f"{status} for {cls}.{method} in {path}")
+            if REQUIRED_METHODS.get(method) == cls:
+                methods[method] += 1
+
+    for method, cls in REQUIRED_METHODS.items():
+        if methods[method] != 1:
+            raise ValueError(f"Expected {cls}.{method} once, found {methods[method]}")
+    if counts["tests"] < min_tests or len(seen) < min_suites:
+        raise ValueError(f"Found {counts['tests']} tests in {len(seen)} suites, "
+                         f"expected at least {min_tests} in {min_suites}")
     return {
         "files": len(files),
-        "suites": suites,
-        "tests": total_tests,
-        "failures": total_failures,
-        "errors": total_errors,
-        "skipped": total_skipped,
-        "method_counts": method_counts,
+        "suites": len(seen),
+        **counts,
+        "required_methods": {m: methods[m] for m in REQUIRED_METHODS},
     }
 
-def parse_lint(lint_path):
-    if not os.path.isfile(lint_path):
-        fail("lint file not found: " + lint_path)
-    try:
-        tree = ET.parse(lint_path)
-    except ET.ParseError as e:
-        fail("malformed lint XML: %s (%s)" % (lint_path, e))
-    root = tree.getroot()
-    issues = []
-    # Android lint XML: <issues> with <issue id=... severity=...> and <location file=... line=.../>
-    for issue in root.iter("issue"):
-        loc = issue.find("location")
-        issues.append({
-            "id": issue.get("id"),
-            "severity": issue.get("severity"),
-            "message": issue.get("message"),
-            "file": loc.get("file") if loc is not None else None,
-            "line": loc.get("line") if loc is not None else None,
-        })
-    errors = [i for i in issues if (i["severity"] or "").lower() == "error"]
-    warnings = [i for i in issues if (i["severity"] or "").lower() == "warning"]
-    hints = [i for i in issues if (i["severity"] or "").lower() == "hint"]
-    if errors:
-        fail("lint has %d error(s): %s" % (len(errors), errors[0]["message"]))
-    # delta by issue id + location
-    by_key = {}
-    for i in issues:
-        key = (i["id"], i["file"], i["line"])
-        by_key[key] = by_key.get(key, 0) + 1
+
+def parse_lint(path):
+    root = read_report(path, "issues")
+    by_id = Counter()
+    locations = Counter()
+    levels = Counter()
+    for issue in root:
+        key = issue.get("id", "").strip()
+        level = issue.get("severity", "").strip().lower()
+        if issue.tag != "issue" or not key:
+            raise ValueError(f"Malformed lint issue in {path}")
+        if level in ("fatal", "error"):
+            raise ValueError(f"Lint {level}: {key} in {path}")
+        if level not in ("warning", "hint", "information", "informational"):
+            raise ValueError(f"Unknown severity {level!r} for {key} in {path}")
+        by_id[key] += 1
+        levels[level] += 1
+        location = issue.find("location")
+        file = location.get("file") if location is not None else None
+        line = location.get("line") if location is not None else None
+        locations[key, file, line] += 1
     return {
-        "path": lint_path,
-        "total": len(issues),
-        "errors": len(errors),
-        "warnings": len(warnings),
-        "hints": len(hints),
-        "by_id": {},
-        "by_key": by_key,
-    }
+        "total": sum(levels.values()),
+        "errors": 0,
+        "warnings": levels["warning"],
+        "hints": levels["hint"],
+        "by_id": dict(by_id),
+    }, locations
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--junit", required=True, help="directory of flat TEST-*.xml files")
-    ap.add_argument("--lint", required=True, help="Android lint XML file")
-    ap.add_argument("--min-tests", type=int, default=356)
-    ap.add_argument("--min-suites", type=int, default=57)
-    ap.add_argument("--json-out", default=None)
-    ap.add_argument("--baseline-lint", default=None, help="baseline lint XML for delta")
-    args = ap.parse_args()
 
-    junit = parse_junit(args.junit)
-    lint = parse_lint(args.lint)
-
-    # lint by-id counts
-    # recompute from file for by_id
-    tree = ET.parse(args.lint)
-    by_id = {}
-    for issue in tree.getroot().iter("issue"):
-        by_id[issue.get("id")] = by_id.get(issue.get("id"), 0) + 1
-    lint["by_id"] = by_id
-
-    # required methods exactly once
-    for m in REQUIRED_METHODS:
-        c = junit["method_counts"].get(m, 0)
-        if c != 1:
-            fail("required method %s executed %d time(s), expected 1" % (m, c))
-
-    if junit["tests"] < args.min_tests:
-        fail("test count %d below minimum %d" % (junit["tests"], args.min_tests))
-    if junit["suites"] < args.min_suites:
-        fail("suite count %d below minimum %d" % (junit["suites"], args.min_suites))
-    if junit["failures"] or junit["errors"] or junit["skipped"]:
-        fail("failures=%d errors=%d skipped=%d" % (
-            junit["failures"], junit["errors"], junit["skipped"]))
-
-    result = {
-        "status": "PASS",
-        "junit": {
-            "files": junit["files"],
-            "suites": junit["suites"],
-            "tests": junit["tests"],
-            "failures": junit["failures"],
-            "errors": junit["errors"],
-            "skipped": junit["skipped"],
-            "required_methods": {m: junit["method_counts"].get(m, 0) for m in REQUIRED_METHODS},
-        },
-        "lint": {
-            "total": lint["total"],
-            "errors": lint["errors"],
-            "warnings": lint["warnings"],
-            "hints": lint["hints"],
-            "by_id": lint["by_id"],
-        },
-    }
-
+def validate(args):
+    if args.min_tests < 1 or args.min_suites < 1:
+        raise ValueError("Test and suite minimums must be positive")
+    junit = parse_junit(args.junit, args.min_tests, args.min_suites)
+    lint, locations = parse_lint(args.lint)
+    result = {"status": "PASS", "junit": junit, "lint": lint}
     if args.baseline_lint:
-        base = parse_lint(args.baseline_lint)
-        base_tree = ET.parse(args.baseline_lint)
-        base_by_id = {}
-        for issue in base_tree.getroot().iter("issue"):
-            base_by_id[issue.get("id")] = base_by_id.get(issue.get("id"), 0) + 1
-        added_ids = sorted(set(lint["by_id"]) - set(base_by_id))
-        removed_ids = sorted(set(base_by_id) - set(lint["by_id"]))
-        # location-level delta
-        base_keys = base["by_key"]
-        cur_keys = lint["by_key"]
-        added_loc = sorted(k for k in cur_keys if cur_keys[k] > base_keys.get(k, 0))
-        removed_loc = sorted(k for k in base_keys if base_keys[k] > cur_keys.get(k, 0))
+        base, before = parse_lint(args.baseline_lint)
+
+        def sort_key(item):
+            return tuple(value or "" for value in item)
+
         result["lint_delta"] = {
             "warnings": lint["warnings"] - base["warnings"],
             "hints": lint["hints"] - base["hints"],
-            "added_issue_ids": added_ids,
-            "removed_issue_ids": removed_ids,
-            "added_locations": added_loc,
-            "removed_locations": removed_loc,
+            "added_issue_ids": sorted(lint["by_id"].keys() - base["by_id"].keys()),
+            "removed_issue_ids": sorted(base["by_id"].keys() - lint["by_id"].keys()),
+            "added_locations": sorted(locations - before, key=sort_key),
+            "removed_locations": sorted(before - locations, key=sort_key),
         }
+    return result
 
-    out = json.dumps(result, indent=2)
-    print(out)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--junit", type=Path, required=True, help="Gradle test XML directory")
+    parser.add_argument("--lint", type=Path, required=True, help="Android lint XML file")
+    parser.add_argument("--min-tests", type=int, default=356)
+    parser.add_argument("--min-suites", type=int, default=57)
+    parser.add_argument("--json-out", type=Path)
+    parser.add_argument("--baseline-lint", type=Path, help="Baseline lint XML for delta")
+    args = parser.parse_args()
+    try:
+        result = validate(args)
+    except (ValueError, OSError, LookupError) as error:
+        result = {"status": "FAIL", "reason": str(error)}
+
+    text = json.dumps(result, indent=2)
     if args.json_out:
-        with open(args.json_out, "w") as f:
-            f.write(out + "\n")
-    sys.exit(0)
+        try:
+            args.json_out.parent.mkdir(parents=True, exist_ok=True)
+            args.json_out.write_text(text + "\n", encoding="utf-8")
+        except OSError as error:
+            print(json.dumps({"status": "FAIL", "reason": str(error), "validation": result}))
+            return 1
+    print(text)
+    return 0 if result["status"] == "PASS" else 1
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

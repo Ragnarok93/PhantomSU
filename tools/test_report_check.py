@@ -1,120 +1,147 @@
 #!/usr/bin/env python3
-"""Synthetic fixtures for PhantomSU-Report-Check.py."""
-import os
+"""Black-box checks of the Manager report CLI, including the uploaded JSON."""
+import json
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import unittest
 import xml.etree.ElementTree as ET
 
-CHECKER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                       "PhantomSU-Report-Check.py")
+CHECKER = Path(__file__).resolve().parents[1] / "PhantomSU-Report-Check.py"
+SMOKE = "com.srm.manager.ui.HostSmokeComposeTest"
+RETRY = "com.srm.manager.ui.ShortcutRetryComposeTest"
+DELAYED = "delayedCallbackArmsSecondRetry"
+TIMEOUT = "timeoutArmsSecondRetry"
+LATE = "lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt"
 
-def write_junit(directory, suite_name, cases, skipped_names=()):
-    os.makedirs(directory, exist_ok=True)
-    root = ET.Element("testsuite", name=suite_name, tests=str(len(cases)),
-                      failures="0", errors="0", skipped=str(len(skipped_names)),
-                      time="1.0")
-    for name in cases:
-        tc = ET.SubElement(root, "testcase", classname="com.example.Test", name=name, time="0.1")
-        if name in skipped_names:
-            ET.SubElement(tc, "skipped")
-    ET.ElementTree(root).write(os.path.join(directory, "TEST-%s.xml" % suite_name),
-                              encoding="utf-8")
 
-def write_lint(path, issues):
-    root = ET.Element("issues")
-    for sev, iid in issues:
-        iss = ET.SubElement(root, "issue", id=iid, severity=sev, message="msg")
-        ET.SubElement(iss, "location", file="a.kt", line="1")
-    ET.ElementTree(root).write(path, encoding="utf-8")
+class ReportCheckTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.junit = self.root / "junit"
+        self.junit.mkdir()
+        self.lint = self.root / "lint.xml"
+        self.output = self.root / "reports" / "summary.json"
+        self.write_suite(SMOKE, ["hostRendersContent"])
+        self.write_suite(RETRY, [DELAYED, TIMEOUT, LATE])
+        # Exactly 356 cases and 57 suites. Each floor can be tested separately.
+        for i in range(55):
+            self.write_suite(f"Suite{i}", [f"test{j}" for j in range(7 if i < 22 else 6)])
+        issues = ET.Element("issues", format="6")
+        for severity in ["Warning"] * 69 + ["Hint"] * 9:
+            ET.SubElement(issues, "issue", id=severity + "Id", severity=severity)
+        ET.ElementTree(issues).write(self.lint)
 
-def make_passing_junit(jd, skipped_names=()):
-    cases0 = ["hostRendersContent", "delayedCallbackArmsSecondRetry",
-              "timeoutArmsSecondRetry",
-              "lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt"]
-    cases0 += ["extra%d" % i for i in range(349)]
-    write_junit(jd, "Suite0", cases0, skipped_names=set(skipped_names) & set(cases0))
-    for i in range(1, 57):
-        write_junit(jd, "Suite%d" % i, ["dummy%d" % i])
+    def write_suite(self, name, cases, **counts):
+        attrs = dict(tests=str(len(cases)), failures="0", errors="0", skipped="0")
+        attrs.update(counts)
+        suite = ET.Element("testsuite", name=name, **attrs)
+        for case in cases:
+            ET.SubElement(suite, "testcase", classname=name, name=case)
+        ET.ElementTree(suite).write(self.junit / f"TEST-{name}.xml")
 
-def run_checker(junit_dir, lint_path):
-    r = subprocess.run([sys.executable, CHECKER, "--junit", junit_dir, "--lint", lint_path],
-                       capture_output=True, text=True)
-    return r.returncode, r.stdout, r.stderr
+    def check_report(self, expected, *extra):
+        result = subprocess.run(
+            [sys.executable, str(CHECKER), "--junit", str(self.junit),
+             "--lint", str(self.lint), "--json-out", str(self.output), *extra],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0 if expected == "PASS" else 1, result)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["status"], expected)
+        self.assertEqual(json.loads(self.output.read_text(encoding="utf-8")), report)
+        if expected == "FAIL":
+            self.assertTrue(report["reason"])
+        return report
 
-def case(name, fn):
-    try:
-        fn()
-        print("PASS:", name)
-    except AssertionError as e:
-        print("FAIL:", name, "-", e)
-        sys.exit(1)
+    def test_baseline(self):
+        result = self.check_report("PASS")
+        self.assertEqual(result["junit"]["tests"], 356)
+        self.assertEqual(result["junit"]["suites"], 57)
+        self.assertEqual(result["lint"]["warnings"], 69)
+        self.assertEqual(result["lint"]["hints"], 9)
 
-def t_pass():
-    d = tempfile.mkdtemp()
-    jd = os.path.join(d, "junit")
-    make_passing_junit(jd)
-    lp = os.path.join(d, "lint.xml")
-    write_lint(lp, [("warning", "W1")] * 69 + [("hint", "H1")] * 9)
-    rc, _, _ = run_checker(jd, lp)
-    assert rc == 0, "expected pass got %d" % rc
+    def test_empty_directory(self):
+        for file in self.junit.iterdir():
+            file.unlink()
+        self.check_report("FAIL")
 
-def t_missing():
-    d = tempfile.mkdtemp()
-    jd = os.path.join(d, "junit")
-    os.makedirs(jd)
-    lp = os.path.join(d, "lint.xml")
-    write_lint(lp, [("warning", "W1")])
-    rc, _, _ = run_checker(jd, lp)
-    assert rc != 0, "expected fail for missing reports"
+    def test_missing_lint_replaces_stale_success(self):
+        self.check_report("PASS")
+        self.lint.unlink()
+        self.check_report("FAIL")
 
-def t_malformed():
-    d = tempfile.mkdtemp()
-    jd = os.path.join(d, "junit")
-    os.makedirs(jd)
-    with open(os.path.join(jd, "TEST-bad.xml"), "w") as f:
-        f.write("<testsuite tests='1'><testcase name='x'></testcase>")
-    lp = os.path.join(d, "lint.xml")
-    write_lint(lp, [("warning", "W1")])
-    rc, _, _ = run_checker(jd, lp)
-    assert rc != 0, "expected fail for malformed XML"
+    def test_malformed_xml(self):
+        for path in (self.junit / "TEST-Suite0.xml", self.lint):
+            original = path.read_bytes()
+            path.write_text("<broken>")
+            self.check_report("FAIL")
+            path.write_bytes(original)
 
-def t_skipped():
-    d = tempfile.mkdtemp()
-    jd = os.path.join(d, "junit")
-    make_passing_junit(jd, skipped_names={"timeoutArmsSecondRetry"})
-    lp = os.path.join(d, "lint.xml")
-    write_lint(lp, [("warning", "W1")] * 69 + [("hint", "H1")] * 9)
-    rc, _, _ = run_checker(jd, lp)
-    assert rc != 0, "expected fail for skipped required method"
+    def test_invalid_lint(self):
+        for text in ('<other/>', '<issues><unexpected/></issues>',
+                     '<issues><issue id="A"/></issues>', '<issues><issue severity="Warning"/></issues>'):
+            with self.subTest(text=text):
+                self.lint.write_text(text)
+                self.check_report("FAIL")
 
-def t_duplicate():
-    d = tempfile.mkdtemp()
-    jd = os.path.join(d, "junit")
-    cases0 = ["hostRendersContent", "delayedCallbackArmsSecondRetry",
-              "timeoutArmsSecondRetry", "hostRendersContent"]
-    cases0 += ["extra%d" % i for i in range(349)]
-    write_junit(jd, "Suite0", cases0)
-    for i in range(1, 57):
-        write_junit(jd, "Suite%d" % i, ["dummy%d" % i])
-    lp = os.path.join(d, "lint.xml")
-    write_lint(lp, [("warning", "W1")] * 69 + [("hint", "H1")] * 9)
-    rc, _, _ = run_checker(jd, lp)
-    assert rc != 0, "expected fail for missing lateCallback method"
+    def test_lint_severity(self):
+        for severity in ("error", "Fatal", "unknown"):
+            with self.subTest(severity=severity):
+                self.lint.write_text(f'<issues><issue id="A" severity="{severity}"/></issues>')
+                self.check_report("FAIL")
 
-def t_lint_error():
-    d = tempfile.mkdtemp()
-    jd = os.path.join(d, "junit")
-    make_passing_junit(jd)
-    lp = os.path.join(d, "lint.xml")
-    write_lint(lp, [("error", "E1")])
-    rc, _, _ = run_checker(jd, lp)
-    assert rc != 0, "expected fail for lint error"
+    def test_duplicate_replacing_method(self):
+        self.write_suite(RETRY, [DELAYED, TIMEOUT, TIMEOUT])
+        self.check_report("FAIL")
 
-case("passing baseline", t_pass)
-case("missing reports", t_missing)
-case("malformed xml", t_malformed)
-case("skipped required method", t_skipped)
-case("duplicate replacing method", t_duplicate)
-case("lint error", t_lint_error)
-print("All report-check fixtures passed.")
+    def test_wrong_class_cannot_satisfy_requirement(self):
+        path = self.junit / f"TEST-{RETRY}.xml"
+        tree = ET.parse(path)
+        tree.find("testcase").set("classname", "other.ShortcutRetryComposeTest")
+        tree.write(path)
+        self.check_report("FAIL")
+
+    def test_duplicate_suite(self):
+        other = self.junit / "TEST-Suite1.xml"
+        other.write_bytes((self.junit / "TEST-Suite0.xml").read_bytes())
+        self.check_report("FAIL")
+
+    def test_negative_or_inconsistent_counts(self):
+        self.write_suite("Suite0", list("abcdefg"), errors="-1")
+        self.write_suite("Suite1", list("abcdefg"), errors="1")
+        self.check_report("FAIL")
+        self.write_suite("Suite0", list("abcdefg"), tests="8")
+        self.write_suite("Suite1", list("abcdefg"))
+        self.check_report("FAIL")
+
+    def test_failed_errored_or_skipped_test(self):
+        for status in ("failure", "error", "skipped"):
+            with self.subTest(status=status):
+                self.write_suite(RETRY, [DELAYED, TIMEOUT, LATE])
+                path = self.junit / f"TEST-{RETRY}.xml"
+                tree = ET.parse(path)
+                ET.SubElement(tree.find("testcase"), status)
+                tree.write(path)
+                self.check_report("FAIL")
+
+    def test_floors(self):
+        self.check_report("FAIL", "--min-suites", "58")
+        self.check_report("FAIL", "--min-tests", "357")
+
+    def test_location_delta_with_missing_attributes(self):
+        baseline = self.root / "baseline.xml"
+        baseline.write_text('<issues format="6"/>')
+        self.lint.write_text(
+            '<issues><issue id="A" severity="Warning"/>'
+            '<issue id="A" severity="Warning"><location file="a.kt"/></issue></issues>'
+        )
+        result = self.check_report("PASS", "--baseline-lint", str(baseline))
+        self.assertEqual(len(result["lint_delta"]["added_locations"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
