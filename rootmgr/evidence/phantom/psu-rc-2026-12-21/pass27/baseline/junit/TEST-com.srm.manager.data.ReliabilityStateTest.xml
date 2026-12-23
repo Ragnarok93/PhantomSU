@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.ReliabilityStateTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-23T04:25:34.527Z" hostname="DESKTOP-982DQ1R" time="0.423">
+  <properties/>
+  <testcase name="sessionInactiveIsDistinctFromTransportAndServiceStates" classname="com.srm.manager.data.ReliabilityStateTest" time="0.001"/>
+  <testcase name="concurrentDeployRequestsStageAndSwapOnlyOnce" classname="com.srm.manager.data.ReliabilityStateTest" time="0.262"/>
+  <testcase name="missingDirectGatewayStaysSeparateFromShizukuStates" classname="com.srm.manager.data.ReliabilityStateTest" time="0.066"/>
+  <testcase name="shizukuUnavailableIsNotPermissionMissingOrOffline" classname="com.srm.manager.data.ReliabilityStateTest" time="0.023"/>
+  <testcase name="verificationFailureIsSeparateFromGatewayAndServiceOffline" classname="com.srm.manager.data.ReliabilityStateTest" time="0.048"/>
+  <testcase name="permissionRequiredIsItsOwnState" classname="com.srm.manager.data.ReliabilityStateTest" time="0.023"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

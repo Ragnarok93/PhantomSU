@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.BackupScreenTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:12:45.291Z" hostname="DESKTOP-982DQ1R" time="46.661">
+  <properties/>
+  <testcase name="recoveryOutcomeAndNoticeStringsAgree" classname="com.srm.manager.ui.BackupScreenTest" time="13.448"/>
+  <testcase name="slowImportShowsProgressAndBlocksCompetingActions" classname="com.srm.manager.ui.BackupScreenTest" time="24.677"/>
+  <testcase name="importCancellationLeavesSettingsUnchanged" classname="com.srm.manager.ui.BackupScreenTest" time="0.583"/>
+  <testcase name="recoveredJournalRestoresOnceAndDoesNotReplayOnRestart" classname="com.srm.manager.ui.BackupScreenTest" time="0.961"/>
+  <testcase name="importWithUnreadableJournalFailsWithoutSuccessToast" classname="com.srm.manager.ui.BackupScreenTest" time="0.716"/>
+  <testcase name="unreadableJournalShowsErrorWithoutToastOrSettingsChange" classname="com.srm.manager.ui.BackupScreenTest" time="0.546"/>
+  <testcase name="managerRecoveryNoticesMatchBackupScreen" classname="com.srm.manager.ui.BackupScreenTest" time="0.627"/>
+  <testcase name="chineseRecoveryNoticeStringsAgree" classname="com.srm.manager.ui.BackupScreenTest" time="0.4"/>
+  <testcase name="slowRecoveryShowsProgressOffMainThreadAndBlocksActions" classname="com.srm.manager.ui.BackupScreenTest" time="0.405"/>
+  <testcase name="appearanceRestoreBumpsRevisionAndRefreshesHostTheme" classname="com.srm.manager.ui.BackupScreenTest" time="0.646"/>
+  <testcase name="remountWithOpenPreviewDoesNotLaunchImportAgain" classname="com.srm.manager.ui.BackupScreenTest" time="0.668"/>
+  <testcase name="unreadableJournalShowsErrorInSimplifiedChinese" classname="com.srm.manager.ui.BackupScreenTest" time="0.486"/>
+  <testcase name="selectiveAppearanceRestoreUpdatesAppearanceOnlyAndShowsToast" classname="com.srm.manager.ui.BackupScreenTest" time="2.202"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,30 @@
+Pass 27 GitHub Actions evidence (source commit aa1ea32fc92d688a541703761400f9f5cd1bfd97)
+
+Manager checks (non-release)
+- Run: 51254816323, completed, success
+  https://github.com/Ragnarok93/PhantomSU/actions/runs/51254816323
+- Job: Manager checks (no signing), completed, success
+  https://github.com/Ragnarok93/PhantomSU/actions/runs/51254816323/job/158322574540
+- Job: Optimized nonproduction Manager smoke (debug-signed, not distributable), completed, success
+  https://github.com/Ragnarok93/PhantomSU/actions/runs/51254816323/job/158322574817
+- Artifacts (not downloaded):
+  - manager-junit-xml (17629613332, 37451 bytes)
+  - manager-lint-xml (17631095126, 7045 bytes)
+  - manager-report-check-json (17629759865, 554 bytes)
+  - manager-unit-test-report (17629867744, 83970 bytes)
+  - manager-lint-report (17631095118, 40285 bytes)
+  - PhantomSU-nonrelease-smoke-51254816323-1.apk (17629318509, 4076547 bytes)
+
+Build PhantomSU APK
+- Run: 51254816337, completed, success
+  https://github.com/Ragnarok93/PhantomSU/actions/runs/51254816337
+- Job: Build PhantomSU APK, completed, success
+  https://github.com/Ragnarok93/PhantomSU/actions/runs/51254816337/job/158322574403
+- Artifacts (not downloaded):
+  - PhantomSU-test-51254816337-1.apk (17630129176, 4076547 bytes)
+  - manager-nonrelease-reports-51254816337-1 (17629732330, 127625 bytes)
+
+Notes
+- The CI artifacts are internal nonproduction builds and were not installed or used on the phone.
+- The local Android test APK verified in this pass was built from aa1ea32 on the local WSL toolchain; its identity is in preflight.json.
+- No APK, private path, device serial, wireless endpoint, key or credential is included.

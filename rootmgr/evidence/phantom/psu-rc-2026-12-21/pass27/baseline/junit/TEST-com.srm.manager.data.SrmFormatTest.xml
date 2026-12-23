@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.SrmFormatTest" tests="26" skipped="0" failures="0" errors="0" timestamp="2026-12-23T04:25:38.558Z" hostname="DESKTOP-982DQ1R" time="0.103">
+  <properties/>
+  <testcase name="sessionProbeLiveAndAbsent" classname="com.srm.manager.data.SrmFormatTest" time="0.002"/>
+  <testcase name="probeRefusalIsNotMounted" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="explicitDenyAlsoClearsThePendingRow" classname="com.srm.manager.data.SrmFormatTest" time="0.042"/>
+  <testcase name="pingUidIsTheClientIdentity" classname="com.srm.manager.data.SrmFormatTest" time="0.0"/>
+  <testcase name="modulesParseVersionWithSpacesAndKeepTrailingFlags" classname="com.srm.manager.data.SrmFormatTest" time="0.002"/>
+  <testcase name="normalizedZygiskStateParsesAdapterFieldsAndUmountPolicy" classname="com.srm.manager.data.SrmFormatTest" time="0.025"/>
+  <testcase name="policyParsesGrantDurations" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="modulesParseZygiskProviderAndLegacyFlags" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="zygiskStatusParsesInjectionStateAndRuntimeModules" classname="com.srm.manager.data.SrmFormatTest" time="0.003"/>
+  <testcase name="auditParsesDecisionAndDetail" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="moduleInfoDecodesMetadataAndFlags" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="pendingRequestsIgnoreGrantedAppsAndKeepNewest" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="wantLabelsAreReadable" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="selinuxEffectivePermissionParsesStructuredReply" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="modulesParseStateAndVersion" classname="com.srm.manager.data.SrmFormatTest" time="0.0"/>
+  <testcase name="modulesParseMetamoduleActionWebrootFlags" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="jailbreakStatusHandlesDeniedAndUnknownText" classname="com.srm.manager.data.SrmFormatTest" time="0.002"/>
+  <testcase name="replyOkAndErr" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="sessionsParseIdUidPackage" classname="com.srm.manager.data.SrmFormatTest" time="0.0"/>
+  <testcase name="bpfDiagStatusParsesRunningAndStopped" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="policySkipsCommentsAndJunk" classname="com.srm.manager.data.SrmFormatTest" time="0.0"/>
+  <testcase name="jailbreakStatusParsesFields" classname="com.srm.manager.data.SrmFormatTest" time="0.002"/>
+  <testcase name="jailbreakStatusParsesProviderAndInjectionFields" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="snapshotSplitsGrantsFromVetoes" classname="com.srm.manager.data.SrmFormatTest" time="0.0"/>
+  <testcase name="pendingParsesIdUidPackageLeftAndWant" classname="com.srm.manager.data.SrmFormatTest" time="0.001"/>
+  <testcase name="diagFields" classname="com.srm.manager.data.SrmFormatTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

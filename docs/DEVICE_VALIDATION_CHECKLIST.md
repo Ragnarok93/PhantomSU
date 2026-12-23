@@ -1,5 +1,37 @@
 # SM-G986U1 device validation checklist
 
+## Pass 27 note (2026-12-23, source `aa1ea32`)
+
+- Read-only phone inventory only: SM-G986U1, Android 13 (API 33), user 0,
+  arm64-v8a; installed Manager remains build 45 (SHA-256 `889dc2b6…2477`,
+  signer `c5228023…b8ae`, release-or-internal, not debuggable, no
+  `androidx.activity.ComponentActivity`). No installation, removal, data
+  clear, grant, module, launcher or reboot change; no new device run.
+- Host verification on source `aa1ea32`: 378 tests in 59 suites (0
+  failures/errors/skips), lint 0 errors / 70 warnings / 9 hints,
+  `compileReleaseKotlin` and `assembleDebugAndroidTest` pass. New 13-test
+  `BackupScreenTest` covers English/Simplified Chinese recovery errors, no
+  success toast, snapshot survival, import cancellation, selective appearance
+  restore, recovery restart replay, slow-storage progress/gating off the main
+  thread and host appearance refresh. These are Robolectric API 33 tests, not
+  device or process-death results.
+- Current test APK: `PhantomSU-v0.1(54)-debug-androidTest.apk`, SHA-256
+  `207256c51893bae98bfcb14f1c736df7d130f9939d367ff2c67f41407e0550bd`,
+  1,128,107 bytes, target `com.phantomsu.app`, runner
+  `AndroidJUnitRunner`, debug variant; both `ShortcutDialogInstrumentedTest`
+  methods present in DEX. Preflight result 1: installed host is version 45
+  (expected 54), not debuggable and lacks the debug test activity, despite the
+  matching signer. First missing prerequisite for instrumentation: authorized
+  current-source debuggable host+test pair with the debug test activity and an
+  exact-pair reversible test/cleanup approval.
+- Still open, with first prerequisite or gate: real Samsung launcher,
+  TalkBack, English/Chinese at 2.0 in both orientations, secure-lock
+  authentication (blocked unless an authorized target has a secure lock),
+  process-loss on disposable data (approved target/plan), production
+  signing/upgrade continuity, provider recovery, directory migration and
+  historical grant attribution. Primary phone credentials unchanged; candidate
+  remains internal.
+
 ## Pass 20 note (2026-12-23)
 
 - No new device or emulator run was performed. Host-only verification: clean copy

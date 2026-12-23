@@ -1,0 +1,3 @@
+Class descriptor  : 'Lcom/srm/manager/ui/ShortcutDialogInstrumentedTest;'
+      name          : 'freshStateRendersAndSendsNoRequest'
+      name          : 'cancelRetryTimeoutIssuesOneAttemptPerTap'

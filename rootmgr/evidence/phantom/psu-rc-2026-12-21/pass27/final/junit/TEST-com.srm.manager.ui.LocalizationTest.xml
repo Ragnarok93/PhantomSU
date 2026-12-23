@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.LocalizationTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:13:35.949Z" hostname="DESKTOP-982DQ1R" time="1.908">
+  <properties/>
+  <testcase name="noUnlocalizedVisibleLiteralsInManagerUi" classname="com.srm.manager.ui.LocalizationTest" time="0.731"/>
+  <testcase name="englishAndSimplifiedChineseResourcesHaveMatchingKeysAndPlaceholders" classname="com.srm.manager.ui.LocalizationTest" time="0.387"/>
+  <testcase name="allManagerResourceReferencesExist" classname="com.srm.manager.ui.LocalizationTest" time="0.79"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

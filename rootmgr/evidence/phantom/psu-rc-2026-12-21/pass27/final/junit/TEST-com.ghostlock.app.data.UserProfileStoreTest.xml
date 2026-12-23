@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.UserProfileStoreTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:12:11.153Z" hostname="DESKTOP-982DQ1R" time="2.184">
+  <properties/>
+  <testcase name="shizuku recommendation comes from any stored document" classname="com.ghostlock.app.data.UserProfileStoreTest" time="0.17"/>
+  <testcase name="documents carry their layout version" classname="com.ghostlock.app.data.UserProfileStoreTest" time="0.165"/>
+  <testcase name="documents are stored byte for byte and converted on read" classname="com.ghostlock.app.data.UserProfileStoreTest" time="0.184"/>
+  <testcase name="unverified candidate keeps the BTF-derived route geometry on import" classname="com.ghostlock.app.data.UserProfileStoreTest" time="0.145"/>
+  <testcase name="releasesOf reads the stored document releases" classname="com.ghostlock.app.data.UserProfileStoreTest" time="0.166"/>
+  <testcase name="export renders the converted document as hocon" classname="com.ghostlock.app.data.UserProfileStoreTest" time="0.293"/>
+  <testcase name="delete removes the stored document" classname="com.ghostlock.app.data.UserProfileStoreTest" time="0.199"/>
+  <testcase name="flattened extractor conf round trips without conversion" classname="com.ghostlock.app.data.UserProfileStoreTest" time="0.165"/>
+  <testcase name="rename keeps the extension and refuses existing names" classname="com.ghostlock.app.data.UserProfileStoreTest" time="0.18"/>
+  <testcase name="list reports releases and unreadable documents" classname="com.ghostlock.app.data.UserProfileStoreTest" time="0.281"/>
+  <testcase name="the loaded document decides which entry is used" classname="com.ghostlock.app.data.UserProfileStoreTest" time="0.145"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

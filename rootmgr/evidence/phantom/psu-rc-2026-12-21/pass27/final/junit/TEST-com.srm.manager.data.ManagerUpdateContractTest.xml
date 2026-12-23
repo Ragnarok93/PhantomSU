@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.ManagerUpdateContractTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:12:32.452Z" hostname="DESKTOP-982DQ1R" time="2.331">
+  <properties/>
+  <testcase name="matchingReleaseReachesInstallerReviewAfterExactAssetSelection" classname="com.srm.manager.data.ManagerUpdateContractTest" time="0.315"/>
+  <testcase name="incompleteDownloadAndCancellationRemovePartialFiles" classname="com.srm.manager.data.ManagerUpdateContractTest" time="1.241"/>
+  <testcase name="launchCheckIsOptInAndRateLimited" classname="com.srm.manager.data.ManagerUpdateContractTest" time="0.164"/>
+  <testcase name="tagVersionCodeParsingHandlesCommonReleaseTagForms" classname="com.srm.manager.data.ManagerUpdateContractTest" time="0.002"/>
+  <testcase name="http404IsNotFoundNotProofOfNoReleases" classname="com.srm.manager.data.ManagerUpdateContractTest" time="0.16"/>
+  <testcase name="wrongAbiTestAssetWrongPackageWrongSignerAndVersionAreRejected" classname="com.srm.manager.data.ManagerUpdateContractTest" time="0.016"/>
+  <testcase name="equalNamesNewerVersionCodesAndMissingMetadataAreDistinguished" classname="com.srm.manager.data.ManagerUpdateContractTest" time="0.249"/>
+  <testcase name="productionContractMatchesWorkflowAndGradleProperties" classname="com.srm.manager.data.ManagerUpdateContractTest" time="0.037"/>
+  <testcase name="prereleaseChannelIsExplicitAndListSelectionChoosesEligibleRelease" classname="com.srm.manager.data.ManagerUpdateContractTest" time="0.14"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

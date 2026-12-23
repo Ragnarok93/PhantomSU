@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.ServiceStateTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-23T04:25:38.420Z" hostname="DESKTOP-982DQ1R" time="0.1">
+  <properties/>
+  <testcase name="settingsRoundTrip" classname="com.srm.manager.data.ServiceStateTest" time="0.081"/>
+  <testcase name="cannotConnectMeansDown" classname="com.srm.manager.data.ServiceStateTest" time="0.001"/>
+  <testcase name="directGatewayFailureIsItsOwnState" classname="com.srm.manager.data.ServiceStateTest" time="0.0"/>
+  <testcase name="settingsDefaultsAndClamps" classname="com.srm.manager.data.ServiceStateTest" time="0.001"/>
+  <testcase name="stderrRefusalKeepsServiceReady" classname="com.srm.manager.data.ServiceStateTest" time="0.0"/>
+  <testcase name="okReplyMeansReady" classname="com.srm.manager.data.ServiceStateTest" time="0.001"/>
+  <testcase name="clientStyleSuccessIsReady" classname="com.srm.manager.data.ServiceStateTest" time="0.0"/>
+  <testcase name="serviceDownSnapshotHasHeadline" classname="com.srm.manager.data.ServiceStateTest" time="0.0"/>
+  <testcase name="authFailureIsItsOwnState" classname="com.srm.manager.data.ServiceStateTest" time="0.001"/>
+  <testcase name="missingBinaryMeansDown" classname="com.srm.manager.data.ServiceStateTest" time="0.0"/>
+  <testcase name="daemonRefusalKeepsServiceReady" classname="com.srm.manager.data.ServiceStateTest" time="0.009"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.BuiltinProfilesTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:10:52.657Z" hostname="DESKTOP-982DQ1R" time="54.331">
+  <properties/>
+  <testcase name="legacy shared defaults stay in sync with the bundled 6x templates" classname="com.ghostlock.app.data.BuiltinProfilesTest" time="31.601"/>
+  <testcase name="every builtin profile resolves cleanly and round trips" classname="com.ghostlock.app.data.BuiltinProfilesTest" time="7.191"/>
+  <testcase name="advanced editor exposes the complete route and shared geometry" classname="com.ghostlock.app.data.BuiltinProfilesTest" time="2.3"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

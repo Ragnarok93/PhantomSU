@@ -1,0 +1,36 @@
+com.srm.manager.data.BackupRecoveryTest: tests=11 failures=0 errors=0 skipped=0
+  - corruptJournalDoesNotDestroyNewerSettingsAndReportsManualGuidance
+  - corruptOrEmptyJournalIsReportedAndNotSilentlyIgnored
+  - failedWriteRollsBackEveryAttemptedSectionIncludingTheFailure
+  - interruptedRecoveryAndFailedRollbackKeepJournalUntilExplicitRetryCommits
+  - interruptionAfterEachSectionLeavesCompletePreviousSnapshotOnRestart
+  - journalRoundTripsAndDetectsCorruption
+  - rollbackExceptionKeepsOriginalAndRecoveryCanResumeAfterAnotherFailure
+  - selectiveRestoreCommitsOnlySelectedSectionAndDoesNotReplay
+  - silentDeleteFailureCannotCommitOrReplaceTheRecoverySnapshot
+  - unconfirmedJournalWriteStopsBeforeAnyPreferenceChange
+  - unreadableOrMalformedJournalBlocksImportBeforeAnyWrite
+com.srm.manager.data.BackupStorageTest: tests=2 failures=0 errors=0 skipped=0
+  - corruptJournalSurvivesRecoveryAndNewImport
+  - interruptedAppearanceRestoreBlocksReplacementAndRecoversOnlyOnce
+com.srm.manager.ui.BackupScreenTest: tests=13 failures=0 errors=0 skipped=0
+  - appearanceRestoreBumpsRevisionAndRefreshesHostTheme
+  - chineseRecoveryNoticeStringsAgree
+  - importCancellationLeavesSettingsUnchanged
+  - importWithUnreadableJournalFailsWithoutSuccessToast
+  - managerRecoveryNoticesMatchBackupScreen
+  - recoveredJournalRestoresOnceAndDoesNotReplayOnRestart
+  - recoveryOutcomeAndNoticeStringsAgree
+  - remountWithOpenPreviewDoesNotLaunchImportAgain
+  - selectiveAppearanceRestoreUpdatesAppearanceOnlyAndShowsToast
+  - slowImportShowsProgressAndBlocksCompetingActions
+  - slowRecoveryShowsProgressOffMainThreadAndBlocksActions
+  - unreadableJournalShowsErrorInSimplifiedChinese
+  - unreadableJournalShowsErrorWithoutToastOrSettingsChange
+com.srm.manager.ui.ShortcutRetryComposeTest: tests=4 failures=0 errors=0 skipped=0
+  - delayedCallbackArmsSecondRetry
+  - iconRowExposesSwitchStateAndAnnouncesPinFeedback
+  - lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt
+  - timeoutArmsSecondRetry
+com.srm.manager.ui.HostSmokeComposeTest: tests=1 failures=0 errors=0 skipped=0
+  - hostRendersContent

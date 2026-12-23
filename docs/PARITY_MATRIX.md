@@ -4,16 +4,16 @@ Reference: KernelSU-Next v3.4.2 Manager and supported Jailbreak Mode behavior.
 Target: Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13,
 kernel `4.19.113-27095354`, locked bootloader, temporary sessions.
 
-## Current status after pass 26
+## Current status after pass 27
 
-**Internal use only.** See the [pass-26 evidence review](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass26.md) and the [next engineering assignment](qa/PhantomSU-Pass-27-Engineering-Prompt.md). Passes 17–25 are now in `7aa4c86`. The dated entries below describe earlier snapshots.
+**Internal use only.** See the [pass-27 findings](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass27.md), the [pass-26 evidence review](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass26.md) and the [pass-27 engineering assignment](qa/PhantomSU-Pass-27-Engineering-Prompt.md). Source commit `aa1ea32` builds and passes host checks; the dated entries below describe earlier snapshots.
 
 | Area | Strongest relevant evidence | Still open |
 | --- | --- | --- |
-| Shortcut dialog | [Pass 25](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass25.md) passed two retry methods on the S20+ in a separate app with an in-memory publisher. Pass 26 adds host coverage for the accessible Chinese switch and dismissal while a new request is pending. | The installed build 45 predates these changes. Full Manager instrumentation, Samsung launcher interaction and TalkBack remain independent checks. |
-| Settings recovery | Pass 26 checks persistence before changing preferences, verifies journal deletion and blocks a second restore while recovery is unresolved. | Verify process interruption, UI feedback and localized recovery with disposable data. |
+| Shortcut dialog | [Pass 25](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass25.md) passed two retry methods on the S20+ in a separate app with an in-memory publisher. Pass 26 added host coverage for the accessible Chinese switch and dismissal. Pass 27 compiled `PhantomSU-v0.1(54)-debug-androidTest.apk` from `aa1ea32`, confirmed both `ShortcutDialogInstrumentedTest` methods in DEX, and extended preflight checks. | Installed build 45 is version 45, not debuggable and lacks `androidx.activity.ComponentActivity`; preflight result 1. Full Manager instrumentation, Samsung launcher interaction and TalkBack remain independent checks blocked on an authorized compatible host+test pair. |
+| Settings recovery | Pass 27 serializes background recovery/import/export/restore work, gates competing actions, removes stale previews, keeps cancellation before commit, aligns Manager/Backup recovery notices and error semantics, refreshes host appearance after restore, and adds 13 Robolectric API 33 screen tests (English and Simplified Chinese) for unreadable-journal errors, no success toast, snapshot survival, cancellation, selective appearance restore, restart replay and slow storage. Host suite 378/59 passes; backup schema unchanged. | Real process interruption, physical-device recovery UI, TalkBack and translated/scale checks remain open; Robolectric restart simulation is not process death. |
 | Device capabilities | Earlier module inventory and fixture lifecycle observations apply to those artifacts. The owner observed UID 0 in Termux. | No new full Manager or module acceptance in passes 24–26. Provider recovery and directory migration are unverified on the current phone. |
-| Checks and release | GitHub retained reports after a required check failed. Both workflows passed on `e3e74fb` with 365 JVM tests. Build 52 has a different signer from the installed Manager. | No manual fixture dispatch, production signer verification or production upgrade test. The historical grant remains unattributed. |
+| Checks and release | Pass 27 local host build on `aa1ea32`: 378 tests/59 suites, lint 0 errors/70 warnings/9 hints, release Kotlin compile and androidTest assembly pass. Source commit pushed; CI links/results are recorded in pass-27 findings. Build 52 still has signer `4434511a…8b62` and cannot update build 45; local test APK signer matches build 45 but version/debug/activity mismatch blocks use. | No manual fixture dispatch, production signer verification, production upgrade test or authorized phone installation. The historical grant remains unattributed. |
 
 ## Historical baseline
 

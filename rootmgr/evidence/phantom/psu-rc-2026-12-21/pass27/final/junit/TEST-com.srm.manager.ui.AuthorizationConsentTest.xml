@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.AuthorizationConsentTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:12:44.169Z" hostname="DESKTOP-982DQ1R" time="0.199">
+  <properties/>
+  <testcase name="decisionRecordCodecKeepsNonsecretCorrelationAndUnknownActor" classname="com.srm.manager.ui.AuthorizationConsentTest" time="0.092"/>
+  <testcase name="sessionActorUserAndRequestChangesRejectStaleConfirmation" classname="com.srm.manager.ui.AuthorizationConsentTest" time="0.103"/>
+  <testcase name="loadingSearchingFilteringReviewOpenBackCancelDismissRotationAndRestoreWriteNothing" classname="com.srm.manager.ui.AuthorizationConsentTest" time="0.001"/>
+  <testcase name="staleConfirmationIsRejectedWhenPackageIdentityOrUidScopeChanges" classname="com.srm.manager.ui.AuthorizationConsentTest" time="0.0"/>
+  <testcase name="backgroundingProviderReconnectAndStaleCallbacksWriteNothing" classname="com.srm.manager.ui.AuthorizationConsentTest" time="0.0"/>
+  <testcase name="deliberateSharedUidConfirmationWritesExactlyOneDecisionWithKnownScope" classname="com.srm.manager.ui.AuthorizationConsentTest" time="0.001"/>
+  <testcase name="doubleTapIsRejectedAfterFirstSubmissionIsInFlight" classname="com.srm.manager.ui.AuthorizationConsentTest" time="0.0"/>
+  <testcase name="expiredReviewIsRejectedAndAFreshReviewIsAccepted" classname="com.srm.manager.ui.AuthorizationConsentTest" time="0.0"/>
+  <testcase name="deliberateSinglePackageControlWritesExactlyOneDecision" classname="com.srm.manager.ui.AuthorizationConsentTest" time="0.0"/>
+  <testcase name="revokeAndDenyRequireAnExistingRuleAndRevokeAllowsMissingPackage" classname="com.srm.manager.ui.AuthorizationConsentTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

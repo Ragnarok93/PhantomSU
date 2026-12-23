@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.ManagerScannerScanTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:12:00.035Z" hostname="DESKTOP-982DQ1R" time="0.874">
+  <properties/>
+  <testcase name="scan keeps user apps and drops self and system apps" classname="com.ghostlock.app.data.ManagerScannerScanTest" time="0.45"/>
+  <testcase name="scan reports hasKsud false when the lib dir is empty" classname="com.ghostlock.app.data.ManagerScannerScanTest" time="0.175"/>
+  <testcase name="scan drops the self package even if it ships libksud" classname="com.ghostlock.app.data.ManagerScannerScanTest" time="0.16"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

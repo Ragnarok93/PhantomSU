@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.DebugMergeTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:11:52.730Z" hostname="DESKTOP-982DQ1R" time="0.121">
+  <properties/>
+  <testcase name="debug" classname="com.ghostlock.app.data.DebugMergeTest" time="0.104"/>
+  <system-out><![CDATA[merged fallback={to=tcp_zerocopy, route={tcp_zerocopy={compact_waiter=null}}}
+merged route={multicast_waiter={waiter_off=null}}
+final fallback={to=tcp_zerocopy, route={tcp_zerocopy={compact_waiter=null}}}
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

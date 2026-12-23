@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.ManagerRepositoryTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-23T04:25:26.549Z" hostname="DESKTOP-982DQ1R" time="0.465">
+  <properties/>
+  <testcase name="jailbreakStatusAndActionReachGateway" classname="com.srm.manager.data.ManagerRepositoryTest" time="0.056"/>
+  <testcase name="expiredSessionCannotReadRegistryAndAnOwnedSessionCanBeAdopted" classname="com.srm.manager.data.ManagerRepositoryTest" time="0.066"/>
+  <testcase name="moduleWebrootBytesFetchesIndexAndRelativeAssetsThroughTheSafeCall" classname="com.srm.manager.data.ManagerRepositoryTest" time="0.096"/>
+  <testcase name="inventoryIsAvailableEvenWhenSrmIsDown" classname="com.srm.manager.data.ManagerRepositoryTest" time="0.043"/>
+  <testcase name="unreadableRegistryKeepsItsError" classname="com.srm.manager.data.ManagerRepositoryTest" time="0.036"/>
+  <testcase name="bpfDiagStatusAndActionsReachGateway" classname="com.srm.manager.data.ManagerRepositoryTest" time="0.023"/>
+  <testcase name="emptyInventoryAndUnreadableInventoryAreDistinct" classname="com.srm.manager.data.ManagerRepositoryTest" time="0.02"/>
+  <testcase name="moduleInfoAndWebUiExecReachGateway" classname="com.srm.manager.data.ManagerRepositoryTest" time="0.124"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

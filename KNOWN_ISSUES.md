@@ -1,5 +1,14 @@
 # Known issues and release blockers
 
+## Pass 27 release status
+
+Keep the candidate internal. [Pass 27 findings](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass27.md) record the local backup-flow and Android test-pair verification on source commit `aa1ea32` (version code 54).
+
+- Local host checks pass: 378 tests in 59 suites, 0 failures/errors/skips, lint 0 errors / 70 warnings / 9 hints, `:app:compileReleaseKotlin` and `:app:assembleDebugAndroidTest` pass. The 13 new `BackupScreenTest` cases cover English/Chinese unreadable-journal recovery errors, no success toast, snapshot survival, import cancellation, selective appearance restore, one-time recovery and restart replay, slow-storage progress/gating off the main thread, manager/backup notice agreement and host appearance refresh. Robolectric restart simulation is not a process kill.
+- The current test APK is `PhantomSU-v0.1(54)-debug-androidTest.apk`, 1,128,107 bytes, SHA-256 `207256c51893bae98bfcb14f1c736df7d130f9939d367ff2c67f41407e0550bd`, debug variant, target `com.phantomsu.app`, runner `androidx.test.runner.AndroidJUnitRunner`, signer `c5228023…b8ae`. Both `ShortcutDialogInstrumentedTest` methods are present in DEX.
+- Preflight result against the approved SM-G986U1 is 1 because installed Manager build 45 is not a compatible host: it is version 45 instead of 54, `release-or-internal`, not debuggable and has no `androidx.activity.ComponentActivity` test activity. Its signer `c5228023…b8ae` and digest `889dc2b6…2477` match prior records, but the matching signer alone is insufficient. CI build 52 from `e3e74fb` still has signer `4434511a…8b62` and cannot update build 45. No phone changes or instrumentation run were authorized or performed.
+- Full Manager instrumentation, real Samsung launcher behavior, TalkBack, English/Chinese scale 2.0/orientation inspection, secure-lock authentication and process-death testing remain open; first prerequisite is an authorized current-source debuggable host+test pair with the debug test activity and an exact-pair reversible plan. Production signing/upgrade continuity, provider recovery, directory migration and the historical grant remain open. No release was published and signing policy was unchanged.
+
 ## Pass 26 release status
 
 Keep the candidate internal. [Pass 26 findings](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass26.md) reconcile the committed evidence through pass 25 with GitHub Actions and the latest Manager changes.

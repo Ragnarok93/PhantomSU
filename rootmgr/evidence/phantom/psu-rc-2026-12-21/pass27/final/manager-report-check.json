@@ -1,0 +1,34 @@
+{
+  "status": "PASS",
+  "junit": {
+    "files": 59,
+    "suites": 59,
+    "tests": 378,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "required_methods": {
+      "hostRendersContent": 1,
+      "delayedCallbackArmsSecondRetry": 1,
+      "timeoutArmsSecondRetry": 1,
+      "lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt": 1
+    }
+  },
+  "lint": {
+    "total": 79,
+    "errors": 0,
+    "warnings": 70,
+    "hints": 9,
+    "by_id": {
+      "ApplySharedPref": 2,
+      "GradleDependency": 8,
+      "NewerVersionAvailable": 2,
+      "PluralsCandidate": 19,
+      "SetJavaScriptEnabled": 1,
+      "AutoboxingStateCreation": 9,
+      "UnusedResources": 1,
+      "TypographyDashes": 6,
+      "UseKtx": 31
+    }
+  }
+}

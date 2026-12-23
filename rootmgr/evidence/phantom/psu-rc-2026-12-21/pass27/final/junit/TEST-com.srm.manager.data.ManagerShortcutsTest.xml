@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.ManagerShortcutsTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:12:31.862Z" hostname="DESKTOP-982DQ1R" time="0.532">
+  <properties/>
+  <testcase name="launcherWithoutCallbackConfirmsOnlyThisAttemptsPinnedShortcut" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.261"/>
+  <testcase name="staleModulesAndExpiredSessionAreRejected" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.084"/>
+  <testcase name="synchronousConfirmationInsidePublisherIsPreserved" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.002"/>
+  <testcase name="callbackOnlyAcceptsMatchingSuccessActionAndAttempt" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.003"/>
+  <testcase name="failedPinLookupStaysUnknownAndDoesNotClaimFreshPin" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.002"/>
+  <testcase name="callbackRegistryDeliversOnceAndCleanupRemovesRegistration" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.002"/>
+  <testcase name="dismissalAndLifecycleDisposalDropCallbacksWithoutReplay" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.003"/>
+  <testcase name="noCallbackSettlesNeutrallyAndRetryUsesFreshAttemptIdentity" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.003"/>
+  <testcase name="contractParsesOnlyValidShortcutIdentityAndValidatesNames" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.021"/>
+  <testcase name="delayedSuccessDoubleTapUnsupportedAndFailureCleanUpCallback" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.028"/>
+  <testcase name="shortcutPinRetryEligibilityIsDerivedFromSettledPhaseAndExactId" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.001"/>
+  <testcase name="requestAcceptanceIsNotConfirmationAndSynchronousCallbackIsNotOverwritten" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.001"/>
+  <testcase name="invalidNameAndInvalidModuleFailWithoutDispatchingOrRegistering" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.002"/>
+  <testcase name="readyShortcutRechecksAvailabilityAndIdentity" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.02"/>
+  <testcase name="launchNeverExecutesAndConfirmRequiresLiveReview" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.087"/>
+  <testcase name="asyncRetrySettleArmsRetryEligibilityForSameStableId" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.002"/>
+  <testcase name="standardMinusOneAndSamsungZeroBothConfirmOnceAndConsumeCleanup" classname="com.srm.manager.data.ManagerShortcutsTest" time="0.006"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

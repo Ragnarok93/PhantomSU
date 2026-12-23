@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.AuthorizationStatusTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:12:44.391Z" hostname="DESKTOP-982DQ1R" time="0.28">
+  <properties/>
+  <testcase name="olderRejectionBeforeLatestGrantDoesNotOverrideSavedDecision" classname="com.srm.manager.ui.AuthorizationStatusTest" time="0.128"/>
+  <testcase name="serviceOrAnotherAppSuccessDoesNotChangeThisAppsStatus" classname="com.srm.manager.ui.AuthorizationStatusTest" time="0.0"/>
+  <testcase name="authAllowEventIsNotPresentedAsCompletedClientOperation" classname="com.srm.manager.ui.AuthorizationStatusTest" time="0.0"/>
+  <testcase name="matchingRejectionAfterLatestDecisionIsDeniedForThatRecordedRequest" classname="com.srm.manager.ui.AuthorizationStatusTest" time="0.02"/>
+  <testcase name="grantAuditEventDoesNotProveSuccessfulClientAccess" classname="com.srm.manager.ui.AuthorizationStatusTest" time="0.0"/>
+  <testcase name="savedAllowWithoutClientResultIsPolicyOnlyAndAccessUnverified" classname="com.srm.manager.ui.AuthorizationStatusTest" time="0.0"/>
+  <testcase name="appFacingSuStatusUsesOnlyJailbreakStatusEvidence" classname="com.srm.manager.ui.AuthorizationStatusTest" time="0.042"/>
+  <testcase name="sharedUidNoticeStatesWholeUidScopeAndNeverClaimsPackageIsolation" classname="com.srm.manager.ui.AuthorizationStatusTest" time="0.088"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

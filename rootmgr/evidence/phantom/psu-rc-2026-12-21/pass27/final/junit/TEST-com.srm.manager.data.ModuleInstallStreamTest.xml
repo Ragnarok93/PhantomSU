@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.ModuleInstallStreamTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:12:35.854Z" hostname="DESKTOP-982DQ1R" time="0.47">
+  <properties/>
+  <testcase name="exactLimitIsAcceptedAndOneByteOverIsRejected" classname="com.srm.manager.data.ModuleInstallStreamTest" time="0.204"/>
+  <testcase name="emptyPackageIsRejectedAndCleanedUp" classname="com.srm.manager.data.ModuleInstallStreamTest" time="0.028"/>
+  <testcase name="defaultLimitMatchesNative128MiBMiB" classname="com.srm.manager.data.ModuleInstallStreamTest" time="0.001"/>
+  <testcase name="shortReadsAndUnknownLengthUploadExactBytes" classname="com.srm.manager.data.ModuleInstallStreamTest" time="0.058"/>
+  <testcase name="cancellationRemovesStagingDirectory" classname="com.srm.manager.data.ModuleInstallStreamTest" time="0.179"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

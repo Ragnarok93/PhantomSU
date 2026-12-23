@@ -1,0 +1,69 @@
+{
+  "result": 1,
+  "device": {
+    "model": "SM-G986U1",
+    "api": "33",
+    "abi": "arm64-v8a",
+    "current_user": "0"
+  },
+  "manager": {
+    "package": "com.phantomsu.app",
+    "versionCode": "45",
+    "versionName": "0.1",
+    "minSdk": "31",
+    "targetSdk": "37",
+    "abi": "arm64-v8a",
+    "variant": "release-or-internal",
+    "debuggable": false,
+    "has_debug_test_activity": false,
+    "size_bytes": 4406991,
+    "sha256": "889dc2b640ccf2ae7318c8cba4e6b568c241cd8c80e7f722441d4ac6fd672477",
+    "signer_sha256": "c52280233413f380159fb7ab6dcd76bad1336e94e5d3163fee6c28bdbc70b8ae"
+  },
+  "test_apk": {
+    "file": "PhantomSU-v0.1(54)-debug-androidTest.apk",
+    "package": "com.phantomsu.app.test",
+    "versionCode": "",
+    "versionName": "",
+    "target_package": "com.phantomsu.app",
+    "instrumentation_runner": "androidx.test.runner.AndroidJUnitRunner",
+    "minSdk": "31",
+    "targetSdk": "37",
+    "abi": null,
+    "variant": "debug",
+    "debuggable": true,
+    "has_debug_test_activity": false,
+    "size_bytes": 1128107,
+    "sha256": "207256c51893bae98bfcb14f1c736df7d130f9939d367ff2c67f41407e0550bd",
+    "signer_sha256": "c52280233413f380159fb7ab6dcd76bad1336e94e5d3163fee6c28bdbc70b8ae"
+  },
+  "checks": {
+    "manager_package_match": true,
+    "target_package_match": true,
+    "test_package_match": true,
+    "instrumentation_runner_match": true,
+    "signer_match": true,
+    "version_match": false,
+    "host_debuggable": false,
+    "host_has_debug_test_activity": false,
+    "test_variant_debug": true,
+    "test_version_match": null,
+    "host_sha_match": null,
+    "expected_host_sha256": null,
+    "expected_version_code": 54,
+    "current_source_package_match": true,
+    "current_source_version_match": true,
+    "current_source_debug_test_activity": true,
+    "current_host_package_match": null,
+    "current_host_version_match": null,
+    "current_host_signer_match": null,
+    "current_host_debug_test_activity": null
+  },
+  "current_host_manifest": {
+    "file": "AndroidManifest.xml",
+    "package": "com.phantomsu.app",
+    "versionCode": "54",
+    "debuggable": true,
+    "has_debug_test_activity": true
+  }
+}

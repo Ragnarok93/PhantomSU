@@ -1,0 +1,146 @@
+Picked up JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+
+> Configure project :app
+WARNING: The option setting 'android.r8.gradual.support=true' is experimental.
+The current default is 'false'.
+WARNING: We recommend using a newer Android Gradle plugin to use compile SDK version 37.2
+
+This Android Gradle plugin (9.1.0) was tested up to compile SDK version 36.1.
+
+You are strongly encouraged to update your project to use a newer
+Android Gradle plugin that has been tested with compile SDK version 37.2.
+
+If you are already using the latest version of the Android Gradle plugin,
+you may need to wait until a newer version with support for compile SDK version 37.2 is available.
+
+For more information refer to the compatibility table:
+https://d.android.com/r/tools/api-level-support
+
+To suppress this warning, add/update
+    android.suppressUnsupportedCompileSdk=37.2
+to this project's gradle.properties.
+
+> Task :profile-core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :profile-core:compileKotlin UP-TO-DATE
+> Task :profile-core:compileJava NO-SOURCE
+> Task :profile-core:processResources NO-SOURCE
+> Task :profile-core:classes UP-TO-DATE
+> Task :profile-core:jar UP-TO-DATE
+> Task :app:generateBuildInfo
+> Task :app:preBuild
+> Task :app:preDebugBuild
+> Task :app:compileDebugAidl FROM-CACHE
+> Task :app:generateDebugBuildConfig FROM-CACHE
+> Task :app:generateDebugResources FROM-CACHE
+> Task :app:packageDebugResources FROM-CACHE
+> Task :app:processDebugNavigationResources FROM-CACHE
+> Task :app:parseDebugLocalResources FROM-CACHE
+> Task :app:generateDebugRFile FROM-CACHE
+> Task :app:javaPreCompileDebug FROM-CACHE
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:compileDebugNavigationResources FROM-CACHE
+> Task :app:mergeDebugResources FROM-CACHE
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug FROM-CACHE
+> Task :app:processDebugMainManifest FROM-CACHE
+> Task :app:processDebugManifest FROM-CACHE
+> Task :app:processDebugManifestForPackage FROM-CACHE
+> Task :app:processDebugResources FROM-CACHE
+> Task :app:preDebugUnitTestBuild
+> Task :app:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:prepareSrmHarnessAssets
+> Task :app:mergeDebugAssets
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:compileDebugKotlin
+> Task :app:processDebugUnitTestManifest
+> Task :app:generateDebugUnitTestConfig
+> Task :profile-core:exportKernelProfiles UP-TO-DATE
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:extractProguardFiles
+> Task :app:preReleaseBuild
+> Task :app:compileReleaseAidl FROM-CACHE
+> Task :app:generateReleaseBuildConfig FROM-CACHE
+> Task :app:generateReleaseResources FROM-CACHE
+> Task :app:packageReleaseResources FROM-CACHE
+> Task :app:processReleaseNavigationResources FROM-CACHE
+> Task :app:parseReleaseLocalResources FROM-CACHE
+> Task :app:generateReleaseRFile FROM-CACHE
+> Task :app:compileReleaseKotlin
+w: file://app-root/app/src/main/kotlin/com/ghostlock/app/ui/ManagerLockGate.kt:82:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/data/PackageReview.kt:250:40 Condition is always 'true'.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1172:91 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Long'.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1760:38 'var allowFileAccessFromFileURLs: Boolean' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1761:38 'var allowUniversalAccessFromFileURLs: Boolean' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1941:24 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1942:24 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1946:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1947:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1951:44 'static field FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1958:44 'static field FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1961:20 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1962:20 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2695:35 Unnecessary safe call on a non-null receiver of type 'ReleaseInfo'.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2779:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+
+> Task :app:compileDebugKotlin
+w: file://app-root/app/src/main/kotlin/com/ghostlock/app/ui/ManagerLockGate.kt:82:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/data/PackageReview.kt:250:40 Condition is always 'true'.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1172:91 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Long'.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1760:38 'var allowFileAccessFromFileURLs: Boolean' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1761:38 'var allowUniversalAccessFromFileURLs: Boolean' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1941:24 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1942:24 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1946:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1947:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1951:44 'static field FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1958:44 'static field FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1961:20 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1962:20 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2695:35 Unnecessary safe call on a non-null receiver of type 'ReleaseInfo'.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2779:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:processDebugJavaRes
+> Task :app:generateDebugAndroidTestLintModel
+> Task :app:generateDebugLintReportModel
+> Task :app:generateDebugUnitTestLintModel
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:lintAnalyzeDebug
+
+> Task :app:compileDebugUnitTestKotlin
+w: file://app-root/app/src/test/kotlin/com/srm/manager/data/ZygiskStateTest.kt:30:98 Unnecessary non-null assertion (!!) on a non-null receiver of type 'List<ModuleInfo>'.
+w: file://app-root/app/src/test/kotlin/com/srm/manager/data/ZygiskStateTest.kt:33:91 Unnecessary non-null assertion (!!) on a non-null receiver of type 'List<ModuleInfo>'.
+w: file://app-root/app/src/test/kotlin/com/srm/manager/ui/HostSmokeComposeTest.kt:16:23 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file://app-root/app/src/test/kotlin/com/srm/manager/ui/ShortcutRetryComposeTest.kt:41:23 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+
+> Task :app:testDebugUnitTest
+Picked up JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+
+> Task :app:lintAnalyzeDebugAndroidTest
+> Task :app:lintAnalyzeDebugUnitTest
+
+> Task :app:lintReportDebug
+Wrote HTML report to file://app-root/build/app/reports/lint-results-debug.html
+
+> Task :app:lintDebug
+
+[Incubating] Problems report is available at: file://app-root/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 12m 13s
+53 actionable tasks: 27 executed, 23 from cache, 3 up-to-date
+EXIT=0
