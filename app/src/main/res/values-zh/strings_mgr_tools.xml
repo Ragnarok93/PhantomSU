@@ -338,6 +338,7 @@
     <string name="mgr_bak_err_unknown">备份错误：%1$s</string>
     <string name="mgr_bak_err_select_section">请至少选择一个要还原的部分。</string>
     <string name="mgr_bak_err_journal">无法创建恢复日志。未应用任何更改。</string>
+    <string name="mgr_bak_stale_preview">预览后，所选设置已发生更改。请重新导入备份并查看更改。</string>
     <string name="mgr_bak_recovery_pending">恢复尚未完成。请重新打开备份页面重试，然后再导入设置。</string>
     <string name="mgr_bak_restore_rolled_back">还原失败。已恢复之前的设置。</string>
     <string name="mgr_bak_recovered">已在中断的还原后恢复之前的设置。</string>

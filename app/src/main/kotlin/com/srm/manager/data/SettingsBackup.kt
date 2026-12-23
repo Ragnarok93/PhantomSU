@@ -62,6 +62,8 @@ internal class TemplateStore(context: Context) {
  * interrupted restore can roll back to a complete previous state on restart.
  */
 internal object SettingsBackup {
+    const val STALE_PREVIEW = "Selected settings changed after preview. Import the backup again to review them."
+
     val SECTIONS = listOf(
         BackupDocument.Section.SETTINGS,
         BackupDocument.Section.APPEARANCE,
@@ -113,11 +115,30 @@ internal object SettingsBackup {
     // Serialize screen entry and import, including snapshot capture, across
     // activity recreation. Never replace an unresolved recovery journal.
     @Synchronized
-    fun apply(context: Context, incoming: BackupDocument, sections: Set<BackupDocument.Section>): String? {
+    fun apply(
+        context: Context,
+        incoming: BackupDocument,
+        sections: Set<BackupDocument.Section>,
+        reviewed: BackupDocument? = null,
+    ): String? {
         incoming.validate()?.let { return it }
         val selected = sections.intersect(SECTIONS.toSet())
         if (selected.isEmpty()) return "Select at least one section to restore."
-        return transaction(context).restore(current(context), incoming, selected, Instant.now().toString())
+        val previous = current(context)
+        // Timestamps change on every read. Compare actual values rather than
+        // the display diff, which summarizes some sections only by count.
+        if (reviewed != null && selected.any { section ->
+                when (section) {
+                    BackupDocument.Section.SETTINGS -> previous.settings != reviewed.settings
+                    BackupDocument.Section.APPEARANCE -> previous.appearance != reviewed.appearance
+                    BackupDocument.Section.SOURCES ->
+                        previous.sources != reviewed.sources || previous.sourceConfig != reviewed.sourceConfig
+                    BackupDocument.Section.TEMPLATES -> previous.templates != reviewed.templates
+                    else -> false
+                }
+            }
+        ) return STALE_PREVIEW
+        return transaction(context).restore(previous, incoming, selected, Instant.now().toString())
     }
 
     @Synchronized

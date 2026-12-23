@@ -298,6 +298,66 @@ class BackupScreenTest {
     }
 
     @Test
+    fun staleAppearancePreviewPreservesNewerValueUntilReviewedAgain() {
+        val registry = FakeActivityResultRegistry()
+        val prefs = AppearancePreferences(context)
+        prefs.themeMode = "system"
+        val before = SettingsBackup.current(context)
+        val incoming = before.copy(appearance = before.appearance + ("theme_mode" to "dark"))
+        val uri = Uri.parse("content://com.srm.manager.test/theme.json")
+        registerInput(uri, BackupCodec.encode(incoming))
+        setScreen(registry = registry)
+        clickText(label(R.string.mgr_bak_import_settings))
+        registry.deliver(uri)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restore_title)).assertExists()
+        prefs.themeMode = "light"
+        clickText(label(R.string.mgr_bak_restore_selected))
+        composeRule.onNodeWithText(label(R.string.mgr_bak_stale_preview))
+            .assertExists()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        assertEquals("light", prefs.themeMode)
+        assertFalse(journal.exists())
+        assertEquals(0, ShadowToast.shownToastCount())
+
+        registerInput(uri, BackupCodec.encode(incoming))
+        clickText(label(R.string.mgr_bak_import_settings))
+        registry.deliver(uri)
+        composeRule.waitForIdle()
+        clickText(label(R.string.mgr_bak_restore_selected))
+        assertEquals("dark", prefs.themeMode)
+        assertEquals(1, ShadowToast.shownToastCount())
+    }
+
+    @Test
+    fun emptyDocumentDoesNotSelectAllSections() {
+        val registry = FakeActivityResultRegistry()
+        val uri = Uri.parse("content://com.srm.manager.test/empty.json")
+        registerInput(uri, BackupCodec.encode(BackupDocument(createdAt = "2026-12-23T00:00:00Z")))
+        setScreen(registry = registry)
+        clickText(label(R.string.mgr_bak_import_settings))
+        registry.deliver(uri)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restore_selected)).assertIsNotEnabled()
+        assertFalse(journal.exists())
+        assertEquals(0, ShadowToast.shownToastCount())
+    }
+
+    @Test
+    fun unrelatedChangeDoesNotInvalidateSelectedSection() {
+        val prefs = AppearancePreferences(context)
+        val reviewed = SettingsBackup.current(context)
+        val incoming = reviewed.copy(settings = reviewed.settings + (SettingsCodec.KEY_AUTO_CLOSE_MINUTES to "30"))
+        prefs.themeMode = if (prefs.themeMode == "dark") "light" else "dark"
+        val newer = prefs.themeMode
+        val result = SettingsBackup.apply(context, incoming, setOf(BackupDocument.Section.SETTINGS), reviewed)
+        assertTrue(result == null)
+        assertEquals(newer, prefs.themeMode)
+        assertEquals("30", SettingsBackup.current(context).settings[SettingsCodec.KEY_AUTO_CLOSE_MINUTES])
+        assertFalse(journal.exists())
+    }
+
+    @Test
     fun remountWithOpenPreviewDoesNotLaunchImportAgain() {
         val registry = FakeActivityResultRegistry()
         val before = SettingsBackup.current(context)

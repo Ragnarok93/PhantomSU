@@ -347,6 +347,7 @@
     <string name="mgr_bak_err_unknown">Backup error: %1$s</string>
     <string name="mgr_bak_err_select_section">Select at least one section to restore.</string>
     <string name="mgr_bak_err_journal">Could not create the recovery journal. No changes were applied.</string>
+    <string name="mgr_bak_stale_preview">Selected settings changed after preview. Import the backup again to review them.</string>
     <string name="mgr_bak_recovery_pending">Recovery is pending. Reopen Backup to retry before importing settings.</string>
     <string name="mgr_bak_restore_rolled_back">Restore failed. The previous settings were restored.</string>
     <string name="mgr_bak_recovered">Recovered the previous settings after an interrupted restore.</string>

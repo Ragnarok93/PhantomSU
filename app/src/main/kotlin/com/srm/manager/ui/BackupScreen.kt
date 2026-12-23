@@ -96,6 +96,7 @@ private fun backupErrorText(context: Context, message: String): String {
         "Invalid backup value." -> R.string.mgr_bak_err_value
         "Select at least one section to restore." -> R.string.mgr_bak_err_select_section
         "Could not create the recovery journal. No changes were applied." -> R.string.mgr_bak_err_journal
+        SettingsBackup.STALE_PREVIEW -> R.string.mgr_bak_stale_preview
         BackupRestore.UNREADABLE -> R.string.mgr_bak_recovery_unreadable
         BackupRestore.RECOVERED -> R.string.mgr_bak_recovered
         BackupRestore.PENDING -> R.string.mgr_bak_recovery_pending
@@ -149,7 +150,7 @@ private fun importDefaults(document: BackupDocument): Set<BackupDocument.Section
             BackupDocument.Section.TEMPLATES -> document.templates.isNotEmpty()
             else -> false
         }
-    }.toSet().ifEmpty { SettingsBackup.SECTIONS.toSet() }
+    }.toSet()
 
 @Composable
 internal fun BackupSettingsScreen(ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
@@ -213,7 +214,8 @@ internal fun BackupSettingsScreen(ioDispatcher: CoroutineDispatcher = Dispatcher
         if (uri == null) {
             report(resources.getString(R.string.mgr_bak_export_cancelled))
         } else {
-            submit {
+            // A document result may arrive while the recreated screen is recovering.
+            submit(allowQueue = true) {
                 withIo(ioDispatcher) {
                     val text = BackupCodec.encode(SettingsBackup.current(context))
                     writeText(context, uri, text, "wt")
@@ -350,6 +352,7 @@ internal fun BackupSettingsScreen(ioDispatcher: CoroutineDispatcher = Dispatcher
     }
 
     pendingImport?.let { incoming ->
+        val reviewed = current
         AlertDialog(
             onDismissRequest = {
                 if (running == 0) {
@@ -424,14 +427,14 @@ internal fun BackupSettingsScreen(ioDispatcher: CoroutineDispatcher = Dispatcher
             },
             confirmButton = {
                 Button(
-                    enabled = selectedSections.isNotEmpty() && !busy,
+                    enabled = reviewed != null && selectedSections.isNotEmpty() && !busy,
                     onClick = {
-                        if (running == 0) {
+                        if (running == 0 && reviewed != null && selectedSections.isNotEmpty()) {
                             val selected = selectedSections
                             pendingImport = null
                             submit {
                                 withIo(ioDispatcher) {
-                                    val result = SettingsBackup.apply(context, incoming, selected)
+                                    val result = SettingsBackup.apply(context, incoming, selected, reviewed)
                                     result to SettingsBackup.current(context)
                                 }.onSuccess { (result, snapshot) ->
                                     current = snapshot
