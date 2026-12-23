@@ -82,7 +82,7 @@ PASS29_SUITES = {
         "unrelatedChangeDoesNotInvalidateSelectedSection",
     ),
 }
-REQUIRED_SUITES = {
+PASS30_SUITES = {
     **PASS29_SUITES,
     "com.ghostlock.app.ui.ManagerLockGateTest": (
         "cancellationInvalidatesOwnershipBeforeCallbacksAndRetry",
@@ -90,6 +90,24 @@ REQUIRED_SUITES = {
         "removingGatePreservesExistingWindowPrivacy",
         "shortWindowKeepsUnlockReachableAndAnnouncesError",
         "shortChineseWindowKeepsUnlockReachableAndAnnouncesError",
+    ),
+}
+REQUIRED_SUITES = {
+    **PASS30_SUITES,
+    "com.ghostlock.app.ui.ManagerLockGateTest": (
+        *PASS30_SUITES["com.ghostlock.app.ui.ManagerLockGateTest"],
+        "fiveMinuteRelockStaysUnlockedJustBeforeBoundaryAndLocksAtBoundary",
+        "immediateRelockLocksOnStop",
+        "largeFontLockedScreenInEnglishKeepsHeadingSingleActionAndLongErrorAccessible",
+        "largeFontLockedScreenInSimplifiedChineseKeepsHeadingSingleActionAndLongErrorAccessible",
+        "promptCancellationDoesNotDisturbRetryAndBusyFeedbackSettles",
+        "relockElapsedBoundariesMatchSupportedChoices",
+        "repeatedStopsKeepEarliestStopAndRelockAtTimeoutBoundary",
+        "stopAtElapsedZeroStillCountsForRelock",
+    ),
+    "com.ghostlock.app.ui.ManagerLockGateLifecycleTest": (
+        "activityRecreationDuringPendingPromptCancelsOldPromptAndLocksAgain",
+        "rotationRequiresAuthenticationAgainAndKeepsProtectedContentAbsent",
     ),
 }
 
@@ -106,7 +124,8 @@ def method_map(suites):
 
 REQUIRED_METHODS = method_map(REQUIRED_SUITES)
 PROFILES = {
-    "current": (393, 61, REQUIRED_METHODS),
+    "current": (403, 62, REQUIRED_METHODS),
+    "pass30": (393, 61, method_map(PASS30_SUITES)),
     "pass29": (388, 60, method_map(PASS29_SUITES)),
     "pass27": (378, 59, method_map(PASS27_SUITES)),
     "pass21": (356, 57, PASS21_METHODS),

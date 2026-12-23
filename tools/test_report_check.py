@@ -29,7 +29,7 @@ class ReportCheckTest(unittest.TestCase):
         self.output = self.root / "reports" / "summary.json"
         for name, cases in REQUIRED.items():
             self.write_suite(name, cases)
-        # Exactly 393 cases in 61 suites, 46 required by class and method.
+        # Exactly 403 cases in 62 suites, 56 required by class and method.
         for i in range(54):
             self.write_suite(f"Suite{i}", [f"test{j}" for j in range(7 if i < 23 else 6)])
         issues = ET.Element("issues", format="6")
@@ -61,18 +61,20 @@ class ReportCheckTest(unittest.TestCase):
 
     def test_baseline(self):
         result = self.check_report("PASS")
-        self.assertEqual(result["junit"]["tests"], 393)
-        self.assertEqual(result["junit"]["suites"], 61)
+        self.assertEqual(result["junit"]["tests"], 403)
+        self.assertEqual(result["junit"]["suites"], 62)
         self.assertEqual(result["lint"]["warnings"], 69)
         self.assertEqual(result["lint"]["hints"], 9)
 
     def test_new_cases_are_required_even_when_counts_match(self):
-        self.assertEqual(sum(map(len, REQUIRED.values())), 46)
+        self.assertEqual(sum(map(len, REQUIRED.values())), 56)
         for cls, name in [
             (RETRY, "iconRowExposesSwitchStateAndAnnouncesPinFeedback"),
             ("com.srm.manager.ui.BackupScreenTest", "managerRecoveryNoticesMatchBackupScreen"),
             ("com.srm.manager.data.BackupRecoveryTest", "silentDeleteFailureCannotCommitOrReplaceTheRecoverySnapshot"),
             ("com.srm.manager.data.BackupStorageTest", "corruptJournalSurvivesRecoveryAndNewImport"),
+            ("com.ghostlock.app.ui.ManagerLockGateTest", "relockElapsedBoundariesMatchSupportedChoices"),
+            ("com.ghostlock.app.ui.ManagerLockGateLifecycleTest", "rotationRequiresAuthenticationAgainAndKeepsProtectedContentAbsent"),
         ]:
             with self.subTest(name=name):
                 self.write_suite(cls, ["other" if case == name else case for case in REQUIRED[cls]])
@@ -86,10 +88,24 @@ class ReportCheckTest(unittest.TestCase):
         for name, expected in (("pass27", 31), ("pass29", 41)):
             report = self.check_report("PASS", "--profile", name)
             self.assertEqual(len(report["junit"]["required_methods"]), expected)
+        self.write_suite(
+            "com.ghostlock.app.ui.ManagerLockGateTest",
+            [*cases[:5], *(["replacement"] * (len(cases) - 5))],
+        )
+        self.write_suite(
+            "com.ghostlock.app.ui.ManagerLockGateLifecycleTest",
+            ["replacement", "replacement"],
+        )
+        self.check_report("FAIL")
+        report = self.check_report("PASS", "--profile", "pass30")
+        self.assertEqual(len(report["junit"]["required_methods"]), 46)
 
     def test_each_new_method_is_required_at_constant_counts(self):
         for cls, cases in REQUIRED.items():
-            if not cls.endswith(("BackupScreenTest", "BackupScreenLifecycleTest", "ManagerLockGateTest")):
+            if not cls.endswith((
+                "BackupScreenTest", "BackupScreenLifecycleTest",
+                "ManagerLockGateTest", "ManagerLockGateLifecycleTest",
+            )):
                 continue
             for name in cases:
                 with self.subTest(name=name):
@@ -174,8 +190,8 @@ class ReportCheckTest(unittest.TestCase):
                 self.check_report("FAIL")
 
     def test_floors(self):
-        self.check_report("FAIL", "--min-suites", "62")
-        self.check_report("FAIL", "--min-tests", "394")
+        self.check_report("FAIL", "--min-suites", "63")
+        self.check_report("FAIL", "--min-tests", "404")
 
     def test_location_delta_with_missing_attributes(self):
         baseline = self.root / "baseline.xml"

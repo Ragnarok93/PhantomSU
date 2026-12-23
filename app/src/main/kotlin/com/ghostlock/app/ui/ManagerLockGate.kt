@@ -21,9 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +87,9 @@ internal class LockPromptState {
     }
 }
 
+internal fun relockElapsed(relockSeconds: Int, elapsedMillis: Long): Boolean =
+    relockSeconds <= 0 || elapsedMillis >= relockSeconds * 1000L
+
 /**
  * Gates Manager access behind the device credential/biometric prompt. Process
  * recreation starts locked because the unlocked flag is intentionally not
@@ -96,6 +99,7 @@ internal class LockPromptState {
 internal fun ManagerLockGate(
     enabled: Boolean,
     relockSeconds: Int,
+    clock: () -> Long = SystemClock::elapsedRealtime,
     content: @Composable () -> Unit,
 ) {
     if (!enabled) {
@@ -109,7 +113,8 @@ internal fun ManagerLockGate(
     var locked by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<LockError?>(null) }
     val promptState = remember(activity) { LockPromptState() }
-    var backgroundAt by remember { mutableLongStateOf(0L) }
+    var backgroundAt by remember { mutableStateOf<Long?>(null) }
+    val currentClock = rememberUpdatedState(clock)
     val lifecycleOwner = LocalLifecycleOwner.current
     val promptTitle = stringResource(R.string.mgr_lock_prompt_title)
 
@@ -131,16 +136,19 @@ internal fun ManagerLockGate(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
-                    backgroundAt = SystemClock.elapsedRealtime()
+                    if (backgroundAt == null) backgroundAt = currentClock.value()
                     promptState.cancel()
                     if (relockSeconds == 0) locked = true
                 }
                 Lifecycle.Event.ON_START -> {
                     credentialAvailable = keyguard?.isDeviceSecure == true
-                    if (backgroundAt > 0L && SystemClock.elapsedRealtime() - backgroundAt >= relockSeconds * 1000L) {
+                    val stoppedAt = backgroundAt
+                    if (stoppedAt != null &&
+                        relockElapsed(relockSeconds, currentClock.value() - stoppedAt)
+                    ) {
                         locked = true
                     }
-                    backgroundAt = 0L
+                    backgroundAt = null
                 }
                 else -> Unit
             }
