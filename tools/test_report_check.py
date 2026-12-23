@@ -29,7 +29,7 @@ class ReportCheckTest(unittest.TestCase):
         self.output = self.root / "reports" / "summary.json"
         for name, cases in REQUIRED.items():
             self.write_suite(name, cases)
-        # Exactly 378 cases in 59 suites, 31 required by class and method.
+        # Exactly 393 cases in 61 suites, 46 required by class and method.
         for i in range(54):
             self.write_suite(f"Suite{i}", [f"test{j}" for j in range(7 if i < 23 else 6)])
         issues = ET.Element("issues", format="6")
@@ -61,13 +61,13 @@ class ReportCheckTest(unittest.TestCase):
 
     def test_baseline(self):
         result = self.check_report("PASS")
-        self.assertEqual(result["junit"]["tests"], 378)
-        self.assertEqual(result["junit"]["suites"], 59)
+        self.assertEqual(result["junit"]["tests"], 393)
+        self.assertEqual(result["junit"]["suites"], 61)
         self.assertEqual(result["lint"]["warnings"], 69)
         self.assertEqual(result["lint"]["hints"], 9)
 
     def test_new_cases_are_required_even_when_counts_match(self):
-        self.assertEqual(sum(map(len, REQUIRED.values())), 31)
+        self.assertEqual(sum(map(len, REQUIRED.values())), 46)
         for cls, name in [
             (RETRY, "iconRowExposesSwitchStateAndAnnouncesPinFeedback"),
             ("com.srm.manager.ui.BackupScreenTest", "managerRecoveryNoticesMatchBackupScreen"),
@@ -78,6 +78,24 @@ class ReportCheckTest(unittest.TestCase):
                 self.write_suite(cls, ["other" if case == name else case for case in REQUIRED[cls]])
                 self.assertIn(name, self.check_report("FAIL")["reason"])
                 self.write_suite(cls, REQUIRED[cls])
+
+    def test_previous_profiles_are_scoped(self):
+        cases = REQUIRED["com.ghostlock.app.ui.ManagerLockGateTest"]
+        self.write_suite("com.ghostlock.app.ui.ManagerLockGateTest", ["replacement"] * len(cases))
+        self.check_report("FAIL")
+        for name, expected in (("pass27", 31), ("pass29", 41)):
+            report = self.check_report("PASS", "--profile", name)
+            self.assertEqual(len(report["junit"]["required_methods"]), expected)
+
+    def test_each_new_method_is_required_at_constant_counts(self):
+        for cls, cases in REQUIRED.items():
+            if not cls.endswith(("BackupScreenTest", "BackupScreenLifecycleTest", "ManagerLockGateTest")):
+                continue
+            for name in cases:
+                with self.subTest(name=name):
+                    self.write_suite(cls, ["replacement" if m == name else m for m in cases])
+                    self.assertIn(name, self.check_report("FAIL")["reason"])
+                    self.write_suite(cls, cases)
 
     def test_archived_reports_need_explicit_profile(self):
         self.write_suite(RETRY, [DELAYED, TIMEOUT, LATE])
@@ -156,8 +174,8 @@ class ReportCheckTest(unittest.TestCase):
                 self.check_report("FAIL")
 
     def test_floors(self):
-        self.check_report("FAIL", "--min-suites", "60")
-        self.check_report("FAIL", "--min-tests", "379")
+        self.check_report("FAIL", "--min-suites", "62")
+        self.check_report("FAIL", "--min-tests", "394")
 
     def test_location_delta_with_missing_attributes(self):
         baseline = self.root / "baseline.xml"

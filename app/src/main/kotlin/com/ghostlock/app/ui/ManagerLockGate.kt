@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,6 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -55,6 +62,31 @@ private fun lockErrorText(error: LockError): String = when (error) {
         ?: stringResource(R.string.mgr_lock_auth_unavailable)
 }
 
+/** Main-thread prompt ownership. Invalidate before cancellation can dispatch a callback. */
+internal class LockPromptState {
+    private var current by mutableStateOf<CancellationSignal?>(null)
+    val active: Boolean get() = current != null
+
+    fun begin(): CancellationSignal? {
+        if (active) return null
+        return CancellationSignal().also { current = it }
+    }
+
+    fun owns(signal: CancellationSignal): Boolean = current === signal && !signal.isCanceled
+
+    fun finish(signal: CancellationSignal): Boolean {
+        if (!owns(signal)) return false
+        current = null
+        return true
+    }
+
+    fun cancel() {
+        val old = current
+        current = null
+        old?.cancel()
+    }
+}
+
 /**
  * Gates Manager access behind the device credential/biometric prompt. Process
  * recreation starts locked because the unlocked flag is intentionally not
@@ -73,11 +105,10 @@ internal fun ManagerLockGate(
     val context = LocalContext.current
     val activity: Activity? = context.findLockActivity()
     val keyguard = context.getSystemService(KeyguardManager::class.java)
-    val credentialAvailable = keyguard?.isDeviceSecure == true
+    var credentialAvailable by remember(keyguard) { mutableStateOf(keyguard?.isDeviceSecure == true) }
     var locked by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<LockError?>(null) }
-    var promptActive by remember { mutableStateOf(false) }
-    var promptSignal by remember { mutableStateOf<CancellationSignal?>(null) }
+    val promptState = remember(activity) { LockPromptState() }
     var backgroundAt by remember { mutableLongStateOf(0L) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val promptTitle = stringResource(R.string.mgr_lock_prompt_title)
@@ -96,23 +127,16 @@ internal fun ManagerLockGate(
             }
         }
     }
-    DisposableEffect(Unit) {
-        onDispose {
-            promptSignal?.cancel()
-            promptSignal = null
-        }
-    }
-    DisposableEffect(lifecycleOwner, relockSeconds) {
+    DisposableEffect(lifecycleOwner, relockSeconds, promptState) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
                     backgroundAt = SystemClock.elapsedRealtime()
-                    promptSignal?.cancel()
-                    promptSignal = null
-                    promptActive = false
+                    promptState.cancel()
                     if (relockSeconds == 0) locked = true
                 }
                 Lifecycle.Event.ON_START -> {
+                    credentialAvailable = keyguard?.isDeviceSecure == true
                     if (backgroundAt > 0L && SystemClock.elapsedRealtime() - backgroundAt >= relockSeconds * 1000L) {
                         locked = true
                     }
@@ -122,7 +146,10 @@ internal fun ManagerLockGate(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            promptState.cancel()
+        }
     }
 
     if (!locked) {
@@ -132,12 +159,13 @@ internal fun ManagerLockGate(
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
-            Modifier.fillMaxSize().padding(24.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 stringResource(R.string.mgr_lock_title),
+                modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -151,11 +179,20 @@ internal fun ManagerLockGate(
                 modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
             )
             error?.let {
-                Text(lockErrorText(it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 12.dp))
+                val message = lockErrorText(it)
+                Text(
+                    message,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = 12.dp).semantics {
+                        this.error(message)
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                )
             }
             Button(
-                enabled = !promptActive,
+                enabled = !promptState.active,
                 onClick = {
+                    credentialAvailable = keyguard?.isDeviceSecure == true
                     if (!credentialAvailable) {
                         error = LockError.CredentialUnavailable
                         return@Button
@@ -164,7 +201,7 @@ internal fun ManagerLockGate(
                         error = LockError.RequiresActiveScreen
                         return@Button
                     }
-                    promptActive = true
+                    val signal = promptState.begin() ?: return@Button
                     error = null
                     try {
                         @Suppress("DEPRECATION")
@@ -172,38 +209,32 @@ internal fun ManagerLockGate(
                             .setTitle(promptTitle)
                             .setDeviceCredentialAllowed(true)
                             .build()
-                        val signal = CancellationSignal()
-                        promptSignal = signal
                         prompt.authenticate(
                             signal,
                             context.mainExecutor,
                             object : BiometricPrompt.AuthenticationCallback() {
                                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                                    if (!promptState.finish(signal)) return
                                     locked = false
-                                    promptActive = false
-                                    promptSignal = null
                                     error = null
                                 }
                                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-                                    promptActive = false
-                                    promptSignal = null
+                                    if (!promptState.finish(signal)) return
                                     error = LockError.AuthMessage(errString?.toString())
                                 }
                                 override fun onAuthenticationFailed() {
-                                    error = LockError.NotRecognised
+                                    if (promptState.owns(signal)) error = LockError.NotRecognised
                                 }
                             },
                         )
                     } catch (failure: RuntimeException) {
-                        promptActive = false
-                        promptSignal = null
-                        error = LockError.ExceptionMessage(failure.message)
+                        if (promptState.finish(signal)) error = LockError.ExceptionMessage(failure.message)
                     }
                 },
             ) {
                 Text(
                     stringResource(
-                        if (promptActive) R.string.mgr_lock_waiting else R.string.mgr_lock_unlock,
+                        if (promptState.active) R.string.mgr_lock_waiting else R.string.mgr_lock_unlock,
                     ),
                 )
             }

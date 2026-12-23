@@ -20,8 +20,8 @@ PASS21_METHODS = {
 }
 
 
-# Gate the current contract by name. Preserve explicit support for the pass-21 archive.
-REQUIRED_SUITES = {
+# Keep archive profiles reproducible without lowering the current gate.
+PASS27_SUITES = {
     "com.srm.manager.data.BackupRecoveryTest": (
         "corruptJournalDoesNotDestroyNewerSettingsAndReportsManualGuidance",
         "corruptOrEmptyJournalIsReportedAndNotSilentlyIgnored",
@@ -64,7 +64,53 @@ REQUIRED_SUITES = {
         "hostRendersContent",
     ),
 }
-REQUIRED_METHODS = {method: cls for cls, methods in REQUIRED_SUITES.items() for method in methods}
+PASS29_SUITES = {
+    **PASS27_SUITES,
+    "com.srm.manager.ui.BackupScreenLifecycleTest": (
+        "activityRecreationDuringSlowWriteSettlesWithoutExtraDocumentRequestOrWrite",
+        "exportResultAfterActivityRecreationQueuesBehindRecoveryAndWritesRecoveredSnapshotOnce",
+    ),
+    "com.srm.manager.ui.BackupScreenTest": (
+        *PASS27_SUITES["com.srm.manager.ui.BackupScreenTest"],
+        "emptyBackupAndStaleReviewAreUsableAtLargeFontInEnglish",
+        "emptyBackupAndStaleReviewAreUsableAtLargeFontInSimplifiedChinese",
+        "emptyDocumentDoesNotSelectAllSections",
+        "exportCancellationWritesNothing",
+        "exportWriteFailureNeverReportsSuccess",
+        "staleAppearancePreviewPreservesNewerValueUntilReviewedAgain",
+        "staleRepositoryPreviewKeepsNewerConfigAndReimportRestoresOnlySources",
+        "unrelatedChangeDoesNotInvalidateSelectedSection",
+    ),
+}
+REQUIRED_SUITES = {
+    **PASS29_SUITES,
+    "com.ghostlock.app.ui.ManagerLockGateTest": (
+        "cancellationInvalidatesOwnershipBeforeCallbacksAndRetry",
+        "removingGateRestoresWindowWithoutExposingContentWhileLocked",
+        "removingGatePreservesExistingWindowPrivacy",
+        "shortWindowKeepsUnlockReachableAndAnnouncesError",
+        "shortChineseWindowKeepsUnlockReachableAndAnnouncesError",
+    ),
+}
+
+
+def method_map(suites):
+    result = {}
+    for cls, methods in suites.items():
+        for method in methods:
+            if method in result:
+                raise ValueError(f"Ambiguous required method: {method}")
+            result[method] = cls
+    return result
+
+
+REQUIRED_METHODS = method_map(REQUIRED_SUITES)
+PROFILES = {
+    "current": (393, 61, REQUIRED_METHODS),
+    "pass29": (388, 60, method_map(PASS29_SUITES)),
+    "pass27": (378, 59, method_map(PASS27_SUITES)),
+    "pass21": (356, 57, PASS21_METHODS),
+}
 
 
 def read_report(path, tag):
@@ -157,14 +203,14 @@ def parse_lint(path):
 
 
 def validate(args):
-    legacy = args.profile == "pass21"
+    tests, suites, methods = PROFILES[args.profile]
     if args.min_tests is None:
-        args.min_tests = 356 if legacy else 378
+        args.min_tests = tests
     if args.min_suites is None:
-        args.min_suites = 57 if legacy else 59
+        args.min_suites = suites
     if args.min_tests < 1 or args.min_suites < 1:
         raise ValueError("Test and suite minimums must be positive")
-    junit = parse_junit(args.junit, args.min_tests, args.min_suites, PASS21_METHODS if legacy else REQUIRED_METHODS)
+    junit = parse_junit(args.junit, args.min_tests, args.min_suites, methods)
     lint, locations = parse_lint(args.lint)
     result = {"status": "PASS", "junit": junit, "lint": lint}
     if args.baseline_lint:
@@ -188,8 +234,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--junit", type=Path, required=True, help="Gradle test XML directory")
     parser.add_argument("--lint", type=Path, required=True, help="Android lint XML file")
-    parser.add_argument("--profile", choices=("current", "pass21"), default="current",
-                        help="Use pass21 only when reproducing archived reports")
+    parser.add_argument("--profile", choices=tuple(PROFILES), default="current",
+                        help="Use past profiles only for archived reports")
     parser.add_argument("--min-tests", type=int)
     parser.add_argument("--min-suites", type=int)
     parser.add_argument("--json-out", type=Path)
