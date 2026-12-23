@@ -56,7 +56,7 @@ data class RepositoryInstallResult(
     val failure: PackageInstallFailure? = null,
 )
 
-enum class RecoveryResult { RECOVERED, CORRUPT_JOURNAL, FAILED }
+enum class RecoveryResult { RECOVERED, CORRUPT_JOURNAL, PENDING, FAILED }
 
 sealed interface UiMessage {
     data class SessionOpened(val id: Long, val pkg: String) : UiMessage

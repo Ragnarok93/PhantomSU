@@ -143,6 +143,7 @@ internal fun uiMessageText(message: UiMessage): String = when (message) {
         when (message.result) {
             RecoveryResult.RECOVERED -> R.string.mgr_msg_recovery_recovered
             RecoveryResult.CORRUPT_JOURNAL -> R.string.mgr_msg_recovery_corrupt
+            RecoveryResult.PENDING -> R.string.mgr_bak_recovery_pending
             RecoveryResult.FAILED -> R.string.mgr_msg_recovery_failed
         },
     )

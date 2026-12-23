@@ -87,6 +87,17 @@ internal class BackupJournalStore(
     }.getOrDefault(false)
 }
 
+/** Classifies journal strings returned by [BackupRestore] for UI notices and error state. */
+internal enum class BackupRecoveryOutcome { NONE, RECOVERED, PENDING, UNREADABLE, FAILED }
+
+internal fun backupRecoveryOutcome(message: String?): BackupRecoveryOutcome = when {
+    message == null -> BackupRecoveryOutcome.NONE
+    message == BackupRestore.RECOVERED -> BackupRecoveryOutcome.RECOVERED
+    message == BackupRestore.PENDING -> BackupRecoveryOutcome.PENDING
+    message == BackupRestore.UNREADABLE || message.startsWith("Recovery journal") -> BackupRecoveryOutcome.UNREADABLE
+    else -> BackupRecoveryOutcome.FAILED
+}
+
 /** The previous snapshot stays authoritative until the journal is gone. */
 internal class BackupRestore(
     private val journal: BackupJournalStore,

@@ -111,6 +111,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -146,6 +147,8 @@ import com.ghostlock.app.ui.PhantomPage
 import com.ghostlock.app.ui.PhantomSuTheme
 import com.srm.manager.ManagerController
 import com.srm.manager.RecoveryResult
+import com.srm.manager.data.BackupRecoveryOutcome
+import com.srm.manager.data.backupRecoveryOutcome
 import com.srm.manager.UiMessage
 import com.srm.manager.UiState
 import com.srm.manager.data.ManagerSnapshot
@@ -288,10 +291,11 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
             com.srm.manager.data.SettingsBackup.recover(recoveryContext)
         }
         if (notice != null) {
-            val result = when {
-                notice.startsWith("Recovered") -> RecoveryResult.RECOVERED
-                notice.startsWith("Recovery journal") -> RecoveryResult.CORRUPT_JOURNAL
-                else -> RecoveryResult.FAILED
+            val result = when (backupRecoveryOutcome(notice)) {
+                BackupRecoveryOutcome.RECOVERED -> RecoveryResult.RECOVERED
+                BackupRecoveryOutcome.UNREADABLE -> RecoveryResult.CORRUPT_JOURNAL
+                BackupRecoveryOutcome.PENDING -> RecoveryResult.PENDING
+                BackupRecoveryOutcome.NONE, BackupRecoveryOutcome.FAILED -> RecoveryResult.FAILED
             }
             controller.inform(UiMessage.Recovery(result))
         }
@@ -404,7 +408,7 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
 @Composable
 private fun ManagerFeedback(state: UiState, controller: ManagerController) {
     state.message?.let { message ->
-        MessageCard(uiMessageText(message)) { controller.consumeMessage() }
+        MessageCard(uiMessageText(message), uiMessageIsError(message)) { controller.consumeMessage() }
         Spacer(Modifier.height(12.dp))
     }
     if (state.busy) {
@@ -687,13 +691,18 @@ private fun ProviderStatus(snapshot: ManagerSnapshot, detailed: Boolean = false)
 }
 
 @Composable
-private fun MessageCard(message: String, onDismiss: () -> Unit) {
+private fun MessageCard(message: String, isError: Boolean, onDismiss: () -> Unit) {
     Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(message, modifier = Modifier.weight(1f), fontSize = 13.sp)
+            Text(
+                message,
+                modifier = Modifier.weight(1f).semantics { if (isError) error(message) },
+                fontSize = 13.sp,
+                color = if (isError) MaterialTheme.colorScheme.error else Color.Unspecified,
+            )
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.mgr_action_dismiss)) }
         }
     }

@@ -1,8 +1,6 @@
 package com.srm.manager.ui
 
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,12 +10,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +37,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ghostlock.app.R
@@ -45,11 +48,15 @@ import com.srm.manager.data.BackupDocument
 import com.srm.manager.data.BackupRestore
 import com.srm.manager.data.SettingsBackup
 import java.io.ByteArrayOutputStream
-import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private class LocalizedIoException(message: String) : Exception(message)
@@ -124,97 +131,159 @@ private fun backupDiffText(context: Context, line: String): String {
     return line
 }
 
+private suspend fun <T> withIo(dispatcher: CoroutineDispatcher, block: () -> T): Result<T> =
+    try {
+        Result.success(withContext(dispatcher) { block() })
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+private fun importDefaults(document: BackupDocument): Set<BackupDocument.Section> =
+    SettingsBackup.SECTIONS.filter { section ->
+        when (section) {
+            BackupDocument.Section.SETTINGS -> document.settings.isNotEmpty()
+            BackupDocument.Section.APPEARANCE -> document.appearance.isNotEmpty()
+            BackupDocument.Section.SOURCES -> document.sources.isNotEmpty() || document.sourceConfig.isNotBlank()
+            BackupDocument.Section.TEMPLATES -> document.templates.isNotEmpty()
+            else -> false
+        }
+    }.toSet().ifEmpty { SettingsBackup.SECTIONS.toSet() }
+
 @Composable
-internal fun BackupSettingsScreen() {
+internal fun BackupSettingsScreen(ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val mutex = remember { Mutex() }
 
-    var revision by remember { mutableIntStateOf(0) }
+    var current by remember { mutableStateOf<BackupDocument?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf(false) }
-    var pendingExport by remember { mutableStateOf<String?>(null) }
+    var running by remember { mutableIntStateOf(1) }
     var pendingImport by remember { mutableStateOf<BackupDocument?>(null) }
     var previewDiff by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedSections by remember { mutableStateOf(emptySet<BackupDocument.Section>()) }
-    val current = remember(revision) { SettingsBackup.current(context) }
+    val busy = running > 0
 
     fun report(message: String, isError: Boolean = false) {
         notice = message
         failure = isError
     }
+
+    fun submit(allowQueue: Boolean = false, task: suspend () -> Unit) {
+        if (!allowQueue && running > 0) return
+        running++
+        scope.launch {
+            try {
+                mutex.withLock { task() }
+            } finally {
+                running--
+            }
+        }
+    }
+
     LaunchedEffect(context) {
-        val recovery = withContext(Dispatchers.IO) { SettingsBackup.recover(context) }
-        if (recovery != null) {
-            report(backupErrorText(context, recovery), isError = recovery != BackupRestore.RECOVERED)
-            revision++
+        try {
+            mutex.withLock {
+                withIo(ioDispatcher) {
+                    SettingsBackup.recover(context) to SettingsBackup.current(context)
+                }.onSuccess { (recovery, snapshot) ->
+                    current = snapshot
+                    if (recovery != null) {
+                        report(backupErrorText(context, recovery), isError = recovery != BackupRestore.RECOVERED)
+                    }
+                }.onFailure { error ->
+                    report(
+                        backupErrorText(
+                            context,
+                            error.message ?: resources.getString(R.string.mgr_bak_invalid_file),
+                        ),
+                        isError = true,
+                    )
+                }
+            }
+        } finally {
+            running--
         }
     }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val text = pendingExport
-        pendingExport = null
         if (uri == null) {
             report(resources.getString(R.string.mgr_bak_export_cancelled))
-        } else if (text != null) {
-            runCatching {
-                writeText(context, uri, text, "wt")
-            }.onSuccess {
-                report(resources.getString(R.string.mgr_bak_exported))
-            }.onFailure { error ->
-                report(
-                    resources.getString(
-                        R.string.mgr_bak_export_failed,
-                        error.message?.let {
-                                if (error is LocalizedIoException) it else backupErrorText(context, it)
-                            }
-                            ?: resources.getString(R.string.mgr_bak_write_failed),
-                    ),
-                    isError = true,
-                )
-            }
-        }
-    }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) {
-            report(resources.getString(R.string.mgr_bak_import_cancelled))
         } else {
-            runCatching {
-                val raw = readBackupText(context, uri)
-                val document = BackupCodec.decode(raw)
-                document to document.previewDiff(current)
-            }.onSuccess { (document, diff) ->
-                pendingImport = document
-                previewDiff = diff
-                selectedSections = SettingsBackup.SECTIONS.filter { section ->
-                    when (section) {
-                        BackupDocument.Section.SETTINGS -> document.settings.isNotEmpty()
-                        BackupDocument.Section.APPEARANCE -> document.appearance.isNotEmpty()
-                        BackupDocument.Section.SOURCES -> document.sources.isNotEmpty() || document.sourceConfig.isNotBlank()
-                        BackupDocument.Section.TEMPLATES -> document.templates.isNotEmpty()
-                        else -> false
-                    }
-                }.toSet().ifEmpty { SettingsBackup.SECTIONS.toSet() }
-                failure = false
-                notice = null
-            }.onFailure { error ->
-                report(
-                    resources.getString(
-                        R.string.mgr_bak_import_failed,
-                        error.message?.let {
+            submit {
+                withIo(ioDispatcher) {
+                    val text = BackupCodec.encode(SettingsBackup.current(context))
+                    writeText(context, uri, text, "wt")
+                }.onSuccess {
+                    report(resources.getString(R.string.mgr_bak_exported))
+                }.onFailure { error ->
+                    report(
+                        resources.getString(
+                            R.string.mgr_bak_export_failed,
+                            error.message?.let {
                                 if (error is LocalizedIoException) it else backupErrorText(context, it)
-                            }
-                            ?: resources.getString(R.string.mgr_bak_invalid_file),
-                    ),
-                    isError = true,
-                )
+                            } ?: resources.getString(R.string.mgr_bak_export_prepare_failed),
+                        ),
+                        isError = true,
+                    )
+                }
             }
         }
     }
 
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) {
+            report(resources.getString(R.string.mgr_bak_import_cancelled))
+        } else {
+            submit(allowQueue = true) {
+                withIo(ioDispatcher) {
+                    val raw = readBackupText(context, uri)
+                    val document = BackupCodec.decode(raw)
+                    val snapshot = SettingsBackup.current(context)
+                    Triple(document, document.previewDiff(snapshot), snapshot)
+                }.onSuccess { (document, diff, snapshot) ->
+                    current = snapshot
+                    pendingImport = document
+                    previewDiff = diff
+                    selectedSections = importDefaults(document)
+                    failure = false
+                    notice = null
+                }.onFailure { error ->
+                    report(
+                        resources.getString(
+                            R.string.mgr_bak_import_failed,
+                            error.message?.let {
+                                if (error is LocalizedIoException) it else backupErrorText(context, it)
+                            } ?: resources.getString(R.string.mgr_bak_invalid_file),
+                        ),
+                        isError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    if (busy) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            Text(
+                stringResource(R.string.mgr_action_working),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
     notice?.let { message ->
         PhantomGroup(null) {
             Text(
                 message,
+                modifier = Modifier.semantics { if (failure) error(message) },
                 color = if (failure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
         }
@@ -234,63 +303,59 @@ internal fun BackupSettingsScreen() {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 modifier = Modifier.weight(1f),
+                enabled = !busy,
                 onClick = {
-                    runCatching { BackupCodec.encode(SettingsBackup.current(context)) }
-                        .onSuccess { encoded ->
-                            pendingExport = encoded
-                            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-                            exporter.launch("phantomsu-settings-$stamp.json")
-                        }
-                        .onFailure { error ->
-                            report(
-                                resources.getString(
-                                    R.string.mgr_bak_export_failed,
-                                    error.message?.let {
-                                            if (error is LocalizedIoException) it else backupErrorText(context, it)
-                                        }
-                                        ?: resources.getString(R.string.mgr_bak_export_prepare_failed),
-                                ),
-                                isError = true,
-                            )
-                        }
+                    if (running == 0) {
+                        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                        exporter.launch("phantomsu-settings-$stamp.json")
+                    }
                 },
             ) { Text(stringResource(R.string.mgr_bak_export_settings)) }
             OutlinedButton(
                 modifier = Modifier.weight(1f),
-                onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                enabled = !busy,
+                onClick = {
+                    if (running == 0) {
+                        importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                    }
+                },
             ) { Text(stringResource(R.string.mgr_bak_import_settings)) }
         }
     }
 
-    PhantomGroup(stringResource(R.string.mgr_bak_contents_title)) {
-        Text(
-            pluralStringResource(R.plurals.mgr_bak_contents_settings, current.settings.size, current.settings.size),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            pluralStringResource(R.plurals.mgr_bak_contents_appearance, current.appearance.size, current.appearance.size),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            stringResource(R.string.mgr_bak_contents_repos, current.sources.size),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            pluralStringResource(R.plurals.mgr_bak_contents_templates, current.templates.size, current.templates.size),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            stringResource(R.string.mgr_bak_contents_excluded),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    current?.let { snapshot ->
+        PhantomGroup(stringResource(R.string.mgr_bak_contents_title)) {
+            Text(
+                pluralStringResource(R.plurals.mgr_bak_contents_settings, snapshot.settings.size, snapshot.settings.size),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                pluralStringResource(R.plurals.mgr_bak_contents_appearance, snapshot.appearance.size, snapshot.appearance.size),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                stringResource(R.string.mgr_bak_contents_repos, snapshot.sources.size),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                pluralStringResource(R.plurals.mgr_bak_contents_templates, snapshot.templates.size, snapshot.templates.size),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                stringResource(R.string.mgr_bak_contents_excluded),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 
     pendingImport?.let { incoming ->
         AlertDialog(
             onDismissRequest = {
-                pendingImport = null
-                report(resources.getString(R.string.mgr_bak_restore_cancelled))
+                if (running == 0) {
+                    pendingImport = null
+                    report(resources.getString(R.string.mgr_bak_restore_cancelled))
+                }
             },
             title = { Text(stringResource(R.string.mgr_bak_restore_title)) },
             text = {
@@ -359,30 +424,47 @@ internal fun BackupSettingsScreen() {
             },
             confirmButton = {
                 Button(
-                    enabled = selectedSections.isNotEmpty(),
+                    enabled = selectedSections.isNotEmpty() && !busy,
                     onClick = {
-                        val error = SettingsBackup.apply(context, incoming, selectedSections)
-                        pendingImport = null
-                        if (error == null) {
-                            val recreate = BackupDocument.Section.APPEARANCE in selectedSections
-                            Toast.makeText(context, resources.getString(R.string.mgr_bak_restored_toast), Toast.LENGTH_SHORT).show()
-                            if (recreate) {
-                                context.findActivity()?.recreate()
-                            } else {
-                                revision++
-                                report(resources.getString(R.string.mgr_bak_restored))
+                        if (running == 0) {
+                            val selected = selectedSections
+                            pendingImport = null
+                            submit {
+                                withIo(ioDispatcher) {
+                                    val result = SettingsBackup.apply(context, incoming, selected)
+                                    result to SettingsBackup.current(context)
+                                }.onSuccess { (result, snapshot) ->
+                                    current = snapshot
+                                    if (result == null) {
+                                        Toast.makeText(
+                                            context,
+                                            resources.getString(R.string.mgr_bak_restored_toast),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                        report(resources.getString(R.string.mgr_bak_restored))
+                                    } else {
+                                        report(backupErrorText(context, result), isError = true)
+                                    }
+                                }.onFailure { error ->
+                                    report(
+                                        backupErrorText(
+                                            context,
+                                            error.message ?: resources.getString(R.string.mgr_bak_write_failed),
+                                        ),
+                                        isError = true,
+                                    )
+                                }
                             }
-                        } else {
-                            revision++
-                            report(backupErrorText(context, error), isError = true)
                         }
                     },
                 ) { Text(stringResource(R.string.mgr_bak_restore_selected)) }
             },
             dismissButton = {
                 TextButton(onClick = {
-                    pendingImport = null
-                    report(resources.getString(R.string.mgr_bak_restore_cancelled))
+                    if (running == 0) {
+                        pendingImport = null
+                        report(resources.getString(R.string.mgr_bak_restore_cancelled))
+                    }
                 }) { Text(stringResource(R.string.mgr_common_cancel)) }
             },
         )
@@ -414,10 +496,4 @@ private fun writeText(context: Context, uri: Uri, text: String, mode: String) {
         output.write(text.toByteArray(Charsets.UTF_8))
         output.flush()
     }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }

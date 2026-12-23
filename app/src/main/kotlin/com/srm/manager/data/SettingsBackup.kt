@@ -94,6 +94,7 @@ internal object SettingsBackup {
         )
     }
 
+    @Synchronized
     fun current(context: Context): BackupDocument {
         val catalog = CatalogStore(context)
         val sources = catalog.sources

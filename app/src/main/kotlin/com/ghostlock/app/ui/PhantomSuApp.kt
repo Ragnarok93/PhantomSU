@@ -125,18 +125,31 @@ fun PhantomSuApp(
         )
     }
     val managerState by managerController.state.collectAsState()
+    val appearanceRevision by AppearancePreferences.revision.collectAsState()
     val managerSessionActive = managerState.snapshot.sessionLive && !managerState.snapshot.serviceDown
-    var dynamicColors by remember(appearance) { mutableStateOf(appearance.dynamicColors) }
-    var blackBackground by remember(appearance) { mutableStateOf(appearance.blackBackground) }
-    var themeMode by remember(appearance) { mutableStateOf(appearance.themeMode) }
-    var bannersEnabled by remember(appearance) { mutableStateOf(appearance.bannersEnabled) }
-    var language by remember(appearance) { mutableStateOf(appearance.language) }
-    var navigationStyle by remember(appearance) { mutableStateOf(appearance.navigationStyle) }
+    var dynamicColors by remember(appearance, appearanceRevision) { mutableStateOf(appearance.dynamicColors) }
+    var blackBackground by remember(appearance, appearanceRevision) { mutableStateOf(appearance.blackBackground) }
+    var themeMode by remember(appearance, appearanceRevision) { mutableStateOf(appearance.themeMode) }
+    var bannersEnabled by remember(appearance, appearanceRevision) { mutableStateOf(appearance.bannersEnabled) }
+    var language by remember(appearance, appearanceRevision) { mutableStateOf(appearance.language) }
+    var navigationStyle by remember(appearance, appearanceRevision) { mutableStateOf(appearance.navigationStyle) }
     val settingsStore = remember(context) { ManagerSettingsStore(context) }
     var auditRetentionDays by remember(settingsStore) { mutableStateOf(settingsStore.settings.auditRetentionDays) }
-    var webUiDebug by remember(appearance) { mutableStateOf(appearance.webUiDebugLogging) }
+    var webUiDebug by remember(appearance, appearanceRevision) { mutableStateOf(appearance.webUiDebugLogging) }
     var lockEnabled by remember(lockPreferences) { mutableStateOf(lockPreferences.enabled) }
     var relockSeconds by remember(lockPreferences) { mutableStateOf(lockPreferences.relockSeconds) }
+    LaunchedEffect(appearanceRevision) {
+        if (appearanceRevision > 0) {
+            dynamicColors = appearance.dynamicColors
+            blackBackground = appearance.blackBackground
+            themeMode = appearance.themeMode
+            bannersEnabled = appearance.bannersEnabled
+            language = appearance.language
+            navigationStyle = appearance.navigationStyle
+            webUiDebug = appearance.webUiDebugLogging
+            applyLanguagePreference(context, appearance.language)
+        }
+    }
     val credentialAvailable = remember(context) {
         context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
     }
@@ -743,7 +756,13 @@ private fun shizukuLine(state: GhostlockUiState): String = stringResource(
 internal fun PhantomSuTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val appearance = remember(context) { AppearancePreferences(context) }
-    PhantomSuTheme(appearance.dynamicColors, appearance.blackBackground, appearance.themeMode, content)
+    val revision by AppearancePreferences.revision.collectAsState()
+    PhantomSuTheme(
+        remember(appearance, revision) { appearance.dynamicColors },
+        remember(appearance, revision) { appearance.blackBackground },
+        remember(appearance, revision) { appearance.themeMode },
+        content,
+    )
 }
 
 @Composable

@@ -195,8 +195,8 @@
     <string name="mgr_msg_summary_failed">%1$d 个失败 · %2$s</string>
     <string name="mgr_msg_repo_installed">%1$s：已安装</string>
     <string name="mgr_msg_repo_failed">%1$s 失败：%2$s</string>
-    <string name="mgr_msg_recovery_recovered">已在中断的恢复操作后恢复先前的设置。</string>
-    <string name="mgr_msg_recovery_corrupt">恢复日志不可读。设置未更改；请检查备份日志文件。</string>
+    <string name="mgr_msg_recovery_recovered">已在中断的还原后恢复之前的设置。</string>
+    <string name="mgr_msg_recovery_corrupt">恢复日志无法读取。设置未更改；请检查备份日志文件。</string>
     <string name="mgr_msg_recovery_failed">无法恢复先前的设置。恢复日志已保留以便重试。</string>
 
     <string name="mgr_op_grant">授权</string>

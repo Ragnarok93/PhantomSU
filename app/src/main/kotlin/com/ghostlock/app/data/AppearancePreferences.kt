@@ -1,9 +1,20 @@
 package com.ghostlock.app.data
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** Local display choices are independent of the privileged session. */
 internal class AppearancePreferences(context: Context) {
+    companion object {
+        private val _revision = MutableStateFlow(0)
+        internal val revision: StateFlow<Int> = _revision
+
+        internal fun notifyChanged() {
+            _revision.value += 1
+        }
+    }
+
     private val preferences = context.applicationContext
         .getSharedPreferences("phantomsu_appearance", Context.MODE_PRIVATE)
 
@@ -64,6 +75,8 @@ internal class AppearancePreferences(context: Context) {
         values["webui_debug_logging"]?.toBooleanStrictOrNull()?.let { editor.putBoolean("webui_debug_logging", it) }
         values["navigation_style"]?.takeIf { it in setOf("floating", "standard") }
             ?.let { editor.putString("navigation_style", it) }
-        return editor.commit()
+        val saved = editor.commit()
+        if (saved && values.isNotEmpty()) notifyChanged()
+        return saved
     }
 }
