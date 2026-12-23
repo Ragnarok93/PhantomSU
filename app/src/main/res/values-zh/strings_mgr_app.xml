@@ -208,6 +208,7 @@
     <string name="mgr_action_no_output">无输出。</string>
 
     <string name="mgr_diag_save_cancelled">已取消保存诊断。</string>
+    <string name="mgr_diag_save_interrupted">保存诊断已中断。请重新查看预览后再保存。</string>
     <string name="mgr_diag_saved">已保存已脱敏的诊断信息。</string>
     <string name="mgr_diag_save_failed">无法保存诊断：%1$s</string>
     <string name="mgr_diag_write_failed">写入失败。</string>

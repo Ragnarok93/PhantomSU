@@ -210,6 +210,7 @@
     <string name="mgr_action_no_output">No output.</string>
 
     <string name="mgr_diag_save_cancelled">Diagnostics save cancelled.</string>
+    <string name="mgr_diag_save_interrupted">Diagnostics save was interrupted. Review the preview again before saving.</string>
     <string name="mgr_diag_saved">Redacted diagnostics saved.</string>
     <string name="mgr_diag_save_failed">Could not save diagnostics: %1$s</string>
     <string name="mgr_diag_write_failed">write failed.</string>

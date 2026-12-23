@@ -47,7 +47,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -132,7 +131,6 @@ import com.ghostlock.app.ui.LocalNavigate
 import com.ghostlock.app.ui.LocalPhantomPage
 import com.ghostlock.app.R
 import com.ghostlock.app.data.AppearancePreferences
-import com.ghostlock.app.data.ManagerLockPreferences
 import com.ghostlock.app.ui.PhantomGroup
 import com.srm.manager.data.DiagnosticsArchive
 import com.srm.manager.data.ManagerUpdateInstaller
@@ -2091,36 +2089,9 @@ internal fun DiagnosticsPreviewControls(hasEntries: Boolean, onPreview: (Boolean
 private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
     val context = LocalContext.current
-    val resources = LocalResources.current
 
     val appearance = remember(context) { AppearancePreferences(context) }
-    val lockPreferences = remember(context) { ManagerLockPreferences(context) }
     var webUiDebug by remember { mutableStateOf(appearance.webUiDebugLogging) }
-    var archive by remember { mutableStateOf<String?>(null) }
-    var pendingArchive by remember { mutableStateOf<String?>(null) }
-    var exportNotice by remember { mutableStateOf<String?>(null) }
-    val archiveSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        val text = pendingArchive
-        pendingArchive = null
-        if (uri == null) {
-            exportNotice = resources.getString(R.string.mgr_diag_save_cancelled)
-        } else if (text != null) {
-            exportNotice = runCatching {
-                context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
-                    output.write(text.toByteArray(Charsets.UTF_8))
-                    output.flush()
-                } ?: error(resources.getString(R.string.mgr_package_open_failed))
-            }.fold(
-                onSuccess = { resources.getString(R.string.mgr_diag_saved) },
-                onFailure = { error ->
-                    resources.getString(
-                        R.string.mgr_diag_save_failed,
-                        error.message ?: resources.getString(R.string.mgr_diag_write_failed),
-                    )
-                },
-            )
-        }
-    }
     ServiceBanner(snapshot) { controller.refresh() }
 
     SectionCard(stringResource(R.string.mgr_diag_live_facts)) {
@@ -2373,78 +2344,10 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     }
     Spacer(Modifier.height(12.dp))
 
-    SectionCard(stringResource(R.string.mgr_diag_archive_title)) {
-        Text(
-            stringResource(R.string.mgr_diag_archive_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        exportNotice?.let { notice ->
-            Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        }
-        DiagnosticsPreviewControls(hasEntries = snapshot.audit.isNotEmpty()) { includeAudit ->
-            archive = DiagnosticsArchive.build(
-                appVersion = BuildConfig.VERSION_NAME,
-                appVersionCode = BuildConfig.VERSION_CODE,
-                deviceModel = Build.MODEL,
-                androidRelease = Build.VERSION.RELEASE,
-                sdkInt = Build.VERSION.SDK_INT,
-                snapshot = snapshot,
-                catalogSupported = supportsCatalog(Build.MODEL, snapshot.kernel.release.orEmpty()),
-                logs = if (includeAudit) snapshot.audit.takeLast(DiagnosticsArchive.MAX_LOGS).map { it.auditLine() } else emptyList(),
-                managerConfig = mapOf(
-                    "theme_mode" to appearance.themeMode,
-                    "navigation_style" to appearance.navigationStyle,
-                    "dynamic_colors" to appearance.dynamicColors.toString(),
-                    "amoled" to appearance.blackBackground.toString(),
-                    "language" to appearance.language,
-                    "webui_debug_logging" to appearance.webUiDebugLogging.toString(),
-                    "manager_lock_enabled" to lockPreferences.enabled.toString(),
-                    "relock_seconds" to lockPreferences.relockSeconds.toString(),
-                ),
-                dependencies = mapOf(
-                    "service" to snapshot.service.name,
-                    "catalog_supported" to supportsCatalog(Build.MODEL, snapshot.kernel.release.orEmpty()).toString(),
-                    "module_inventory" to if (snapshot.moduleError == null && state.sessionId != null) "available" else "unavailable",
-                ),
-            )
-        }
-    }
-    archive?.let { text ->
-        AlertDialog(
-            onDismissRequest = { archive = null },
-            title = { Text(stringResource(R.string.mgr_diag_preview_title)) },
-            text = {
-                SelectionContainer {
-                    Text(text, Modifier.verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                }
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        pendingArchive = text
-                        archiveSaver.launch("phantomsu-diagnostics.txt")
-                    }) { Text(stringResource(R.string.mgr_action_save)) }
-                    TextButton(onClick = {
-                        val subject = resources.getString(R.string.mgr_diag_share_subject)
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, subject)
-                            putExtra(Intent.EXTRA_TEXT, text)
-                        }
-                        runCatching {
-                            context.startActivity(
-                                Intent.createChooser(send, resources.getString(R.string.mgr_diag_share_chooser)),
-                            )
-                        }
-                    }) { Text(stringResource(R.string.mgr_action_share)) }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { archive = null }) { Text(stringResource(R.string.mgr_common_close)) }
-            },
-        )
-    }
+    DiagnosticsArchiveSection(
+        snapshot = snapshot,
+        moduleInventoryAvailable = snapshot.moduleError == null && state.sessionId != null,
+    )
     Spacer(Modifier.height(12.dp))
 
     AuditLog(snapshot)
