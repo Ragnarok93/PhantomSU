@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.BackupScreenTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-23T20:37:53.908Z" hostname="workstation" time="12.899">
+  <properties/>
+  <testcase name="recoveryOutcomeAndNoticeStringsAgree" classname="com.srm.manager.ui.BackupScreenTest" time="0.373"/>
+  <testcase name="staleRepositoryPreviewKeepsNewerConfigAndReimportRestoresOnlySources" classname="com.srm.manager.ui.BackupScreenTest" time="2.585"/>
+  <testcase name="slowImportShowsProgressAndBlocksCompetingActions" classname="com.srm.manager.ui.BackupScreenTest" time="0.666"/>
+  <testcase name="exportWriteFailureNeverReportsSuccess" classname="com.srm.manager.ui.BackupScreenTest" time="0.454"/>
+  <testcase name="exportCancellationWritesNothing" classname="com.srm.manager.ui.BackupScreenTest" time="0.36"/>
+  <testcase name="importCancellationLeavesSettingsUnchanged" classname="com.srm.manager.ui.BackupScreenTest" time="0.388"/>
+  <testcase name="emptyDocumentDoesNotSelectAllSections" classname="com.srm.manager.ui.BackupScreenTest" time="0.455"/>
+  <testcase name="emptyBackupAndStaleReviewAreUsableAtLargeFontInEnglish" classname="com.srm.manager.ui.BackupScreenTest" time="0.95"/>
+  <testcase name="emptyBackupAndStaleReviewAreUsableAtLargeFontInSimplifiedChinese" classname="com.srm.manager.ui.BackupScreenTest" time="0.983"/>
+  <testcase name="recoveredJournalRestoresOnceAndDoesNotReplayOnRestart" classname="com.srm.manager.ui.BackupScreenTest" time="0.426"/>
+  <testcase name="staleAppearancePreviewPreservesNewerValueUntilReviewedAgain" classname="com.srm.manager.ui.BackupScreenTest" time="0.608"/>
+  <testcase name="importWithUnreadableJournalFailsWithoutSuccessToast" classname="com.srm.manager.ui.BackupScreenTest" time="0.549"/>
+  <testcase name="unreadableJournalShowsErrorWithoutToastOrSettingsChange" classname="com.srm.manager.ui.BackupScreenTest" time="0.349"/>
+  <testcase name="unrelatedChangeDoesNotInvalidateSelectedSection" classname="com.srm.manager.ui.BackupScreenTest" time="0.308"/>
+  <testcase name="managerRecoveryNoticesMatchBackupScreen" classname="com.srm.manager.ui.BackupScreenTest" time="0.595"/>
+  <testcase name="chineseRecoveryNoticeStringsAgree" classname="com.srm.manager.ui.BackupScreenTest" time="0.222"/>
+  <testcase name="slowRecoveryShowsProgressOffMainThreadAndBlocksActions" classname="com.srm.manager.ui.BackupScreenTest" time="0.374"/>
+  <testcase name="appearanceRestoreBumpsRevisionAndRefreshesHostTheme" classname="com.srm.manager.ui.BackupScreenTest" time="0.505"/>
+  <testcase name="remountWithOpenPreviewDoesNotLaunchImportAgain" classname="com.srm.manager.ui.BackupScreenTest" time="0.594"/>
+  <testcase name="unreadableJournalShowsErrorInSimplifiedChinese" classname="com.srm.manager.ui.BackupScreenTest" time="0.451"/>
+  <testcase name="selectiveAppearanceRestoreUpdatesAppearanceOnlyAndShowsToast" classname="com.srm.manager.ui.BackupScreenTest" time="0.573"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

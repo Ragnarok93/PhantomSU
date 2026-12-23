@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.domain.RunReadinessTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T20:36:08.922Z" hostname="workstation" time="0.075">
+  <properties/>
+  <testcase name="ready access and valid parameters block nothing" classname="com.ghostlock.app.domain.RunReadinessTest" time="0.053"/>
+  <testcase name="parameter problems win over shizuku problems" classname="com.ghostlock.app.domain.RunReadinessTest" time="0.021"/>
+  <testcase name="each shizuku cause maps to its own blocker" classname="com.ghostlock.app.domain.RunReadinessTest" time="0.0"/>
+  <testcase name="availability reports the first thing to fix" classname="com.ghostlock.app.domain.RunReadinessTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,5 +1,14 @@
 # Known issues and release blockers
 
+## Pass 34 release decision
+
+**Internal only.** [Evidence and checks](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass34.md) · [Device checklist](docs/DEVICE_VALIDATION_CHECKLIST.md)
+
+- **Physical gate unchanged.** No compatible, owner-approved current-source debug host and matching test APK pair exists. CI build 66 has a different certificate from the installed build 45 and cannot update it in place. No phone command ran; the installed Manager, credentials, keys, grants, launcher, modules and settings are untouched.
+- The separate Audit screen export now saves off the UI thread. Recreation during an outstanding export opens no destination and shows an interrupted message that requires a fresh export; the pending audit copy is never kept in saved state or preferences. Host tests compare saved text and JSON bytes with filtered events and share text, and cover filters, pagination, time windows, copy, cancellation, write failure, later screen data, both languages and long text.
+- Local host checks on code `98275c3`: 427 tests in 65 suites (0 failures/errors/skips), lint 0 errors / 70 warnings / 9 hints with no rule or message change from the local pass-33 baseline, release Kotlin compile, current report checker PASS (56 required methods once) and both Python suites pass. These are host results, not physical document-provider or screen-reader acceptance.
+- Production signing, upgrade continuity, provider recovery, directory migration, historical grant attribution and the remaining physical acceptance gates stay open. No release was published.
+
 ## Pass 33 release decision
 
 **Internal only.** [Evidence and checks](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass33.md) · [Device checklist](docs/DEVICE_VALIDATION_CHECKLIST.md)

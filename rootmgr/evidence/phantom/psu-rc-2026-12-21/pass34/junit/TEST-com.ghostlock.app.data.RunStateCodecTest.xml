@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.RunStateCodecTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-23T20:36:06.248Z" hostname="workstation" time="0.033">
+  <properties/>
+  <testcase name="missing or invalid documents yield null" classname="com.ghostlock.app.data.RunStateCodecTest" time="0.026"/>
+  <testcase name="completed document has no stuck step" classname="com.ghostlock.app.data.RunStateCodecTest" time="0.002"/>
+  <testcase name="w3 in progress round trips" classname="com.ghostlock.app.data.RunStateCodecTest" time="0.001"/>
+  <testcase name="first in progress step wins" classname="com.ghostlock.app.data.RunStateCodecTest" time="0.001"/>
+  <testcase name="initial state marks every step not started" classname="com.ghostlock.app.data.RunStateCodecTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

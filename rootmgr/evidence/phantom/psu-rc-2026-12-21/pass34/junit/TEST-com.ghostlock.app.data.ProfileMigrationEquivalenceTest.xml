@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.ProfileMigrationEquivalenceTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T20:35:59.610Z" hostname="workstation" time="6.439">
+  <properties/>
+  <testcase name="all remote main 6x profiles resolve identically through legacy import" classname="com.ghostlock.app.data.ProfileMigrationEquivalenceTest" time="6.353"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.DiagnosticsExportTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-23T20:38:08.775Z" hostname="workstation" time="5.637">
+  <properties/>
+  <testcase name="zeroOneAndManyEntriesFollowDefaultExclusionAndSinglePreviewOptIn" classname="com.srm.manager.ui.DiagnosticsExportTest" time="2.344"/>
+  <testcase name="recreationDuringPendingSaveRequiresFreshReviewAndDoesNotWrite" classname="com.srm.manager.ui.DiagnosticsExportTest" time="0.672"/>
+  <testcase name="slowSaveRunsOffMainThreadAndSettlesAfterRelease" classname="com.srm.manager.ui.DiagnosticsExportTest" time="0.493"/>
+  <testcase name="failedWriteReportsErrorAndAReviewedRetrySavesOnce" classname="com.srm.manager.ui.DiagnosticsExportTest" time="0.454"/>
+  <testcase name="previewMatchesSavedBytesAndShareTextAndRejectsLaterScreenData" classname="com.srm.manager.ui.DiagnosticsExportTest" time="0.623"/>
+  <testcase name="cancelledSaveWritesNothingAndNextPreviewStartsWithoutOptionalEntries" classname="com.srm.manager.ui.DiagnosticsExportTest" time="0.491"/>
+  <testcase name="chineseLargeFontPreviewKeepsLongEntryBoundedAndSavesReviewedText" classname="com.srm.manager.ui.DiagnosticsExportTest" time="0.451"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,23 @@
+{
+  "junit_baseline_tests": 415,
+  "junit_fresh_tests": 427,
+  "junit_added_methods": [
+    "com.srm.manager.ui.AuditExportTest.cancellationWritesNothingAndShowsCancelledNotice",
+    "com.srm.manager.ui.AuditExportTest.chineseLargeFontExportStaysLocalizedAndComplete",
+    "com.srm.manager.ui.AuditExportTest.emptyFilteredStateDisablesActionsAndClearingStaysUnavailable",
+    "com.srm.manager.ui.AuditExportTest.failedWriteReportsErrorAndReviewedRetrySavesOnce",
+    "com.srm.manager.ui.AuditExportTest.filtersOrderDateRangeAndCopyUseSameFilteredEvents",
+    "com.srm.manager.ui.AuditExportTest.laterScreenDataDoesNotChangePendingExport",
+    "com.srm.manager.ui.AuditExportTest.paginationKeepsPageSize50AndExportsAllFilteredEvents",
+    "com.srm.manager.ui.AuditExportTest.recreationDuringPendingExportShowsInterruptedAndRequiresFreshExport",
+    "com.srm.manager.ui.AuditExportTest.saveRunsOffMainThread",
+    "com.srm.manager.ui.AuditExportTest.slowSaveRunsOffMainThreadShowsWorkingRowAndSettlesAfterRelease",
+    "com.srm.manager.ui.AuditExportTest.textAndJsonSaveAndShareMatchFilteredEvents",
+    "com.srm.manager.ui.AuditExportTest.timeWindowChipsAndRetentionFilterOnlyTheView"
+  ],
+  "junit_removed_methods": [],
+  "junit_duplicates": [],
+  "lint_baseline_total": 79,
+  "lint_fresh_total": 79,
+  "lint_rule_message_delta": []
+}

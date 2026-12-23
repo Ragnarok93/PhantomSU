@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.ReleaseReadinessTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-23T20:37:22.305Z" hostname="workstation" time="0.051">
+  <properties/>
+  <testcase name="settingsBackupRoundTripsRepositoryStateWithoutPrivilegedRecords" classname="com.srm.manager.data.ReleaseReadinessTest" time="0.007"/>
+  <testcase name="updateMetadataIdentifiesPrereleaseChannel" classname="com.srm.manager.data.ReleaseReadinessTest" time="0.001"/>
+  <testcase name="catalogParsesUpdateDateAndComparesInstalledVersions" classname="com.srm.manager.data.ReleaseReadinessTest" time="0.026"/>
+  <testcase name="diagnosticsRedactsSecretAssignmentsAndAuthorizationHeaders" classname="com.srm.manager.data.ReleaseReadinessTest" time="0.001"/>
+  <testcase name="backupRejectsMalformedRepositoryConfigurationAndCredentials" classname="com.srm.manager.data.ReleaseReadinessTest" time="0.002"/>
+  <testcase name="appearanceNavigationPreferenceIsAcceptedByBackup" classname="com.srm.manager.data.ReleaseReadinessTest" time="0.002"/>
+  <testcase name="sourceOrderSurvivesEncodeDecodeAndImport" classname="com.srm.manager.data.ReleaseReadinessTest" time="0.001"/>
+  <testcase name="catalogResultCarriesLiveAndCachedSyncTimes" classname="com.srm.manager.data.ReleaseReadinessTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

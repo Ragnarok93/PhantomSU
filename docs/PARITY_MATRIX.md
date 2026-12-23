@@ -4,7 +4,22 @@ Reference: KernelSU-Next v3.4.2 Manager and supported Jailbreak Mode behavior.
 Target: Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13,
 kernel `4.19.113-27095354`, locked bootloader, temporary sessions.
 
-## Current status after pass 33
+## Current status after pass 34
+
+**Partial Manager acceptance. Internal builds only.** [Release evidence](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass34.md) · [Open gates](../KNOWN_ISSUES.md) · [Device checklist](DEVICE_VALIDATION_CHECKLIST.md)
+
+| Capability | Best direct evidence | Remaining limit |
+| --- | --- | --- |
+| Manager and device | [Pass 27](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass27.md) identified build 45 on the S20+. | The full current Manager has no physical acceptance result. |
+| Modules | [Pass 12](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass12.md) covered review and cancellation. [Pass 14](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass14.md) covered inventory, measured sizes and WebUI reopening. | Reviewing an archive is distinct from applying or recovering an update. Broad module compatibility remains unproven. |
+| Lock and settings | Host tests cover lock lifecycle, short layouts, recovery journals and activity recreation. | Real authentication, physical interruption, TalkBack and Recents privacy are outstanding. |
+| Diagnostics | Host tests cover preview, saved bytes and share text agreement, later screen data, cancellation, write failure, recreation interruption, off-UI-thread storage, 0/1/60 entries, both languages and long text. | Physical document provider and accessibility checks remain open. |
+| Audit export | [Pass 34](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass34.md) host tests cover filtered text and JSON bytes and share text, filters, pagination, time windows, copy with sensitive flag, later screen data, cancellation, write failure, recreation interruption, off-UI-thread storage, both languages and long text. | Physical document provider, share chooser, rotation/process death and screen-reader checks remain open. |
+| Other parity gaps | Earlier comparisons identified limited audit history, partial profile verification, no emulated soft restart and user 0 only. | No closure claimed in this pass. |
+
+The current report gate remains 403 tests in 62 suites and 56 named methods. Pass 34 adds 12 `AuditExportTest` methods counted separately; local reports contain 427 tests in 65 suites and lint 0 errors / 70 warnings / 9 hints.
+
+## Historical status after pass 33
 
 **Partial Manager acceptance. Internal builds only.** [Release evidence](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass33.md) · [Open gates](../KNOWN_ISSUES.md) · [Device checklist](DEVICE_VALIDATION_CHECKLIST.md)
 

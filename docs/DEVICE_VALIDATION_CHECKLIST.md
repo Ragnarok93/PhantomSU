@@ -1,5 +1,11 @@
 # SM-G986U1 device validation checklist
 
+## Pass 34 audit export decision
+
+- No compatible, owner-approved current-source debug host and matching test APK pair exists. The installed Manager remains build 45. The missing prerequisite is recorded once in [pass 33](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass33.md); no phone command, preflight rerun, install, removal, data clear, key, launcher, module or settings change was made. No further device checks are scheduled until that input changes.
+- Host verification on code `98275c3`: 427 tests in 65 suites (0 failures/errors/skips), lint 0 errors / 70 warnings / 9 hints, release Kotlin compile, current report checker PASS and both Python suites pass. New `AuditExportTest` cases verify Audit export text and JSON bytes and share text against filtered events, filters, pagination, time windows, copy, cancellation, write failure, recreation during an outstanding export, off-UI-thread storage, empty/disabled states, English and Simplified Chinese and long text. These are Robolectric host results, not physical document-provider, share, rotation, process-death or screen-reader acceptance.
+- The open physical Audit history and diagnostics items below and the remaining lock, signing, upgrade, provider and attribution gates are unchanged.
+
 ## Pass 33 diagnostics export decision
 
 - No compatible, owner-approved current-source debug host and matching test APK pair exists. The installed Manager remains build 45. The missing prerequisite is recorded once in [pass 33](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass33.md); no phone command, preflight rerun, install, removal, data clear, key, launcher, module or settings change was made. No further device checks are scheduled until that input changes.

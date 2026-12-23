@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ghostlock.app.data.ControllerOverrideTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-23T20:35:45.457Z" hostname="workstation" time="3.57">
+  <properties/>
+  <testcase name="general editor only offers the resolved route tuning" classname="com.ghostlock.app.data.ControllerOverrideTest" time="0.283"/>
+  <testcase name="hocon import is not seeded and surfaces the missing fields" classname="com.ghostlock.app.data.ControllerOverrideTest" time="0.36"/>
+  <testcase name="out of range unsigned route field is reported invalid and not clamped" classname="com.ghostlock.app.data.ControllerOverrideTest" time="0.226"/>
+  <testcase name="save modified stores the resolved profile in the user folder" classname="com.ghostlock.app.data.ControllerOverrideTest" time="0.513"/>
+  <testcase name="native document folds the selected cpu pair into recommended cpus" classname="com.ghostlock.app.data.ControllerOverrideTest" time="0.295"/>
+  <testcase name="legacy json report resolves when the release has no bundled profile" classname="com.ghostlock.app.data.ControllerOverrideTest" time="0.241"/>
+  <testcase name="reopening a session sees the general edits saved into the overrides" classname="com.ghostlock.app.data.ControllerOverrideTest" time="0.564"/>
+  <testcase name="edits persist in preferences and leave stored documents untouched" classname="com.ghostlock.app.data.ControllerOverrideTest" time="0.71"/>
+  <testcase name="pd2361 candidate profile resolves and serializes" classname="com.ghostlock.app.data.ControllerOverrideTest" time="0.298"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,107 @@
+Picked up JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :app
+WARNING: The option setting 'android.r8.gradual.support=true' is experimental.
+The current default is 'false'.
+WARNING: We recommend using a newer Android Gradle plugin to use compile SDK version 37.2
+
+This Android Gradle plugin (9.1.0) was tested up to compile SDK version 36.1.
+
+You are strongly encouraged to update your project to use a newer
+Android Gradle plugin that has been tested with compile SDK version 37.2.
+
+If you are already using the latest version of the Android Gradle plugin,
+you may need to wait until a newer version with support for compile SDK version 37.2 is available.
+
+For more information refer to the compatibility table:
+https://d.android.com/r/tools/api-level-support
+
+To suppress this warning, add/update
+    android.suppressUnsupportedCompileSdk=37.2
+to this project's gradle.properties.
+
+> Task :profile-core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :profile-core:compileKotlin UP-TO-DATE
+> Task :profile-core:compileJava NO-SOURCE
+> Task :profile-core:processResources NO-SOURCE
+> Task :profile-core:classes UP-TO-DATE
+> Task :profile-core:jar UP-TO-DATE
+> Task :app:generateBuildInfo
+> Task :app:preBuild
+> Task :app:preDebugBuild
+> Task :app:compileDebugAidl UP-TO-DATE
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:processDebugNavigationResources
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths
+> Task :app:compileDebugNavigationResources UP-TO-DATE
+> Task :app:parseDebugLocalResources
+> Task :app:generateDebugRFile
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources
+> Task :app:preDebugUnitTestBuild
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:prepareSrmHarnessAssets UP-TO-DATE
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:processDebugUnitTestManifest UP-TO-DATE
+> Task :app:generateDebugUnitTestConfig
+> Task :profile-core:exportKernelProfiles UP-TO-DATE
+> Task :app:compileDebugKotlin
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1181:91 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Long'.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1769:38 'var allowFileAccessFromFileURLs: Boolean' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1770:38 'var allowUniversalAccessFromFileURLs: Boolean' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1950:24 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1951:24 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1955:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1956:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1960:44 'static field FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1967:44 'static field FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1970:20 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:1971:20 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2638:35 Unnecessary safe call on a non-null receiver of type 'ReleaseInfo'.
+w: file://app-root/app/src/main/kotlin/com/srm/manager/ui/ManagerApp.kt:2722:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:processDebugJavaRes UP-TO-DATE
+
+> Task :app:compileDebugUnitTestKotlin
+w: file://app-root/app/src/test/kotlin/com/ghostlock/app/ui/ManagerLockGateLifecycleTest.kt:38:23 'fun createEmptyComposeRule(effectContext: CoroutineContext = ...): ComposeTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createEmptyComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file://app-root/app/src/test/kotlin/com/ghostlock/app/ui/ManagerLockGateTest.kt:52:19 'fun <reified A : ComponentActivity> createAndroidComposeRule(effectContext: CoroutineContext = ...): AndroidComposeTestRule<ActivityScenarioRule<A>, A>' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createAndroidComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file://app-root/app/src/test/kotlin/com/ghostlock/app/ui/ManagerLockGateTest.kt:110:17 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+w: file://app-root/app/src/test/kotlin/com/srm/manager/ui/AuditExportTest.kt:66:23 'fun createEmptyComposeRule(effectContext: CoroutineContext = ...): ComposeTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createEmptyComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file://app-root/app/src/test/kotlin/com/srm/manager/ui/BackupScreenLifecycleTest.kt:55:23 'fun createEmptyComposeRule(effectContext: CoroutineContext = ...): ComposeTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createEmptyComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file://app-root/app/src/test/kotlin/com/srm/manager/ui/BackupScreenTest.kt:81:23 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file://app-root/app/src/test/kotlin/com/srm/manager/ui/DiagnosticsExportTest.kt:62:23 'fun createEmptyComposeRule(effectContext: CoroutineContext = ...): ComposeTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createEmptyComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file://app-root/app/src/test/kotlin/com/srm/manager/ui/DiagnosticsPrivacyTest.kt:27:19 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file://app-root/app/src/test/kotlin/com/srm/manager/ui/ShortcutRetryComposeTest.kt:41:23 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes UP-TO-DATE
+
+> Task :app:testDebugUnitTest
+Picked up JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+
+[Incubating] Problems report is available at: file://app-root/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 3m 41s
+36 actionable tasks: 16 executed, 20 up-to-date

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.ui.ShortcutRetryComposeTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T20:38:27.114Z" hostname="workstation" time="3.047">
+  <properties/>
+  <testcase name="lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt" classname="com.srm.manager.ui.ShortcutRetryComposeTest" time="1.286"/>
+  <testcase name="iconRowExposesSwitchStateAndAnnouncesPinFeedback" classname="com.srm.manager.ui.ShortcutRetryComposeTest" time="0.496"/>
+  <testcase name="timeoutArmsSecondRetry" classname="com.srm.manager.ui.ShortcutRetryComposeTest" time="0.563"/>
+  <testcase name="delayedCallbackArmsSecondRetry" classname="com.srm.manager.ui.ShortcutRetryComposeTest" time="0.541"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

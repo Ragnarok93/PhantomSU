@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.srm.manager.data.BackupRecoveryTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-23T20:37:08.918Z" hostname="workstation" time="0.625">
+  <properties/>
+  <testcase name="selectiveRestoreCommitsOnlySelectedSectionAndDoesNotReplay" classname="com.srm.manager.data.BackupRecoveryTest" time="0.329"/>
+  <testcase name="unconfirmedJournalWriteStopsBeforeAnyPreferenceChange" classname="com.srm.manager.data.BackupRecoveryTest" time="0.013"/>
+  <testcase name="interruptedRecoveryAndFailedRollbackKeepJournalUntilExplicitRetryCommits" classname="com.srm.manager.data.BackupRecoveryTest" time="0.034"/>
+  <testcase name="corruptJournalDoesNotDestroyNewerSettingsAndReportsManualGuidance" classname="com.srm.manager.data.BackupRecoveryTest" time="0.006"/>
+  <testcase name="corruptOrEmptyJournalIsReportedAndNotSilentlyIgnored" classname="com.srm.manager.data.BackupRecoveryTest" time="0.02"/>
+  <testcase name="silentDeleteFailureCannotCommitOrReplaceTheRecoverySnapshot" classname="com.srm.manager.data.BackupRecoveryTest" time="0.09"/>
+  <testcase name="failedWriteRollsBackEveryAttemptedSectionIncludingTheFailure" classname="com.srm.manager.data.BackupRecoveryTest" time="0.056"/>
+  <testcase name="rollbackExceptionKeepsOriginalAndRecoveryCanResumeAfterAnotherFailure" classname="com.srm.manager.data.BackupRecoveryTest" time="0.012"/>
+  <testcase name="interruptionAfterEachSectionLeavesCompletePreviousSnapshotOnRestart" classname="com.srm.manager.data.BackupRecoveryTest" time="0.051"/>
+  <testcase name="journalRoundTripsAndDetectsCorruption" classname="com.srm.manager.data.BackupRecoveryTest" time="0.008"/>
+  <testcase name="unreadableOrMalformedJournalBlocksImportBeforeAnyWrite" classname="com.srm.manager.data.BackupRecoveryTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
