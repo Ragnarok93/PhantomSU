@@ -38,7 +38,7 @@ def find_tool(name, candidates):
 
 
 def run(cmd, **kw):
-    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=60, **kw)
 
 
 def adb(serial, *args):
@@ -57,19 +57,18 @@ def device_props(serial):
     props = {}
     for key in ("ro.product.model", "ro.build.version.sdk", "ro.product.cpu.abi"):
         r = adb(serial, "shell", "getprop", key)
-        props[key] = r.stdout.strip()
+        props[key] = r.stdout.strip() if not r.returncode else None
     r = adb(serial, "shell", "am", "get-current-user")
-    props["current_user"] = r.stdout.strip()
+    props["current_user"] = r.stdout.strip() if not r.returncode else None
     return props
 
 
-def installed_apk_path(serial):
-    r = adb(serial, "shell", "pm", "path", PACKAGE)
-    out = r.stdout.strip()
-    m = re.search(r"package:(.+)", out)
-    if not m:
+def installed_apk_path(serial, package=PACKAGE):
+    r = adb(serial, "shell", "pm", "path", "--user", "0", package)
+    lines = r.stdout.strip().splitlines()
+    if r.returncode or len(lines) != 1 or not lines[0].startswith("package:/"):
         return None
-    return m.group(1).strip()
+    return lines[0][len("package:"):].strip()
 
 
 def pull_apk(serial, remote, local):
@@ -79,7 +78,7 @@ def pull_apk(serial, remote, local):
 
 def manifest_xmltree(apk):
     r = run([AAPT2, "dump", "xmltree", "--file", "AndroidManifest.xml", apk])
-    return r.stdout + r.stderr
+    return r.stdout if not r.returncode else ""
 
 
 def manifest_target_package(apk):
@@ -122,7 +121,9 @@ def apk_manifest_details(apk):
 
 def aapt_badging(apk):
     r = run([AAPT2, "dump", "badging", apk])
-    text = r.stdout + r.stderr
+    if r.returncode:
+        return {}, ""
+    text = r.stdout
     info = {}
     m = re.search(r"package: name='([^']*)' versionCode='([^']*)' versionName='([^']*)'", text)
     if m:
@@ -173,14 +174,21 @@ def source_manifest_details(path):
 
 def signer_sha256(apk):
     r = run([APKSIGNER, "verify", "--print-certs", apk])
-    text = r.stdout + r.stderr
-    m = re.search(r"SHA-256 digest:\s*([0-9a-fA-F:]+)", text)
-    if m:
-        return m.group(1).replace(":", "").lower(), text
-    m = re.search(r"SHA256:\s*([0-9a-fA-F:]+)", text)
-    if m:
-        return m.group(1).replace(":", "").lower(), text
-    return None, text
+    if r.returncode:
+        return None, ""
+    matches = re.findall(
+        r"^(?:Signer #\d+|V[1-4] Signer:) certificate SHA-256 digest:\s*([0-9a-fA-F:]+)\s*$",
+        r.stdout, re.MULTILINE,
+    )
+    digests = {value.replace(":", "").lower() for value in matches}
+    digest = digests.pop() if len(digests) == 1 else ""
+    return (digest if re.fullmatch(r"[0-9a-f]{64}", digest) else None), r.stdout
+
+
+def digest_arg(value):
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", value):
+        raise argparse.ArgumentTypeError("expected a full SHA-256 digest")
+    return value.lower()
 
 
 def main():
@@ -188,12 +196,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--serial", required=True)
     ap.add_argument("--tests", required=True)
-    ap.add_argument("--expected-host-sha256", default=None)
+    ap.add_argument("--expected-host-sha256", type=digest_arg)
+    ap.add_argument("--expected-test-sha256", type=digest_arg)
+    ap.add_argument("--require-installed-tests", action="store_true",
+                    help="Require an exact, already installed host and test pair")
     ap.add_argument("--expected-version-code", type=int, default=None)
     ap.add_argument("--host-apk", default=None)
     ap.add_argument("--current-host-manifest", default=None)
     args = ap.parse_args()
 
+    if args.require_installed_tests and not (
+        args.expected_host_sha256 and args.expected_test_sha256 and (args.expected_version_code or 0) > 0
+    ):
+        ap.error("installed-pair verification needs both SHA-256 digests and a positive host version")
     sdk = os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME")
     if not sdk and os.environ.get("LOCALAPPDATA"):
         sdk = os.path.join(os.environ["LOCALAPPDATA"], "Android", "Sdk")
@@ -223,14 +238,15 @@ def main():
 
     serial = args.serial
     state_r = adb(serial, "get-state")
-    if state_r.returncode != 0 or "device" not in state_r.stdout.strip():
-        print(json.dumps({"result": 2, "error": "device not available",
-                          "state": state_r.stdout.strip() + state_r.stderr.strip()}))
+    if state_r.returncode != 0 or state_r.stdout.strip() != "device":
+        print(json.dumps({"result": 2, "error": "device not available"}))
         sys.exit(2)
 
     props = device_props(serial)
-    if props.get("ro.build.version.sdk") != "33":
-        print(json.dumps({"result": 2, "error": "unexpected API level",
+    if (props.get("ro.build.version.sdk") != "33" or props.get("current_user") != "0"
+            or props.get("ro.product.model") != "SM-G986U1"
+            or props.get("ro.product.cpu.abi") != "arm64-v8a"):
+        print(json.dumps({"result": 2, "error": "unexpected device, ABI, API or user",
                           "device": {
                               "model": props.get("ro.product.model"),
                               "api": props.get("ro.build.version.sdk"),
@@ -338,7 +354,18 @@ def main():
             host_apk_signer_ok = ha_sig is not None and ha_sig == test_sig
             host_apk_debug_activity_ok = bool(hai.get("debuggable")) and bool(hai.get("has_debug_test_activity"))
 
+        installed_test_match = None
+        if args.require_installed_tests:
+            remote_test = installed_apk_path(serial, TEST_PACKAGE)
+            installed_test = os.path.join(tmpdir, "tests.apk")
+            installed_test_match = bool(
+                remote_test and pull_apk(serial, remote_test, installed_test)
+                and sha256_file(installed_test) == test_sha
+            )
+
         checks = {
+            "test_sha_match": test_sha == args.expected_test_sha256 if args.expected_test_sha256 else None,
+            "installed_test_sha_match": installed_test_match,
             "manager_package_match": manager_pkg_ok,
             "target_package_match": target_ok,
             "test_package_match": test_package_ok,
@@ -414,4 +441,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, subprocess.TimeoutExpired, ET.ParseError, UnicodeError):
+        print(json.dumps({"result": 2, "error": "tool, file or manifest unavailable"}))
+        sys.exit(2)

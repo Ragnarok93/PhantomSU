@@ -11,13 +11,60 @@ from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
-REQUIRED_METHODS = {
+PASS21_METHODS = {
     "hostRendersContent": "com.srm.manager.ui.HostSmokeComposeTest",
     "delayedCallbackArmsSecondRetry": "com.srm.manager.ui.ShortcutRetryComposeTest",
     "timeoutArmsSecondRetry": "com.srm.manager.ui.ShortcutRetryComposeTest",
     "lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt":
         "com.srm.manager.ui.ShortcutRetryComposeTest",
 }
+
+
+# Gate the current contract by name. Preserve explicit support for the pass-21 archive.
+REQUIRED_SUITES = {
+    "com.srm.manager.data.BackupRecoveryTest": (
+        "corruptJournalDoesNotDestroyNewerSettingsAndReportsManualGuidance",
+        "corruptOrEmptyJournalIsReportedAndNotSilentlyIgnored",
+        "failedWriteRollsBackEveryAttemptedSectionIncludingTheFailure",
+        "interruptedRecoveryAndFailedRollbackKeepJournalUntilExplicitRetryCommits",
+        "interruptionAfterEachSectionLeavesCompletePreviousSnapshotOnRestart",
+        "journalRoundTripsAndDetectsCorruption",
+        "rollbackExceptionKeepsOriginalAndRecoveryCanResumeAfterAnotherFailure",
+        "selectiveRestoreCommitsOnlySelectedSectionAndDoesNotReplay",
+        "silentDeleteFailureCannotCommitOrReplaceTheRecoverySnapshot",
+        "unconfirmedJournalWriteStopsBeforeAnyPreferenceChange",
+        "unreadableOrMalformedJournalBlocksImportBeforeAnyWrite",
+    ),
+    "com.srm.manager.data.BackupStorageTest": (
+        "corruptJournalSurvivesRecoveryAndNewImport",
+        "interruptedAppearanceRestoreBlocksReplacementAndRecoversOnlyOnce",
+    ),
+    "com.srm.manager.ui.BackupScreenTest": (
+        "appearanceRestoreBumpsRevisionAndRefreshesHostTheme",
+        "chineseRecoveryNoticeStringsAgree",
+        "importCancellationLeavesSettingsUnchanged",
+        "importWithUnreadableJournalFailsWithoutSuccessToast",
+        "managerRecoveryNoticesMatchBackupScreen",
+        "recoveredJournalRestoresOnceAndDoesNotReplayOnRestart",
+        "recoveryOutcomeAndNoticeStringsAgree",
+        "remountWithOpenPreviewDoesNotLaunchImportAgain",
+        "selectiveAppearanceRestoreUpdatesAppearanceOnlyAndShowsToast",
+        "slowImportShowsProgressAndBlocksCompetingActions",
+        "slowRecoveryShowsProgressOffMainThreadAndBlocksActions",
+        "unreadableJournalShowsErrorInSimplifiedChinese",
+        "unreadableJournalShowsErrorWithoutToastOrSettingsChange",
+    ),
+    "com.srm.manager.ui.ShortcutRetryComposeTest": (
+        "delayedCallbackArmsSecondRetry",
+        "iconRowExposesSwitchStateAndAnnouncesPinFeedback",
+        "lateCallbackForDismissedAttemptDoesNotAffectReopenedAttempt",
+        "timeoutArmsSecondRetry",
+    ),
+    "com.srm.manager.ui.HostSmokeComposeTest": (
+        "hostRendersContent",
+    ),
+}
+REQUIRED_METHODS = {method: cls for cls, methods in REQUIRED_SUITES.items() for method in methods}
 
 
 def read_report(path, tag):
@@ -30,7 +77,7 @@ def read_report(path, tag):
     return root
 
 
-def parse_junit(directory, min_tests, min_suites):
+def parse_junit(directory, min_tests, min_suites, required):
     files = sorted(directory.glob("TEST-*.xml"))
     if not files:
         raise ValueError(f"No TEST-*.xml files found in {directory}")
@@ -63,10 +110,10 @@ def parse_junit(directory, min_tests, min_suites):
             for status in ("failure", "error", "skipped"):
                 if case.find(status) is not None:
                     raise ValueError(f"{status} for {cls}.{method} in {path}")
-            if REQUIRED_METHODS.get(method) == cls:
+            if required.get(method) == cls and suite == cls:
                 methods[method] += 1
 
-    for method, cls in REQUIRED_METHODS.items():
+    for method, cls in required.items():
         if methods[method] != 1:
             raise ValueError(f"Expected {cls}.{method} once, found {methods[method]}")
     if counts["tests"] < min_tests or len(seen) < min_suites:
@@ -76,7 +123,7 @@ def parse_junit(directory, min_tests, min_suites):
         "files": len(files),
         "suites": len(seen),
         **counts,
-        "required_methods": {m: methods[m] for m in REQUIRED_METHODS},
+        "required_methods": {m: methods[m] for m in required},
     }
 
 
@@ -110,9 +157,14 @@ def parse_lint(path):
 
 
 def validate(args):
+    legacy = args.profile == "pass21"
+    if args.min_tests is None:
+        args.min_tests = 356 if legacy else 378
+    if args.min_suites is None:
+        args.min_suites = 57 if legacy else 59
     if args.min_tests < 1 or args.min_suites < 1:
         raise ValueError("Test and suite minimums must be positive")
-    junit = parse_junit(args.junit, args.min_tests, args.min_suites)
+    junit = parse_junit(args.junit, args.min_tests, args.min_suites, PASS21_METHODS if legacy else REQUIRED_METHODS)
     lint, locations = parse_lint(args.lint)
     result = {"status": "PASS", "junit": junit, "lint": lint}
     if args.baseline_lint:
@@ -136,8 +188,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--junit", type=Path, required=True, help="Gradle test XML directory")
     parser.add_argument("--lint", type=Path, required=True, help="Android lint XML file")
-    parser.add_argument("--min-tests", type=int, default=356)
-    parser.add_argument("--min-suites", type=int, default=57)
+    parser.add_argument("--profile", choices=("current", "pass21"), default="current",
+                        help="Use pass21 only when reproducing archived reports")
+    parser.add_argument("--min-tests", type=int)
+    parser.add_argument("--min-suites", type=int)
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--baseline-lint", type=Path, help="Baseline lint XML for delta")
     args = parser.parse_args()

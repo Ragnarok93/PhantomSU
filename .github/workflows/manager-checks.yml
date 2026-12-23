@@ -94,6 +94,7 @@ jobs:
             --lint build/app/reports/lint-results-debug.xml \
             --json-out build/manager-report-check.json
           python3 tools/test_report_check.py
+          python3 tools/test_physical_ui_tests.py
 
       - name: Fail if any required check failed
         if: always()

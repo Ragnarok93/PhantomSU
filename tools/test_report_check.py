@@ -2,6 +2,7 @@
 """Black-box checks of the Manager report CLI, including the uploaded JSON."""
 import json
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -9,6 +10,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 CHECKER = Path(__file__).resolve().parents[1] / "PhantomSU-Report-Check.py"
+REQUIRED = runpy.run_path(str(CHECKER))["REQUIRED_SUITES"]
 SMOKE = "com.srm.manager.ui.HostSmokeComposeTest"
 RETRY = "com.srm.manager.ui.ShortcutRetryComposeTest"
 DELAYED = "delayedCallbackArmsSecondRetry"
@@ -25,11 +27,11 @@ class ReportCheckTest(unittest.TestCase):
         self.junit.mkdir()
         self.lint = self.root / "lint.xml"
         self.output = self.root / "reports" / "summary.json"
-        self.write_suite(SMOKE, ["hostRendersContent"])
-        self.write_suite(RETRY, [DELAYED, TIMEOUT, LATE])
-        # Exactly 356 cases and 57 suites. Each floor can be tested separately.
-        for i in range(55):
-            self.write_suite(f"Suite{i}", [f"test{j}" for j in range(7 if i < 22 else 6)])
+        for name, cases in REQUIRED.items():
+            self.write_suite(name, cases)
+        # Exactly 378 cases in 59 suites, 31 required by class and method.
+        for i in range(54):
+            self.write_suite(f"Suite{i}", [f"test{j}" for j in range(7 if i < 23 else 6)])
         issues = ET.Element("issues", format="6")
         for severity in ["Warning"] * 69 + ["Hint"] * 9:
             ET.SubElement(issues, "issue", id=severity + "Id", severity=severity)
@@ -59,10 +61,35 @@ class ReportCheckTest(unittest.TestCase):
 
     def test_baseline(self):
         result = self.check_report("PASS")
-        self.assertEqual(result["junit"]["tests"], 356)
-        self.assertEqual(result["junit"]["suites"], 57)
+        self.assertEqual(result["junit"]["tests"], 378)
+        self.assertEqual(result["junit"]["suites"], 59)
         self.assertEqual(result["lint"]["warnings"], 69)
         self.assertEqual(result["lint"]["hints"], 9)
+
+    def test_new_cases_are_required_even_when_counts_match(self):
+        self.assertEqual(sum(map(len, REQUIRED.values())), 31)
+        for cls, name in [
+            (RETRY, "iconRowExposesSwitchStateAndAnnouncesPinFeedback"),
+            ("com.srm.manager.ui.BackupScreenTest", "managerRecoveryNoticesMatchBackupScreen"),
+            ("com.srm.manager.data.BackupRecoveryTest", "silentDeleteFailureCannotCommitOrReplaceTheRecoverySnapshot"),
+            ("com.srm.manager.data.BackupStorageTest", "corruptJournalSurvivesRecoveryAndNewImport"),
+        ]:
+            with self.subTest(name=name):
+                self.write_suite(cls, ["other" if case == name else case for case in REQUIRED[cls]])
+                self.assertIn(name, self.check_report("FAIL")["reason"])
+                self.write_suite(cls, REQUIRED[cls])
+
+    def test_archived_reports_need_explicit_profile(self):
+        self.write_suite(RETRY, [DELAYED, TIMEOUT, LATE])
+        self.check_report("FAIL")
+        self.assertEqual(len(self.check_report("PASS", "--profile", "pass21")["junit"]["required_methods"]), 4)
+
+    def test_suite_identity_matters(self):
+        path = self.junit / f"TEST-{SMOKE}.xml"
+        tree = ET.parse(path)
+        tree.getroot().set("name", "OtherSuite")
+        tree.write(path)
+        self.check_report("FAIL")
 
     def test_empty_directory(self):
         for file in self.junit.iterdir():
@@ -95,7 +122,7 @@ class ReportCheckTest(unittest.TestCase):
                 self.check_report("FAIL")
 
     def test_duplicate_replacing_method(self):
-        self.write_suite(RETRY, [DELAYED, TIMEOUT, TIMEOUT])
+        self.write_suite(RETRY, [*REQUIRED[RETRY], TIMEOUT])
         self.check_report("FAIL")
 
     def test_wrong_class_cannot_satisfy_requirement(self):
@@ -121,7 +148,7 @@ class ReportCheckTest(unittest.TestCase):
     def test_failed_errored_or_skipped_test(self):
         for status in ("failure", "error", "skipped"):
             with self.subTest(status=status):
-                self.write_suite(RETRY, [DELAYED, TIMEOUT, LATE])
+                self.write_suite(RETRY, REQUIRED[RETRY])
                 path = self.junit / f"TEST-{RETRY}.xml"
                 tree = ET.parse(path)
                 ET.SubElement(tree.find("testcase"), status)
@@ -129,8 +156,8 @@ class ReportCheckTest(unittest.TestCase):
                 self.check_report("FAIL")
 
     def test_floors(self):
-        self.check_report("FAIL", "--min-suites", "58")
-        self.check_report("FAIL", "--min-tests", "357")
+        self.check_report("FAIL", "--min-suites", "60")
+        self.check_report("FAIL", "--min-tests", "379")
 
     def test_location_delta_with_missing_attributes(self):
         baseline = self.root / "baseline.xml"
