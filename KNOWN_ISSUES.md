@@ -1,5 +1,13 @@
 # Known issues and release blockers
 
+## Pass 28 release status
+
+**Internal only.** See the [verification report](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass28.md) and [physical UI checklist](docs/DEVICE_VALIDATION_CHECKLIST.md#pass-28-physical-ui-runner).
+
+- The last device preflight matched the public certificate but rejected the host version, debug flag and missing debug test activity. The new runner cannot correct a missing pair. No pass-28 device run took place.
+- Restores reject a changed selection snapshot. Re-import to review a new preview. An empty backup now starts with no sections selected. Device process loss and export delivery during recovery still need direct evidence.
+- Real launcher, secure lock, TalkBack, translated layouts, production signing and upgrade continuity remain open. Prior provider recovery, directory migration and consent incident findings remain unresolved.
+
 ## Pass 27 release status
 
 Keep the candidate internal. [Pass 27 findings](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass27.md) record the local backup-flow and Android test-pair verification on source commit `aa1ea32` (version code 54).

@@ -4,7 +4,17 @@ Reference: KernelSU-Next v3.4.2 Manager and supported Jailbreak Mode behavior.
 Target: Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13,
 kernel `4.19.113-27095354`, locked bootloader, temporary sessions.
 
-## Current status after pass 27
+## Current status after pass 28
+
+**Partial Manager acceptance. Internal distribution only.** [Pass 28 findings](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass28.md) · [Pass 29 handoff](qa/PhantomSU-Pass-29-Engineering-Prompt.md)
+
+| Area | What changed | Evidence still needed |
+| --- | --- | --- |
+| Settings | Confirmation rechecks selected values. Empty backups no longer preselect every section. A returned export destination can queue during recovery. | Activity recreation with a pending document result, physical interruption and recovery. |
+| UI verification | The physical runner verifies both installed APK digests, addresses one transport and checks both named UI methods. Offline tests exercise failure handling. | An approved debuggable pair and physical execution. Neither real launcher nor accessibility acceptance follows from a simulated runner. |
+| Report coverage | Current reports require 378 tests in 59 suites and 31 exact pass-27 methods. Additional pass-28 cases are counted separately in the findings. | Full end-to-end acceptance, production upgrade and the unresolved issues below. |
+
+## Historical status after pass 27
 
 **Internal use only.** See the [pass-27 findings](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass27.md), the [pass-26 evidence review](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass26.md) and the [pass-27 engineering assignment](qa/PhantomSU-Pass-27-Engineering-Prompt.md). Source commit `aa1ea32` builds and passes host checks; the dated entries below describe earlier snapshots.
 

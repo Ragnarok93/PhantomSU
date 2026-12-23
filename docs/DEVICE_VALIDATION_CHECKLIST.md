@@ -1,5 +1,23 @@
 # SM-G986U1 device validation checklist
 
+## Pass 28 physical UI runner
+
+The last recorded phone has build 45. It cannot host these tests. No run or installation is authorized by this checklist. Use an explicitly selected, approved physical SM-G986U1 (API 33, arm64-v8a, user 0). The test publisher is in memory.
+
+Run `bash tools/run-instrumented-tests.sh` from the repository root in a shell with Python 3, `ANDROID_SDK_ROOT` or `ANDROID_HOME`, and SDK tools including adb, aapt2 and apksigner. Set `DEVICE_SERIAL` privately for one transport. Do not set `TARGET_AVD`. Use one of these modes.
+
+| Mode | Inputs | What success means |
+| --- | --- | --- |
+| Identity only | `DRY_RUN=1` | The model, API, ABI, user and Manager presence were checked. No pair or test result. |
+| Pair check | Unset `DRY_RUN`. Supply `TEST_APK`, `EXPECTED_HOST_SHA256`, `EXPECTED_TEST_SHA256` and positive `EXPECTED_VERSION_CODE` for a reviewed pair. Leave `RUN_APPROVED_UI_TESTS` unset. | Both single APKs are already installed and their bytes match the provided digests. Debug metadata, host activity, package, target, certificate agreement and runner checks passed. No test ran. |
+| Two UI methods | Only after express approval for those exact inputs, set `RUN_APPROVED_UI_TESTS=1` for that invocation only. | Both exact methods must finish successfully. The runner rechecks the pair before each method and stops on failure. Inspect the exit status and both entries in the new run directory. |
+
+The physical path does not call Gradle or install, uninstall or clear packages. It creates a unique directory in `REPORT_DIR` (default `build/physical-ui`) and records sanitized method results in `results.json` as they complete. A partial file is incomplete. A host timeout does not prove the device stopped. Do not retry automatically. Verify the source and approvals separately from preflight.
+
+The standalone `PhantomSU-Device-Preflight.py` remains a comparison tool. Without `--require-installed-tests`, it can compare a local test APK with an installed host even when the test package is absent. A comparison alone is insufficient for execution.
+
+See [findings](../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass28.md) and [local handoff](qa/PhantomSU-Pass-29-Engineering-Prompt.md).
+
 ## Pass 27 note (2026-12-23, source `aa1ea32`)
 
 - Read-only phone inventory only: SM-G986U1, Android 13 (API 33), user 0,
