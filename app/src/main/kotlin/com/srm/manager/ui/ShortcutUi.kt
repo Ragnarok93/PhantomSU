@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -34,6 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -296,7 +302,17 @@ internal fun CreateShortcutDialog(
                     label = { Text(stringResource(R.string.mgr_shortcut_name)) },
                     modifier = Modifier,
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .toggleable(
+                            value = includeIcon,
+                            enabled = !pinning,
+                            role = Role.Switch,
+                            onValueChange = { includeIcon = it },
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.mgr_shortcut_icon_label),
@@ -310,7 +326,7 @@ internal fun CreateShortcutDialog(
                     }
                     Switch(
                         checked = includeIcon,
-                        onCheckedChange = { includeIcon = it },
+                        onCheckedChange = null,
                         enabled = !pinning,
                     )
                 }
@@ -335,7 +351,13 @@ internal fun CreateShortcutDialog(
                         stringResource(R.string.mgr_shortcut_status_failed)
                     else -> null
                 }
-                status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                status?.let {
+                    Text(
+                        text = it,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 Spacer(Modifier.height(2.dp))
             }
         },
