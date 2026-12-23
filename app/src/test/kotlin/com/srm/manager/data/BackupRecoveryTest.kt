@@ -122,6 +122,121 @@ class BackupRecoveryTest {
         assertEquals(previous, store.pending())
     }
 
+    @Test
+    fun unconfirmedJournalWriteStopsBeforeAnyPreferenceChange() {
+        val store = BackupJournalStore(readRaw = { null }, writeRaw = {}, clearRaw = {})
+        var writes = 0
+        val restore = BackupRestore(store) { _, _ ->
+            writes++
+            true
+        }
+        assertEquals(
+            "Could not create the recovery journal. No changes were applied.",
+            restore.restore(previous, incoming, SettingsBackup.SECTIONS.toSet(), incoming.createdAt),
+        )
+        assertEquals(0, writes)
+    }
+
+    @Test
+    fun silentDeleteFailureCannotCommitOrReplaceTheRecoverySnapshot() {
+        var disk: String? = null
+        var deletable = false
+        val store = BackupJournalStore({ disk }, { disk = it }, { if (deletable) disk = null })
+        val writes = mutableListOf<BackupDocument>()
+        val restore = BackupRestore(store) { _, doc -> writes.add(doc) }
+        val selected = setOf(BackupDocument.Section.APPEARANCE)
+        assertEquals(BackupRestore.PENDING, restore.restore(previous, incoming, selected, incoming.createdAt))
+        assertEquals(listOf(incoming, previous), writes)
+        assertEquals(previous, store.pending())
+        assertEquals(BackupRestore.PENDING, restore.restore(incoming, previous, selected, incoming.createdAt))
+        assertEquals(2, writes.size)
+        assertEquals(previous, store.pending())
+        assertEquals(BackupRestore.PENDING, restore.recover())
+        assertEquals(previous, store.pending())
+        deletable = true
+        assertEquals(BackupRestore.RECOVERED, restore.recover())
+        assertNull(restore.recover())
+        assertNull(disk)
+    }
+
+    @Test
+    fun failedWriteRollsBackEveryAttemptedSectionIncludingTheFailure() {
+        val sections = SettingsBackup.SECTIONS
+        for (failed in sections.indices) {
+            var disk: String? = null
+            val store = BackupJournalStore({ disk }, { disk = it }, { disk = null })
+            val writes = mutableListOf<BackupDocument.Section>()
+            val restore = BackupRestore(store) { section, doc ->
+                assertEquals(previous, store.pending())
+                writes += section
+                doc == previous || section != sections[failed]
+            }
+            val attempted = sections.take(failed + 1)
+            assertEquals(BackupRestore.ROLLED_BACK, restore.restore(previous, incoming, sections.toSet(), incoming.createdAt))
+            assertEquals(attempted + attempted.reversed(), writes)
+            assertNull(disk)
+        }
+    }
+
+    @Test
+    fun rollbackExceptionKeepsOriginalAndRecoveryCanResumeAfterAnotherFailure() {
+        var disk: String? = null
+        val store = BackupJournalStore({ disk }, { disk = it }, { disk = null })
+        val sections = SettingsBackup.SECTIONS
+        val attempts = mutableListOf<BackupDocument.Section>()
+        val broken = BackupRestore(store) { section, doc ->
+            attempts += section
+            if (doc == previous && section == sections[1]) error("storage unavailable")
+            doc == previous || section != sections[2]
+        }
+        assertEquals(BackupRestore.PENDING, broken.restore(previous, incoming, sections.toSet(), incoming.createdAt))
+        assertEquals(sections.take(3) + sections.take(3).reversed(), attempts)
+        assertEquals(BackupRestore.PENDING, broken.recover())
+        assertEquals(previous, store.pending())
+        val recovered = mutableListOf<BackupDocument.Section>()
+        val restart = BackupRestore(store) { section, doc ->
+            assertEquals(previous, doc)
+            recovered.add(section)
+        }
+        assertEquals(BackupRestore.RECOVERED, restart.recover())
+        assertEquals(sections, recovered)
+        assertNull(disk)
+    }
+
+    @Test
+    fun unreadableOrMalformedJournalBlocksImportBeforeAnyWrite() {
+        for (brokenRead in listOf(false, true)) {
+            val store = BackupJournalStore(
+                readRaw = { if (brokenRead) error("read failed") else "{bad" },
+                writeRaw = { throw AssertionError("journal overwritten") },
+                clearRaw = { throw AssertionError("journal cleared") },
+            )
+            val restore = BackupRestore(store) { _, _ -> throw AssertionError("settings changed") }
+            assertEquals(BackupRestore.UNREADABLE, restore.recover())
+            assertEquals(
+                BackupRestore.UNREADABLE,
+                restore.restore(previous, incoming, SettingsBackup.SECTIONS.toSet(), incoming.createdAt),
+            )
+        }
+    }
+
+    @Test
+    fun selectiveRestoreCommitsOnlySelectedSectionAndDoesNotReplay() {
+        var disk: String? = null
+        val store = BackupJournalStore({ disk }, { disk = it }, { disk = null })
+        val writes = mutableListOf<BackupDocument.Section>()
+        val restore = BackupRestore(store) { section, doc ->
+            assertEquals(previous, store.pending())
+            assertEquals(incoming, doc)
+            writes.add(section)
+        }
+        val selected = setOf(BackupDocument.Section.SETTINGS)
+        assertNull(restore.restore(previous, incoming, selected, incoming.createdAt))
+        assertNull(restore.recover())
+        assertEquals(selected.toList(), writes)
+        assertNull(disk)
+    }
+
     private fun BackupDocument.snapshot(section: BackupDocument.Section): Any = when (section) {
         BackupDocument.Section.SETTINGS -> settings
         BackupDocument.Section.APPEARANCE -> appearance

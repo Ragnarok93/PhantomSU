@@ -347,12 +347,8 @@
     <string name="mgr_bak_err_unknown">Backup error: %1$s</string>
     <string name="mgr_bak_err_select_section">Select at least one section to restore.</string>
     <string name="mgr_bak_err_journal">Could not create the recovery journal. No changes were applied.</string>
-    <string name="mgr_bak_err_journal_replace">Could not replace the recovery journal.</string>
-    <string name="mgr_bak_err_save_appearance">Could not save appearance settings. No changes were applied.</string>
-    <string name="mgr_bak_err_save_settings">Could not save Manager settings. No changes were applied.</string>
-    <string name="mgr_bak_err_save_sources">Could not save repository settings. No changes were applied.</string>
-    <string name="mgr_bak_err_save_templates">Could not save permission templates. No changes were applied.</string>
-    <string name="mgr_bak_recover_failed">Could not recover the previous settings: %1$s The recovery journal was kept for retry.</string>
+    <string name="mgr_bak_recovery_pending">Recovery is pending. Reopen Backup to retry before importing settings.</string>
+    <string name="mgr_bak_restore_rolled_back">Restore failed. The previous settings were restored.</string>
     <string name="mgr_bak_recovered">Recovered the previous settings after an interrupted restore.</string>
     <string name="mgr_bak_recovery_unreadable">Recovery journal is unreadable. Settings were not changed; inspect the backup journal file.</string>
     <string name="mgr_bak_diff_settings">Settings differ (%1$d → %2$d keys)</string>

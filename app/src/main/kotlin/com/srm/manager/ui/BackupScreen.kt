@@ -42,6 +42,7 @@ import com.ghostlock.app.R
 import com.ghostlock.app.ui.PhantomGroup
 import com.srm.manager.data.BackupCodec
 import com.srm.manager.data.BackupDocument
+import com.srm.manager.data.BackupRestore
 import com.srm.manager.data.SettingsBackup
 import java.io.ByteArrayOutputStream
 import java.text.DateFormat
@@ -88,14 +89,10 @@ private fun backupErrorText(context: Context, message: String): String {
         "Invalid backup value." -> R.string.mgr_bak_err_value
         "Select at least one section to restore." -> R.string.mgr_bak_err_select_section
         "Could not create the recovery journal. No changes were applied." -> R.string.mgr_bak_err_journal
-        "Could not replace the recovery journal." -> R.string.mgr_bak_err_journal_replace
-        "Could not save appearance settings. No changes were applied." -> R.string.mgr_bak_err_save_appearance
-        "Could not save Manager settings. No changes were applied." -> R.string.mgr_bak_err_save_settings
-        "Could not save repository settings. No changes were applied." -> R.string.mgr_bak_err_save_sources
-        "Could not save permission templates. No changes were applied." -> R.string.mgr_bak_err_save_templates
-        "Recovery journal is unreadable. Settings were not changed; inspect the backup journal file." ->
-            R.string.mgr_bak_recovery_unreadable
-        "Recovered the previous settings after an interrupted restore." -> R.string.mgr_bak_recovered
+        BackupRestore.UNREADABLE -> R.string.mgr_bak_recovery_unreadable
+        BackupRestore.RECOVERED -> R.string.mgr_bak_recovered
+        BackupRestore.PENDING -> R.string.mgr_bak_recovery_pending
+        BackupRestore.ROLLED_BACK -> R.string.mgr_bak_restore_rolled_back
         "Could not open the selected backup file." -> R.string.mgr_bak_open_failed
         "Could not open the selected file for writing." -> R.string.mgr_bak_open_write_failed
         else -> null
@@ -103,16 +100,6 @@ private fun backupErrorText(context: Context, message: String): String {
     if (exact != null) return context.getString(exact)
     templateValidationTextOrNull(context, text)?.let { return it }
     return context.getString(R.string.mgr_bak_err_unknown, text)
-}
-
-private fun localizedRecoveryMessage(context: Context, message: String): String {
-    val prefix = "Could not recover the previous settings: "
-    val suffix = " The recovery journal was kept for retry."
-    if (message.startsWith(prefix) && message.endsWith(suffix)) {
-        val inner = message.substring(prefix.length, message.length - suffix.length)
-        return context.getString(R.string.mgr_bak_recover_failed, backupErrorText(context, inner))
-    }
-    return backupErrorText(context, message)
 }
 
 private fun backupDiffText(context: Context, line: String): String {
@@ -158,7 +145,7 @@ internal fun BackupSettingsScreen() {
     LaunchedEffect(context) {
         val recovery = withContext(Dispatchers.IO) { SettingsBackup.recover(context) }
         if (recovery != null) {
-            report(localizedRecoveryMessage(context, recovery))
+            report(backupErrorText(context, recovery), isError = recovery != BackupRestore.RECOVERED)
             revision++
         }
     }
@@ -386,6 +373,7 @@ internal fun BackupSettingsScreen() {
                                 report(resources.getString(R.string.mgr_bak_restored))
                             }
                         } else {
+                            revision++
                             report(backupErrorText(context, error), isError = true)
                         }
                     },

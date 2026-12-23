@@ -338,12 +338,8 @@
     <string name="mgr_bak_err_unknown">备份错误：%1$s</string>
     <string name="mgr_bak_err_select_section">请至少选择一个要还原的部分。</string>
     <string name="mgr_bak_err_journal">无法创建恢复日志。未应用任何更改。</string>
-    <string name="mgr_bak_err_journal_replace">无法替换恢复日志。</string>
-    <string name="mgr_bak_err_save_appearance">无法保存外观设置。未应用任何更改。</string>
-    <string name="mgr_bak_err_save_settings">无法保存 Manager 设置。未应用任何更改。</string>
-    <string name="mgr_bak_err_save_sources">无法保存仓库设置。未应用任何更改。</string>
-    <string name="mgr_bak_err_save_templates">无法保存权限模板。未应用任何更改。</string>
-    <string name="mgr_bak_recover_failed">无法恢复之前的设置：%1$s 恢复日志已保留以供重试。</string>
+    <string name="mgr_bak_recovery_pending">恢复尚未完成。请重新打开备份页面重试，然后再导入设置。</string>
+    <string name="mgr_bak_restore_rolled_back">还原失败。已恢复之前的设置。</string>
     <string name="mgr_bak_recovered">已在中断的还原后恢复之前的设置。</string>
     <string name="mgr_bak_recovery_unreadable">恢复日志无法读取。设置未更改；请检查备份日志文件。</string>
     <string name="mgr_bak_diff_settings">设置不同（%1$d → %2$d 个键）</string>

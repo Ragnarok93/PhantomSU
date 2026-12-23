@@ -65,18 +65,82 @@ internal class BackupJournalStore(
     private val writeRaw: (String) -> Unit,
     private val clearRaw: () -> Unit,
 ) {
-    fun record(previous: BackupDocument, startedAt: String): Boolean =
-        runCatching { writeRaw(BackupJournalCodec.encode(BackupJournal(startedAt = startedAt, previous = previous))) }.isSuccess
+    fun record(previous: BackupDocument, startedAt: String): Boolean = runCatching {
+        val encoded = BackupJournalCodec.encode(BackupJournal(startedAt = startedAt, previous = previous))
+        writeRaw(encoded)
+        readRaw() == encoded
+    }.getOrDefault(false)
 
-    fun pending(): BackupDocument? {
-        val raw = readRaw() ?: return null
-        return runCatching { BackupJournalCodec.decode(raw).previous }.getOrNull()
+    // Only absence means that another restore may start. An I/O error is
+    // different from a missing file, even if no JSON could be read.
+    fun read(): Result<BackupDocument?> = runCatching {
+        readRaw()?.let { BackupJournalCodec.decode(it).previous }
     }
 
-    fun hasCorruptJournal(): Boolean {
-        val raw = readRaw() ?: return false
-        return runCatching { BackupJournalCodec.decode(raw) }.isFailure
+    fun pending(): BackupDocument? = read().getOrNull()
+
+    fun hasCorruptJournal(): Boolean = read().isFailure
+
+    fun clear(): Boolean = runCatching {
+        clearRaw()
+        readRaw() == null
+    }.getOrDefault(false)
+}
+
+/** The previous snapshot stays authoritative until the journal is gone. */
+internal class BackupRestore(
+    private val journal: BackupJournalStore,
+    private val writeSection: (BackupDocument.Section, BackupDocument) -> Boolean,
+) {
+    companion object {
+        const val UNREADABLE = "Recovery journal is unreadable. Settings were not changed; inspect the backup journal file."
+        const val PENDING = "Recovery is pending. Reopen Backup to retry before importing settings."
+        const val ROLLED_BACK = "Restore failed. The previous settings were restored."
+        const val RECOVERED = "Recovered the previous settings after an interrupted restore."
     }
 
-    fun clear(): Boolean = runCatching { clearRaw() }.isSuccess
+    private fun write(section: BackupDocument.Section, document: BackupDocument): Boolean =
+        try {
+            writeSection(section, document)
+        } catch (_: Exception) {
+            false
+        }
+
+    fun restore(
+        previous: BackupDocument,
+        incoming: BackupDocument,
+        selected: Set<BackupDocument.Section>,
+        startedAt: String,
+    ): String? {
+        if (journal.read().getOrElse { return UNREADABLE } != null) return PENDING
+        if (!journal.record(previous, startedAt)) {
+            return "Could not create the recovery journal. No changes were applied."
+        }
+        val attempted = mutableListOf<BackupDocument.Section>()
+        var failed = false
+        for (section in SettingsBackup.SECTIONS) {
+            if (section !in selected) continue
+            // A failed preference commit can still change the in-memory value.
+            attempted += section
+            if (!write(section, incoming)) {
+                failed = true
+                break
+            }
+        }
+        if (!failed && journal.clear()) return null
+
+        var restored = true
+        for (section in attempted.asReversed()) {
+            if (!write(section, previous)) restored = false
+        }
+        return if (restored && journal.clear()) ROLLED_BACK else PENDING
+    }
+
+    fun recover(): String? {
+        val previous = journal.read().getOrElse { return UNREADABLE } ?: return null
+        for (section in SettingsBackup.SECTIONS) {
+            if (!write(section, previous)) return PENDING
+        }
+        return if (journal.clear()) RECOVERED else PENDING
+    }
 }

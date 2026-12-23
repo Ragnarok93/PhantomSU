@@ -74,23 +74,23 @@ internal object SettingsBackup {
     private fun journalStore(context: Context): BackupJournalStore {
         val file = journalFile(context)
         return BackupJournalStore(
-            readRaw = { if (file.isFile) runCatching { file.readText() }.getOrNull() else null },
+            readRaw = { if (file.exists()) file.readText() else null },
             writeRaw = { raw ->
                 val parent = file.parentFile
                 if (parent != null && !parent.exists()) parent.mkdirs()
                 val tmp = File(parent, file.name + ".tmp")
-                FileOutputStream(tmp).use { output ->
-                    output.write(raw.toByteArray(Charsets.UTF_8))
-                    output.flush()
-                    output.fd.sync()
-                }
-                if (file.exists() && !file.delete()) error("Could not replace the recovery journal.")
-                if (!tmp.renameTo(file)) {
-                    tmp.copyTo(file, overwrite = true)
-                    tmp.delete()
+                try {
+                    FileOutputStream(tmp).use { output ->
+                        output.write(raw.toByteArray(Charsets.UTF_8))
+                        output.flush()
+                        output.fd.sync()
+                    }
+                    check(!file.exists() && tmp.renameTo(file)) { "Could not create the recovery journal." }
+                } finally {
+                    if (tmp.exists()) tmp.delete()
                 }
             },
-            clearRaw = { if (file.exists()) file.delete() },
+            clearRaw = { check(!file.exists() || file.delete()) },
         )
     }
 
@@ -109,99 +109,35 @@ internal object SettingsBackup {
         )
     }
 
-    /** Returns null on success, or a user-facing error after rolling back all changes. */
+    // Serialize screen entry and import, including snapshot capture, across
+    // activity recreation. Never replace an unresolved recovery journal.
+    @Synchronized
     fun apply(context: Context, incoming: BackupDocument, sections: Set<BackupDocument.Section>): String? {
         incoming.validate()?.let { return it }
         val selected = sections.intersect(SECTIONS.toSet())
         if (selected.isEmpty()) return "Select at least one section to restore."
-        val previous = current(context)
-        val journal = journalStore(context)
-        if (!journal.record(previous, Instant.now().toString())) {
-            return "Could not create the recovery journal. No changes were applied."
-        }
-        val error = applySections(context, incoming, selected, previous)
-        if (error == null) journal.clear()
-        return error
+        return transaction(context).restore(current(context), incoming, selected, Instant.now().toString())
     }
 
-    /**
-     * Restores the complete previous snapshot after an interrupted restore.
-     * Returns null when no journal exists, a notice after recovery, or an error
-     * that keeps the journal in place for another attempt.
-     */
-    fun recover(context: Context): String? {
-        val journal = journalStore(context)
-        if (journal.hasCorruptJournal()) {
-            return "Recovery journal is unreadable. Settings were not changed; inspect the backup journal file."
+    @Synchronized
+    fun recover(context: Context): String? = transaction(context).recover()
+
+    private fun transaction(context: Context) = BackupRestore(journalStore(context)) { section, document ->
+        when (section) {
+            BackupDocument.Section.APPEARANCE -> AppearancePreferences(context).restoreBackup(document.appearance)
+            BackupDocument.Section.SETTINGS -> ManagerSettingsStore(context).restoreBackup(document.settings)
+            BackupDocument.Section.SOURCES -> CatalogStore(context).commitSources(restoredSources(document))
+            BackupDocument.Section.TEMPLATES -> TemplateStore(context).save(document.templates)
+            else -> false
         }
-        val previous = journal.pending() ?: return null
-        val error = applySections(context, previous, SECTIONS.toSet(), current(context))
-        if (error != null) {
-            return "Could not recover the previous settings: $error The recovery journal was kept for retry."
-        }
-        journal.clear()
-        return "Recovered the previous settings after an interrupted restore."
     }
 
-    private fun applySections(
-        context: Context,
-        incoming: BackupDocument,
-        selected: Set<BackupDocument.Section>,
-        previous: BackupDocument,
-    ): String? {
-        val appearance = AppearancePreferences(context)
-        val settings = ManagerSettingsStore(context)
-        val catalog = CatalogStore(context)
-        val templates = TemplateStore(context)
-
-        var appearanceDone = false
-        var settingsDone = false
-        var sourcesDone = false
-        var templatesDone = false
-        fun rollback() {
-            if (templatesDone) templates.save(previous.templates)
-            if (sourcesDone) catalog.commitSources(decodeSources(previous.sourceConfig))
-            if (settingsDone) settings.restoreBackup(previous.settings)
-            if (appearanceDone) appearance.restoreBackup(previous.appearance)
-        }
-
-        if (BackupDocument.Section.APPEARANCE in selected) {
-            if (!appearance.restoreBackup(incoming.appearance)) {
-                rollback()
-                return "Could not save appearance settings. No changes were applied."
-            }
-            appearanceDone = true
-        }
-        if (BackupDocument.Section.SETTINGS in selected) {
-            if (!settings.restoreBackup(incoming.settings)) {
-                rollback()
-                return "Could not save Manager settings. No changes were applied."
-            }
-            settingsDone = true
-        }
-        if (BackupDocument.Section.SOURCES in selected) {
-            val restored = if (incoming.sourceConfig.isNotBlank()) {
-                decodeSources(incoming.sourceConfig)
-            } else {
-                defaultSources.map { preset ->
-                    preset.copy(enabled = incoming.sources.any { it == preset.url })
-                } + incoming.sources
-                    .filter { url -> defaultSources.none { it.url == url } }
-                    .map { CatalogSource(it) }
-            }
-            if (!catalog.commitSources(restored)) {
-                rollback()
-                return "Could not save repository settings. No changes were applied."
-            }
-            sourcesDone = true
-        }
-        if (BackupDocument.Section.TEMPLATES in selected) {
-            if (!templates.save(incoming.templates)) {
-                rollback()
-                return "Could not save permission templates. No changes were applied."
-            }
-            templatesDone = true
-        }
-        return null
+    private fun restoredSources(document: BackupDocument): List<CatalogSource> {
+        if (document.sourceConfig.isNotBlank()) return decodeSources(document.sourceConfig)
+        return defaultSources.map { preset ->
+            preset.copy(enabled = preset.url in document.sources)
+        } + document.sources
+            .filter { url -> defaultSources.none { it.url == url } }
+            .map { CatalogSource(it) }
     }
 }
