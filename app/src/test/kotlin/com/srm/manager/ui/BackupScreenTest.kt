@@ -17,9 +17,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -37,11 +39,19 @@ import com.srm.manager.data.BackupRecoveryOutcome
 import com.srm.manager.data.BackupRestore
 import com.srm.manager.RecoveryResult
 import com.srm.manager.UiMessage
+import com.srm.manager.data.CatalogSource
+import com.srm.manager.data.CatalogStore
+import com.srm.manager.data.DEFAULT_INDEX
+import com.srm.manager.data.NON_FREE_INDEX
 import com.srm.manager.data.SettingsBackup
 import com.srm.manager.data.SettingsCodec
 import com.srm.manager.data.backupRecoveryOutcome
+import com.srm.manager.data.encodeSources
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -570,5 +580,215 @@ class BackupScreenTest {
         val afterRestore = AppearancePreferences.revision.value
         composeRule.runOnIdle { assertTrue(appearance.restoreBackup(emptyMap())) }
         assertEquals(afterRestore, AppearancePreferences.revision.value)
+    }
+
+    @Test
+    fun exportCancellationWritesNothing() {
+        val registry = FakeActivityResultRegistry()
+        val uri = Uri.parse("content://com.srm.manager.test/cancelled-export.json")
+        var opens = 0
+        Shadows.shadowOf(context.contentResolver).registerOutputStreamSupplier(uri) {
+            opens++
+            outputStream()
+        }
+        val before = SettingsBackup.current(context)
+        setScreen(registry = registry)
+        composeRule.onNodeWithText(label(R.string.mgr_bak_export_settings)).assertIsEnabled()
+        clickText(label(R.string.mgr_bak_export_settings))
+        assertEquals(1, registry.launches)
+        assertEquals("CreateDocument", registry.lastContract)
+        registry.cancel()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(label(R.string.mgr_bak_export_cancelled)).assertExists()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_exported)).assertDoesNotExist()
+        assertEquals(0, opens)
+        assertEquals(0, ShadowToast.shownToastCount())
+        assertEquals(before.settings, SettingsBackup.current(context).settings)
+        assertEquals(before.appearance, SettingsBackup.current(context).appearance)
+    }
+
+    @Test
+    fun exportWriteFailureNeverReportsSuccess() {
+        val registry = FakeActivityResultRegistry()
+        val uri = Uri.parse("content://com.srm.manager.test/failing-export.json")
+        var opens = 0
+        var writeAttempts = 0
+        val failing = object : OutputStream() {
+            override fun write(b: Int) {
+                writeAttempts++
+                throw IOException("provider write failed")
+            }
+        }
+        Shadows.shadowOf(context.contentResolver).registerOutputStreamSupplier(uri) {
+            opens++
+            failing
+        }
+        val before = SettingsBackup.current(context)
+        setScreen(registry = registry)
+        clickText(label(R.string.mgr_bak_export_settings))
+        registry.deliver(uri)
+        composeRule.waitForIdle()
+
+        val expected = label(
+            R.string.mgr_bak_export_failed,
+            label(R.string.mgr_bak_err_unknown, "provider write failed"),
+        )
+        composeRule.onNodeWithText(expected)
+            .assertExists()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        composeRule.onNodeWithText(label(R.string.mgr_bak_exported)).assertDoesNotExist()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_export_settings)).assertIsEnabled()
+        assertEquals(1, opens)
+        assertTrue(writeAttempts >= 1)
+        assertEquals(0, ShadowToast.shownToastCount())
+        assertEquals(before.settings, SettingsBackup.current(context).settings)
+        assertEquals(before.appearance, SettingsBackup.current(context).appearance)
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun staleRepositoryPreviewKeepsNewerConfigAndReimportRestoresOnlySources() {
+        val registry = FakeActivityResultRegistry()
+        val catalog = CatalogStore(context)
+        catalog.sources = listOf(CatalogSource(DEFAULT_INDEX, true), CatalogSource(NON_FREE_INDEX, false))
+        val prefs = AppearancePreferences(context)
+        prefs.themeMode = "system"
+        val before = SettingsBackup.current(context)
+        val incomingSources = listOf(CatalogSource(DEFAULT_INDEX, false), CatalogSource(NON_FREE_INDEX, true))
+        val changedSetting = if (before.settings[SettingsCodec.KEY_AUTO_CLOSE_MINUTES] == "45") "30" else "45"
+        val incoming = before.copy(
+            appearance = before.appearance + ("theme_mode" to "dark"),
+            settings = before.settings + (SettingsCodec.KEY_AUTO_CLOSE_MINUTES to changedSetting),
+            sources = incomingSources.map { it.url },
+            sourceConfig = encodeSources(incomingSources),
+        )
+        val uri = Uri.parse("content://com.srm.manager.test/sources.json")
+        registerInput(uri, BackupCodec.encode(incoming))
+        setScreen(registry = registry)
+        composeRule.onNodeWithText(label(R.string.mgr_bak_contents_title)).assertExists()
+
+        clickText(label(R.string.mgr_bak_import_settings))
+        registry.deliver(uri)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restore_title)).assertExists()
+        composeRule.onNodeWithText(
+            label(R.string.mgr_review_bullet, label(R.string.mgr_bak_diff_sources, 2, 2)),
+        ).assertExists()
+        val settingsRow = label(R.string.mgr_bak_section_settings, incoming.settings.size)
+        val appearanceRow = label(R.string.mgr_bak_section_appearance, incoming.appearance.size)
+        val sourcesRow = label(R.string.mgr_bak_section_sources, incoming.sources.size)
+        clickText(settingsRow)
+        clickText(appearanceRow)
+        composeRule.onNodeWithText(settingsRow).assertIsOff()
+        composeRule.onNodeWithText(appearanceRow).assertIsOff()
+        composeRule.onNodeWithText(sourcesRow).assertIsOn()
+
+        val newerSources = listOf(CatalogSource(DEFAULT_INDEX, true), CatalogSource(NON_FREE_INDEX, true))
+        catalog.sources = newerSources
+        val settingsBefore = SettingsBackup.current(context).settings
+        val appearanceBefore = SettingsBackup.current(context).appearance
+        assertEquals(2, SettingsBackup.current(context).sources.size)
+        clickText(label(R.string.mgr_bak_restore_selected))
+        composeRule.waitForIdle()
+
+        assertNotEquals(SettingsBackup.STALE_PREVIEW, label(R.string.mgr_bak_stale_preview))
+        composeRule.onNodeWithText(label(R.string.mgr_bak_stale_preview))
+            .assertExists()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restore_title)).assertDoesNotExist()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restored)).assertDoesNotExist()
+        assertEquals(newerSources, CatalogStore(context).sources)
+        assertEquals(settingsBefore, SettingsBackup.current(context).settings)
+        assertEquals(appearanceBefore, SettingsBackup.current(context).appearance)
+        assertFalse(journal.exists())
+        assertEquals(0, ShadowToast.shownToastCount())
+
+        registerInput(uri, BackupCodec.encode(incoming))
+        clickText(label(R.string.mgr_bak_import_settings))
+        registry.deliver(uri)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restore_title)).assertExists()
+        clickText(settingsRow)
+        clickText(appearanceRow)
+        composeRule.onNodeWithText(settingsRow).assertIsOff()
+        composeRule.onNodeWithText(appearanceRow).assertIsOff()
+        composeRule.onNodeWithText(sourcesRow).assertIsOn()
+        clickText(label(R.string.mgr_bak_restore_selected))
+        composeRule.waitForIdle()
+
+        assertEquals(incomingSources, CatalogStore(context).sources)
+        assertEquals(encodeSources(incomingSources), SettingsBackup.current(context).sourceConfig)
+        assertEquals(settingsBefore, SettingsBackup.current(context).settings)
+        assertEquals(appearanceBefore, SettingsBackup.current(context).appearance)
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restored)).assertExists()
+        assertFalse(journal.exists())
+        assertEquals(1, ShadowToast.shownToastCount())
+        assertEquals(label(R.string.mgr_bak_restored_toast), ShadowToast.getTextOfLatestToast())
+    }
+
+    private fun assertLargeFontEmptyAndStaleStates() {
+        val registry = FakeActivityResultRegistry()
+        setScreen(registry = registry)
+        composeRule.onNodeWithText(label(R.string.mgr_bak_contents_title)).assertExists()
+
+        val emptyUri = Uri.parse("content://com.srm.manager.test/empty-large.json")
+        registerInput(emptyUri, BackupCodec.encode(BackupDocument(createdAt = "2026-12-23T00:00:00Z")))
+        clickText(label(R.string.mgr_bak_import_settings))
+        registry.deliver(emptyUri)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restore_title)).assertExists().assertIsDisplayed()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restore_selected))
+            .assertIsNotEnabled()
+            .assertIsDisplayed()
+        for (section in listOf(
+            R.string.mgr_bak_section_settings,
+            R.string.mgr_bak_section_appearance,
+            R.string.mgr_bak_section_sources,
+            R.string.mgr_bak_section_templates,
+        )) {
+            composeRule.onNodeWithText(label(section, 0)).assertIsOff()
+        }
+        clickText(label(R.string.mgr_common_cancel))
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restore_title)).assertDoesNotExist()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restore_cancelled)).assertExists()
+        assertFalse(journal.exists())
+        assertEquals(0, ShadowToast.shownToastCount())
+
+        val prefs = AppearancePreferences(context)
+        prefs.themeMode = "system"
+        val before = SettingsBackup.current(context)
+        val incoming = before.copy(appearance = before.appearance + ("theme_mode" to "dark"))
+        val staleUri = Uri.parse("content://com.srm.manager.test/stale-large.json")
+        registerInput(staleUri, BackupCodec.encode(incoming))
+        clickText(label(R.string.mgr_bak_import_settings))
+        registry.deliver(staleUri)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restore_title)).assertExists().assertIsDisplayed()
+        prefs.themeMode = "light"
+        clickText(label(R.string.mgr_bak_restore_selected))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_stale_preview))
+            .assertExists()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restore_title)).assertDoesNotExist()
+        assertEquals("light", prefs.themeMode)
+        assertFalse(journal.exists())
+        assertEquals(0, ShadowToast.shownToastCount())
+    }
+
+    private fun outputStream(): OutputStream = ByteArrayOutputStream()
+
+    @Test
+    @Config(fontScale = 2.0f)
+    fun emptyBackupAndStaleReviewAreUsableAtLargeFontInEnglish() {
+        assertLargeFontEmptyAndStaleStates()
+    }
+
+    @Test
+    @Config(fontScale = 2.0f, qualifiers = "zh-rCN")
+    fun emptyBackupAndStaleReviewAreUsableAtLargeFontInSimplifiedChinese() {
+        assertNotEquals(SettingsBackup.STALE_PREVIEW, label(R.string.mgr_bak_stale_preview))
+        assertLargeFontEmptyAndStaleStates()
     }
 }

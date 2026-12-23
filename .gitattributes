@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Shell entry points run under WSL and must keep LF line endings on Windows checkouts.
+*.sh text eol=lf
