@@ -108,6 +108,10 @@ internal enum class SoftRestartState {
     INSTALLATION_INCOMPLETE,
     SESSION_ENDED,
     UNSUPPORTED_PROFILE,
+    READY,
+    RUNNING,
+    COMPLETE,
+    FAILED,
     NOT_IMPLEMENTED,
 }
 
@@ -126,7 +130,11 @@ internal fun ManagerSnapshot.softRestartState(): SoftRestartState = when {
     moduleError != null || moduleSessionId == null -> SoftRestartState.INSTALLATION_INCOMPLETE
     zygisk.phase == ZygiskPhase.UNSUPPORTED || zygisk.phase == ZygiskPhase.DISABLED ->
         SoftRestartState.UNSUPPORTED_PROFILE
-    else -> SoftRestartState.NOT_IMPLEMENTED
+    !softRestart.available -> SoftRestartState.NOT_IMPLEMENTED
+    softRestart.running -> SoftRestartState.RUNNING
+    softRestart.failed -> SoftRestartState.FAILED
+    softRestart.complete -> SoftRestartState.COMPLETE
+    else -> SoftRestartState.READY
 }
 
 internal sealed interface ProviderSummary {

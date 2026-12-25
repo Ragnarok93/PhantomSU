@@ -75,7 +75,10 @@ class SrmFormatTest {
                 "name=NyaZygisk author=JingMatrix%2C%20NkBe " +
                 "description=Zygote%20%22injection%22%20%3D%20ptrace " +
                 "dir=%2Fdata%2Flocal%2Ftmp%2Fsrm%2Fdb%2Fmodules%2Fzygisksu " +
-                "metamodule=0 action=1 web=1"
+                "metamodule=0 action=1 web=1 size=321 updatedAt=2026-12-25T00%3A00%3A00Z " +
+                "webuiIcon=%2Fdata%2Fadb%2Fmodules%2Fzygisksu%2Fweb.png " +
+                "actionIcon=%2Fdata%2Fadb%2Fmodules%2Fzygisksu%2Faction.png " +
+                "updateJson=https%3A%2F%2Fexample.org%2Fupdate.json"
         )
         assertNotNull(info)
         val detail = info!!
@@ -91,6 +94,11 @@ class SrmFormatTest {
         assertFalse(detail.metamodule)
         assertTrue(detail.hasAction)
         assertTrue(detail.hasWebroot)
+        assertEquals(321L, detail.sizeBytes)
+        assertEquals("2026-12-25T00:00:00Z", detail.updatedAt)
+        assertEquals("/data/adb/modules/zygisksu/web.png", detail.webuiIcon)
+        assertEquals("/data/adb/modules/zygisksu/action.png", detail.actionIcon)
+        assertEquals("https://example.org/update.json", detail.updateJson)
         val raw = SrmFormat.parseModuleInfo(
             "id=zygisksu state=enabled version=v2.7%20%28439%29 versionCode=439 " +
                 "name=NyaZygisk author=JingMatrix description=Zygote%20injection " +
@@ -322,6 +330,35 @@ class SrmFormatTest {
         assertEquals("", gone.pid)
         assertEquals(-1, gone.clientUid)
         assertEquals(2000, gone.srmUid)
+    }
+
+    @Test
+    fun softRestartStatusParsesIdleAndJobStates() {
+        val idle = SrmFormat.parseSoftRestartStatus(
+            "state=idle scope=phantom android_userspace=untouched root_session=preserved",
+        )!!
+        assertTrue(idle.available)
+        assertEquals("idle", idle.state)
+        assertFalse(idle.running)
+        val complete = SrmFormat.parseSoftRestartStatus(
+            "job=1798131294-19758 state=complete step=done ok=1 error=none scope=phantom " +
+                "android_userspace=untouched root_session=preserved detail=preflight=ok;cleanup",
+        )!!
+        assertTrue(complete.available)
+        assertEquals("1798131294-19758", complete.job)
+        assertEquals("complete", complete.state)
+        assertEquals("done", complete.step)
+        assertTrue(complete.ok)
+        assertEquals("", complete.error)
+        assertEquals("preflight=ok;cleanup", complete.detail)
+        val failed = SrmFormat.parseSoftRestartStatus(
+            "job=1 state=failed step=verify-protected ok=0 error=a protected process disappeared; restart stopped scope=phantom detail=",
+        )!!
+        assertTrue(failed.failed)
+        assertEquals("verify-protected", failed.step)
+        assertTrue(failed.error.contains("protected process"))
+        assertNull(SrmFormat.parseSoftRestartStatus(""))
+        assertNull(SrmFormat.parseSoftRestartStatus("pong uid=2000 sessions=0"))
     }
 
     @Test

@@ -1,5 +1,24 @@
 # Known issues and release blockers
 
+## Pass 36 release decision
+
+**Internal test build only; no public release.** [Parity matrix](docs/PARITY_MATRIX.md) · [Device checklist](docs/DEVICE_VALIDATION_CHECKLIST.md)
+
+- **Parity-gap assessment.** Only two of the six remaining gaps can close in userspace: the `ksud module risk` rule engine and Manager screen shortcuts (static Superuser/Modules/Settings shortcuts and dynamic module WebUI shortcuts). `ksud profile` enforcement, `ksud sepolicy` live patching and `ksud feature` kernel feature queries need kernel UAPI or exec hooks; only their storage/check parts are userspace. Android users 1+ or work profiles need multi-user backend and app support, and the backend rejects `userId != 0`. Pass 36 closes the risk engine; screen shortcuts stay a userspace follow-up.
+- **Module install risk gate.** `srmd` scans ZIP installs from the Manager and `ksud module install` with the KernelSU-Next bundled risk catalog (hash `2606fd6d…`, 6 rules, 11 patterns), using the same token boundaries, rule order and first-matching-file behavior. High and Extreme rules block the install. Low and Medium rules pause and require the Volume Down key within 5 seconds through the root executor (`getevent`), otherwise the install stops. `ksud module risk enable|disable|status` is available in the compiled `ksud` and the generated `/data/adb/ksud` wrapper and writes `<config_root>/internal.ksud.risk/persist/risk.enabled` (`true`/`false`), enabled by default. Scan errors fail closed; denials are audited.
+- **Risk-gate limits.** Matching is ASCII-only (no Unicode NFKC folding) and uses the bundled catalog only (no remote `risk.json` refresh). ZIP64, encrypted entries, unsupported compression methods, more than 4096 entries, more than 8 MiB per file and more than 256 MiB scanned total fail closed. Directory installs are not scanned. The Manager and `srm`/`ksud` install calls are not streamed, so the pause prompt and timeout text appear only after the install call returns; the 5-second Volume Down poll runs inside `srmd` while the caller waits. The root-copy fallback for ZIPs only root can read and the physical `getevent` Volume Down path were not tried on the device.
+- **Host verification.** `make -C srm test-c` passed (`test_srm` 194 checks, `test_ksud` 95, `test_risk` 88, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, `test_soft_reboot` 65, `module_install_test ok` with risk wrapper case 11b, `integration ok` with the risk daemon gate). No Kotlin changed; last local JVM/Robolectric reports remain 438 tests in 66 suites, 0 failures/errors/skipped, and lint 0 errors / 70 warnings / 9 hints. Android prebuilts were rebuilt; `:app:assembleRelease -PallowDebugSignedRelease=true` passed in 7m 21s and built `build/app/outputs/apk/release/PhantomSU-v0.1(74)-arm64-v8a-release.apk` (4,484,140 bytes; SHA-256 `d463e0e52d5277d4ba12070b2b18bca119d7c3a6d142a7dc7d96210aae5ea557`; APK Signature Scheme v2 verified, one signer `CN=Android Debug`, certificate SHA-256 `c5228023…70b8ae`, not the installed build 74 signer `77de8d0…`); packaged `srmd` (`c60e4956…`), `srm` (`4e276f10…`), `ksud` (`a7b87e94…`), `busybox` (`f60f64bc…`) and the unchanged libraries match `srm/prebuilt/android/SHA256SUMS`.
+- **Release blockers unchanged.** Production signing credentials are absent; only a debug-signed optimized test APK can be built. The S20+ keeps build 74 (`com.phantomsu.app`, versionCode 74, last update 2026-12-23 21:41:36) and its different signer; no phone command, install, reboot or settings change ran. Deployed `/data/local/tmp/srm` remains `srmd` `b17f84fd…`, `srm` `df45ce55…`; the pass-36 prebuilts were not deployed. Full Manager physical acceptance, provider recovery/rollback, directory migration verification, historical 03:14:52Z grant attribution and risk-gate checks on the device remain open. No release was published.
+
+## Pass 35 release decision
+
+**Internal test build only; no public release.** [Parity matrix](docs/PARITY_MATRIX.md) · [Device checklist](docs/DEVICE_VALIDATION_CHECKLIST.md)
+
+- **Parity batch solved on host.** The uncommitted tree adds `actionIcon` and `webuiIcon` support from `module.prop` through `srm moduleinfo`, Manager cards and shortcut creation; `updateJson` update checks with bounded public-HTTPS transfers, release notes and install only after the shared package review; single-metamodule install enforcement, `metauninstall.sh` removal hook and `module.prop.orig` preservation after Zygisk installs; `ksud module config` (persistent/temporary values, `--stdin`, `--internal`, limits); scoped PhantomSU soft restart; module WebUI `createShortcut()` and `fileOutputStream()`; and the armv7 `libexecshim32.so` for 32-bit Zygisk preload. No update is applied without explicit confirmation.
+- **Remaining parity limits.** `ksud module risk enable|disable|status` and install-time rule scanning are not implemented; Manager package review gives structural and risk labels only. `ksud profile`, `ksud sepolicy` and `ksud feature` map to kernel-backed KernelSU-Next commands with no direct equivalent in this late-load backend; PhantomSU keeps its own jailbreak policy/SELinux commands and template review. Manager screen shortcuts and Android users 1+ or work profiles remain unsupported.
+- **Host verification.** `make -C srm test-c` passed (`test_srm` 194 checks, `test_ksud` 86, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, `test_soft_reboot` 65, `integration ok`, including `moduleinfo` icons/`updateJson` and `ksud module config`). Local JVM/Robolectric reports: 438 tests in 66 suites, 0 failures/errors/skipped; lint 0 errors / 70 warnings / 9 hints (same counts as the pass-34 baseline); `:app:compileReleaseKotlin` passed; `:app:assembleRelease -PallowDebugSignedRelease=true` passed in 8m 6s and built `build/app/outputs/apk/release/PhantomSU-v0.1(74)-arm64-v8a-release.apk` (4,473,472 bytes; SHA-256 `9f7568a73b27e4ad168ef57766d3f4636b62a971e86630b215c56007d9971eb8`; APK Signature Scheme v2 verified, one signer `CN=Android Debug`, certificate SHA-256 `c5228023…70b8ae`); packaged `srmd` (`5e56d8a3…`), `srm` (`f96033fe…`), `ksud` (`cf526e6e…`) and `libexecshim32.so` (`952ac21c…`) match `srm/prebuilt/android/SHA256SUMS`.
+- **Release blockers unchanged.** Production signing credentials are absent; only a debug-signed optimized test APK can be built. The S20+ runs build 74 (`com.phantomsu.app`, versionCode 74, last update 2026-12-23 21:41:36) with a signer different from the local debug key, so a local test APK cannot update it in place. Full Manager physical acceptance, provider recovery/rollback, directory migration verification, historical 03:14:52Z grant attribution and the new UI/device checks (module icons, `updateJson` updates, module config, soft restart) remain open. No release was published.
+
 ## Pass 34 release decision
 
 **Internal only.** [Evidence and checks](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass34.md) · [Device checklist](docs/DEVICE_VALIDATION_CHECKLIST.md)
@@ -354,11 +373,17 @@ It is not a release announcement.
 - **Users and work profiles.** Only Android user 0 is supported. Other users and
   work profiles are reported unsupported; backend enforcement is not added.
 - **Power menu.** Android userspace reboot is accurately reported unavailable
-  on a normal install because `REBOOT` is not granted. KernelSU-Next soft
-  restart is tracked separately and reports distinct unavailable reasons
-  (including `NOT_IMPLEMENTED`, Shizuku unavailable, permission missing,
-  incomplete installation, service unavailable, session ended and unsupported
-  profile); no full reboot is substituted.
+  on a normal install because `REBOOT` is not granted. KernelSU-Next emulated
+  soft restart is implemented in the uncommitted tree for PhantomSU modules and
+  module services only, with separate dependency reasons (`NOT_IMPLEMENTED`,
+  Shizuku unavailable, permission missing, incomplete installation, service
+  unavailable, session ended, unsupported profile); no full reboot is
+  substituted. Host tests and an isolated fake-tree probe on `SM-G986U1` (two
+  cycles) verified cleanup hooks, guarded `stop`/`reboot`/`setprop` refusal,
+  tracked cgroup cleanup, pending removal, service replacement, and unchanged
+  protected PIDs, boot ID and real module hashes. The Manager button,
+  confirmation dialog and status display were host-tested only; the APK was not
+  installed or clicked on the device, and real modules were not restarted.
 - **Zygisk fresh start is device-verified; supervisor remains open.** On the
   fourth-pass artifact, stop then fresh start of Zygisk Next made Zygote
   restart from PID 22466 to 15748 and kept `overlay=on app_su=on`; real Termux

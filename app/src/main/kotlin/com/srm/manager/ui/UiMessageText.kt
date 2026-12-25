@@ -44,6 +44,7 @@ private fun operationLabel(operation: ManagerOperation): String = when (operatio
     is ManagerOperation.Zygisk -> stringResource(
         if (operation.start) R.string.mgr_op_zygisk_start else R.string.mgr_op_zygisk_stop,
     )
+    ManagerOperation.SoftRestart -> stringResource(R.string.mgr_op_soft_restart)
     is ManagerOperation.Umount -> stringResource(R.string.mgr_op_umount, operation.pkg)
     is ManagerOperation.Mount -> stringResource(R.string.mgr_op_mount, operation.pkg)
     is ManagerOperation.Enable -> stringResource(R.string.mgr_op_enable, operation.moduleId)

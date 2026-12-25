@@ -198,6 +198,21 @@ language switch persisted but most labels stayed English (D3, open). Font scale
 Device test files were removed from Downloads; no grants, policy or modules were
 changed. Full checklist items not covered here remain open.
 
+Scoped soft-restart result (uncommitted tree, host tests plus isolated device probe):
+`make -C srm test-c` passed (`test_soft_reboot` 39 checks, `test_ksud` 86 checks,
+`integration.sh` soft-reboot status/dry-run/refusal section). On `SM-G986U1` a
+candidate `srmd` ran with an isolated fake ADB/modules tree and fake cgroup
+`/sys/fs/cgroup/srm-soft-probe`; two soft-restart cycles ran cleanup hooks,
+refused `stop`/`reboot`/`setprop` through guard stubs, stopped old probe
+daemons, applied a pending removal in the first cycle, reloaded all module
+stages and replaced the probe daemon. Protected PIDs (`1`, `784`, real `srmd`
+`3630`, zygotes `27516`/`27517`, `system_server` `27858`, `zn-nsdaemon-zygote`
+`27851`), boot ID `12de1927-70bf-4ac7-9369-fd68154417ac` and SHA-256 hashes of
+the six real `module.prop` files were unchanged. The probe tree, cgroup and
+candidate daemon were removed. Manager button/confirmation/status was host
+tested only and was not installed or clicked on the device; real modules were
+not restarted.
+
 Tenth-pass result (host only, no device install): `make -C srm test-c` passed;
 302 unit tests in 49 suites passed with 0 failures; lint 0 errors/41 warnings/
 8 hints; `:app:testDebugUnitTest :app:lintDebug :app:compileReleaseKotlin
@@ -481,3 +496,16 @@ was changed to `0770` with daemon group; existing phone directories remain
 ## Pass 19 note (2026-12-23)
 
 - Compose host smoke + retry tests pass under Robolectric API 33. CI matrix validated locally. Full assemble blocked by missing NDK/Rust. See FINDINGS-pass19.md.
+
+## Pass 36 note (2026-12-25)
+
+- No phone command, install, reboot or settings change. The S20+ keeps build 74 (`com.phantomsu.app`, versionCode 74, last update 2026-12-23 21:41:36) with a signer different from the local debug key. Deployed `/data/local/tmp/srm` is unchanged: `srmd` `b17f84fd...`, `srm` `df45ce55...`, `ksud` `cf526e6e...`, `libexecshim32.so` `952ac21c...`. The pass-36 prebuilts (`srmd` `c60e4956...`, `srm` `4e276f10...`, `ksud` `a7b87e94...`, `busybox` `f60f64bc...`) were not deployed.
+- Host verification: `make -C srm test-c` passed (`test_srm` 194 checks, `test_ksud` 95, `test_risk` 88, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, `test_soft_reboot` 65, `module_install_test ok`, `integration ok` including the risk gate). No Kotlin changed; last local JVM/Robolectric reports remain 438 tests in 66 suites (0 failures/errors/skipped) and lint 0 errors / 70 warnings / 9 hints. `:app:assembleRelease -PallowDebugSignedRelease=true` passed in 7m 21s and built `build/app/outputs/apk/release/PhantomSU-v0.1(74)-arm64-v8a-release.apk` (4,484,140 bytes, SHA-256 `d463e0e5…e5ea557`), v2-signed with one signer, `CN=Android Debug`, cert `c5228023…70b8ae` (not the installed build 74 signer). Packaged hashes match `srm/prebuilt/android/SHA256SUMS`.
+- New device checks open: physical Volume Down confirmation for a Low/Medium ZIP (with the 5-second timeout path) from the Manager and `ksud module install`; High/Extreme block display in the Manager; root-copy fallback for a ZIP only root can read; and `ksud module risk` on the deployed harness. Manager screen shortcuts, `ksud profile`, `ksud sepolicy`, `ksud feature` and Android users 1+ stay open (profile/sepolicy/feature need kernel hooks; users 1+ need multi-user backend support).
+
+## Pass 35 note (2026-12-25)
+
+- No phone install or settings change. The S20+ keeps build 74 (`com.phantomsu.app`, versionCode 74, last update 2026-12-23 21:41:36); its signer differs from the local debug keystore, so local test APKs cannot update it in place.
+- Deployed harness `/data/local/tmp/srm`: `srmd` `b17f84fd...`, `srm` `df45ce55...`, `ksud` `cf526e6e...`, `libexecshim32.so` `952ac21c...`. The rebuilt prebuilts for this pass (`srmd` `5e56d8a3...`, `srm` `f96033fe...`) were not deployed.
+- Host verification: `make -C srm test-c` passed (`test_srm` 194 checks, `test_ksud` 86, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, `test_soft_reboot` 65, integration ok). Manager JVM/Robolectric: 438 tests in 66 suites, 0 failures/errors/skipped; lint 0 errors / 70 warnings / 9 hints; `:app:compileReleaseKotlin` passed; `:app:assembleRelease -PallowDebugSignedRelease=true` passed in 8m 6s and built `build/app/outputs/apk/release/PhantomSU-v0.1(74)-arm64-v8a-release.apk` (4,473,472 bytes, SHA-256 `9f7568a7…971eb8`), v2-signed with one signer, `CN=Android Debug`, cert SHA-256 `c5228023…70b8ae` (not the installed build 74 signer `77de8d0…`). Packaged `srmd` (`5e56d8a3…`), `srm` (`f96033fe…`), `ksud` (`cf526e6e…`) and `libexecshim32.so` (`952ac21c…`) match `srm/prebuilt/android/SHA256SUMS`.
+- New device checks still open: module card updates from `actionIcon`/`webuiIcon`; shortcut pinning with a module icon; `updateJson` badge, release notes, reviewed update install and failure states on a real module; `ksud module config` from inside a module and `--internal`; single-metamodule refusal and `metauninstall.sh` during a real removal; Manager Diagnostics soft restart on real modules; and a live 32-bit Zygisk app check on the newly built shim (the prior shim was checked on the S20+).

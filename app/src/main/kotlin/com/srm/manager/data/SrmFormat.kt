@@ -49,6 +49,12 @@ data class ModuleDetail(
     val sizeBytes: Long? = null,
     /** Optional backend-reported last update timestamp. */
     val updatedAt: String = "",
+    /** Resolved absolute webuiIcon path from module.prop, or empty. */
+    val webuiIcon: String = "",
+    /** Resolved absolute actionIcon path from module.prop, or empty. */
+    val actionIcon: String = "",
+    /** Module-proxied module.prop updateJson URL, or empty. */
+    val updateJson: String = "",
 ) {
     val isZygisk: Boolean get() = hasZygisk || zygisk || zygiskProvider || isZygiskProvider
     val isZygiskLegacyProvider: Boolean get() = hasZygiskLegacy || zygiskLegacy || isZygiskLegacy
@@ -201,6 +207,9 @@ object SrmFormat {
             isZygiskLegacy = fields["zygisk_legacy"] == "1",
             sizeBytes = fields["size"]?.toLongOrNull()?.takeIf { it >= 0L },
             updatedAt = decoded("updatedAt"),
+            webuiIcon = decoded("webuiIcon"),
+            actionIcon = decoded("actionIcon"),
+            updateJson = decoded("updateJson"),
         )
     }
 
@@ -433,6 +442,34 @@ object SrmFormat {
             zygiskProviders = value("zygisk_providers"),
             zygiskLegacy = value("zygisk_legacy"),
             zygiskConflict = fields["zygisk_conflict"] == "1",
+        )
+    }
+
+    /**
+     * Parses `srm soft-reboot status`: `job=... state=complete step=done ok=1
+     * error=none scope=phantom ... detail=...`, or the idle form
+     * `state=idle scope=phantom android_userspace=untouched root_session=preserved`.
+     * Returns null for an empty or unrelated reply.
+     */
+    fun parseSoftRestartStatus(text: String): SoftRestartStatus? {
+        val t = text.trim().lineSequence().firstOrNull()?.trim().orEmpty()
+        if (t.isEmpty()) return null
+        val fields = Regex("""(?:^|\s)([A-Za-z_]+)=(\S*)""").findAll(t)
+            .associate { it.groupValues[1] to it.groupValues[2] }
+        val state = fields["state"]?.takeIf { it.isNotEmpty() } ?: return null
+        val detail = t.substringAfter(" detail=", "").trim()
+        val errorRaw = Regex("""(?:^|\s)error=(.*?)(?=\s+scope=\S+|$)""").find(t)
+            ?.groupValues?.get(1)?.trim().orEmpty()
+        val error = if (errorRaw == "-" || errorRaw == "none") "" else errorRaw
+        fun value(key: String): String = fields[key]?.takeUnless { it == "-" || it == "none" } ?: ""
+        return SoftRestartStatus(
+            available = fields["scope"] == "phantom" || fields.containsKey("job") || state == "idle",
+            job = value("job"),
+            state = state,
+            step = value("step"),
+            ok = fields["ok"] == "1",
+            error = error,
+            detail = detail,
         )
     }
 

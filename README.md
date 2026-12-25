@@ -19,7 +19,7 @@ drives the root service.
 
 ## Status
 
-**Internal test builds only.** The last observed phone installation was build 45 on one Galaxy S20+ (SM-G986U1, Android 13, user 0). Pass 31 verified the Manager lock lifecycle on the host. Pass 32 changes how diagnostics are shared. Neither pass installed that source on the phone.
+**Internal test builds only.** The S20+ (SM-G986U1, Android 13, user 0) runs build 74 (`com.phantomsu.app`, versionCode 74, last update 2026-12-23 21:41:36). Local debug builds use a different key and cannot update it in place. Pass 36 adds the module install risk gate with host verification only; no new APK was installed and the rebuilt harness was not deployed. A debug-signed R8 test APK was built on the host (`build/app/outputs/apk/release/PhantomSU-v0.1(74)-arm64-v8a-release.apk`, 4,484,140 bytes, SHA-256 `d463e0e5…e5ea557`).
 
 | Area | What the evidence supports |
 | --- | --- |
@@ -33,6 +33,10 @@ drives the root service.
 See [known issues](KNOWN_ISSUES.md), [supported devices](SUPPORTED_DEVICES.md), [recovery](RECOVERY.md) and the [parity matrix](docs/PARITY_MATRIX.md). Older measurements are archived in [pass 10](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass10.md) and [pass 11](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass11.md).
 
 **Manager features.** Settings backups support preview, selective restore and recovery after a failed write. Backups exclude authorizations and module inventory. The Manager also includes permission templates, repository search and offline cache indicators, update review, audit filters, navigation choices and Chinese localization. For what has been exercised on a phone, see the [device checklist](docs/DEVICE_VALIDATION_CHECKLIST.md).
+
+**Module install risk gate (pass 36).** `srmd` scans ZIP installs from the Manager and `ksud module install` with the bundled KernelSU-Next risk catalog (6 rules, 11 patterns): High/Extreme installs are blocked; Low/Medium installs pause for the Volume Down key within 5 seconds, otherwise they stop. `ksud module risk enable|disable|status` (compiled binary and `/data/adb/ksud` wrapper) controls the setting, which defaults to enabled. Limits: ASCII-only matching (no Unicode NFKC), bundled catalog only (no remote `risk.json` refresh), ZIP64/encrypted/unsupported compression/too many entries/oversize scans fail closed, directory installs are not scanned, and output is not streamed so the pause prompt appears only after the install call returns. Host tests pass; the path was not tried on the device. Of the six remaining KernelSU-Next gaps, this rule engine and Manager screen shortcuts are userspace-closable; `ksud profile`, `ksud sepolicy`, `ksud feature` and Android users 1+ need kernel or multi-user backend support. See [PARITY_MATRIX.md](docs/PARITY_MATRIX.md).
+
+**Jailbreak Mode module parity.** The uncommitted tree adds KernelSU-Next module behavior: `actionIcon` and `webuiIcon` are resolved inside the module directory for module cards, shortcut pinning and WebUI `moduleInfo()`; `updateJson` checks advertise newer releases, show release notes and install only after the shared package review; one metamodule may be installed at a time, the active metamodule's `metauninstall.sh` runs before a regular module is removed, and Zygisk installs keep `module.prop.orig`; `ksud module config` supports persistent/temporary values, `--stdin` and `--internal` with size and entry limits; 32-bit Zygisk preload uses the armv7 `libexecshim32.so`. Module WebUI JavaScript also gains `createShortcut()` and `fileOutputStream()`. Host checks pass; the new Manager UI was not installed or clicked on the device.
 
 ### Historical device results
 
@@ -232,8 +236,13 @@ because the chain does not: `srmd` only runs with a live uid-0 client.
 - **Power menu.** Android userspace reboot is offered only when the platform
   reports support and the privileged `REBOOT` permission is granted; PhantomSU
   is not a system app, so this is unavailable in normal installs. KernelSU-Next
-  emulated soft restart is not implemented by this backend. No full reboot is
-  substituted.
+  emulated soft restart is scoped to PhantomSU: Manager → Diagnostics offers it
+  with confirmation and status, and `srm soft-reboot [status|dry-run]` plus
+  `ksud soft-reboot [--dry-run|--status]` expose the same job. Cleanup hooks run
+  with guard stubs; only tracked cgroup processes are stopped, pending removals
+  are applied, and module stages reload without restarting Android, zygote,
+  `system_server` or the root session. Verified by host tests and an isolated
+  probe tree; real modules were not restarted. No full reboot is substituted.
 - **App-facing `su` is not the same as a saved policy rule.** The Superuser screen reports that `/system/bin/su` is not mounted while jailbreak overlay is off; apps that call `su` report that `su` is missing. With overlay on, loopback TCP transport, a permissive app domain and an explicit allow rule, Termux returns a real uid-0 shell on the target build (fifth pass). Without an allow rule the request times out. A saved grant only records policy. Packages sharing an Android UID share provider root checks: the review dialog discloses the whole-UID scope and does not claim package isolation.
 - **Shizuku is a hard dependency.** No Shizuku, no transport, no Manager.
 - **A thawed chain is powerful.** While it is armed, the uid-0 client can run

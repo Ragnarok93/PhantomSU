@@ -6,6 +6,7 @@ import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.ModuleInfo
 import com.srm.manager.data.PolicyRule
 import com.srm.manager.data.ServiceState
+import com.srm.manager.data.SoftRestartStatus
 import com.srm.manager.data.SrmFormat
 import com.srm.manager.data.ZygiskPhase
 import com.srm.manager.data.ZygiskState
@@ -151,6 +152,14 @@ class ManagerPresentationTest {
             base.copy(zygisk = ZygiskState(phase = ZygiskPhase.UNSUPPORTED)).softRestartState())
         val ready = base.copy(zygisk = ZygiskState(phase = ZygiskPhase.READY))
         assertEquals(SoftRestartState.NOT_IMPLEMENTED, ready.softRestartState())
+        val status = SoftRestartStatus(available = true, state = "idle")
+        assertEquals(SoftRestartState.READY, ready.copy(softRestart = status).softRestartState())
+        assertEquals(SoftRestartState.RUNNING,
+            ready.copy(softRestart = status.copy(state = "running", step = "cleanup")).softRestartState())
+        assertEquals(SoftRestartState.COMPLETE,
+            ready.copy(softRestart = status.copy(state = "complete", ok = true)).softRestartState())
+        assertEquals(SoftRestartState.FAILED,
+            ready.copy(softRestart = status.copy(state = "failed", error = "verify-protected")).softRestartState())
     }
 
     @Test fun distinguishesMissingInventoryFromEmptyInventory() {

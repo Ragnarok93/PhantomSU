@@ -9,6 +9,8 @@
  */
 #include "srm.h"
 #include "zygisk.h"
+#include "soft_reboot.h"
+#include "risk.h"
 
 #define _GNU_SOURCE 1
 #include <ctype.h>
@@ -51,13 +53,34 @@ static int g_tcp_port = -1;
 static int g_mount_modules = 1;
 static const char *g_boot_hook = NULL;   /* --boot-hook SCRIPT: run at startup through the root executor */
 static const char *g_boot_pfd = "/data/adb/post-fs-data.d";  /* --boot-pfd DIR */
+static char g_soft_adb[SRM_PATH_MAX] = "/data/adb";
+static char g_soft_cgroup[SRM_PATH_MAX] = "/sys/fs/cgroup/ksu_modules";
+static pthread_mutex_t g_soft_lock = PTHREAD_MUTEX_INITIALIZER;
+struct soft_job_state {
+    int active;
+    int done;
+    int ok;
+    char id[32];
+    char state[24];
+    char step[64];
+    char error[256];
+    char detail[1024];
+    time_t started;
+    time_t updated;
+};
+static struct soft_job_state g_soft_job;
 static int g_zygisk_poll = 5;      /* --zygisk-poll SEC; 0 disables supervision */
 static int g_zygisk_wait_ms = 10000; /* start confirmation window */
 static int jb_helper_path(char *out, size_t cap);
 static int jb_su_path(char *out, size_t cap);
 static int jb_install_script_path(char *out, size_t cap);
 static int jb_exec_shim_path(char *out, size_t cap);
+static int jb_exec_shim32_path(char *out, size_t cap);
 static int jb_tool_path(const char *name, const char *fallback, char *out, size_t cap);
+static int zygisk_probe_provider(const struct zygisk_provider *p,
+                                 struct zygisk_provider_status *out,
+                                 char *err, size_t errlen);
+static int zygisk_znext_start(const struct zygisk_provider *p, char *err, size_t errlen);
 static int g_ttl = SRM_DEFAULT_TTL;
 static int g_req_timeout = SRM_DEFAULT_REQUEST_TIMEOUT;  /* --request-timeout SEC */
 static uint32_t g_next_session = 1;
@@ -888,14 +911,27 @@ static void build_child_cmd(const char *command, int as_su, char *out, size_t ca
      * commands can run /data helpers and module binaries despite DEFEX
      * SafePlace (see src/exec_shim.c). Unprivileged host tests skip this. */
     char wrapped[SRM_MAX_LINE * 4];
-    char shim[SRM_PATH_MAX];
+    char shim[SRM_PATH_MAX], shim32[SRM_PATH_MAX];
     if (jb_exec_shim_path(shim, sizeof(shim)) == 0 && access(shim, R_OK) == 0) {
         size_t wo = (size_t)snprintf(wrapped, sizeof(wrapped),
-            "export JB_EXEC_SHIM=1; export LD_PRELOAD=");
-        if (wo < sizeof(wrapped) && append_sq(wrapped, sizeof(wrapped), &wo, shim) == 0 &&
-            append_lit(wrapped, sizeof(wrapped), &wo, "; exec /system/bin/sh -c ") == 0 &&
-            append_sq(wrapped, sizeof(wrapped), &wo, cmd) == 0)
-            cmd = wrapped;
+            "export JB_EXEC_SHIM=1; export SRM_EXECSHIM=");
+        int ok = wo < sizeof(wrapped) &&
+                 append_sq(wrapped, sizeof(wrapped), &wo, shim) == 0;
+        if (ok) {
+            if (jb_exec_shim32_path(shim32, sizeof(shim32)) == 0 &&
+                access(shim32, R_OK) == 0) {
+                ok = append_lit(wrapped, sizeof(wrapped), &wo, "; export SRM_EXECSHIM32=") == 0 &&
+                     append_sq(wrapped, sizeof(wrapped), &wo, shim32) == 0;
+            } else {
+                ok = append_lit(wrapped, sizeof(wrapped), &wo, "; unset SRM_EXECSHIM32") == 0;
+            }
+        }
+        if (ok)
+            ok = append_lit(wrapped, sizeof(wrapped), &wo, "; export LD_PRELOAD=") == 0 &&
+                 append_sq(wrapped, sizeof(wrapped), &wo, shim) == 0 &&
+                 append_lit(wrapped, sizeof(wrapped), &wo, "; exec /system/bin/sh -c ") == 0 &&
+                 append_sq(wrapped, sizeof(wrapped), &wo, cmd) == 0;
+        if (ok) cmd = wrapped;
     }
     /* App-facing su commands and module action/boot-stage shells enter the
      * permissive su domain before running their shell. The helper is loaded into
@@ -1142,6 +1178,122 @@ static int spawn_capture(const char *command, char *out, size_t cap) {
     return spawn_capture_ex(command, out, cap, 0);
 }
 
+/* ---- module install risk gate -----------------------------------------
+ * KernelSU-Next pauses Low/Medium installs until the volume-down key is read
+ * within 5 seconds, and blocks High/Extreme installs. The scan and decision
+ * are in userspace (risk.c). The command runs through the same root executor
+ * as a session shell so getevent can read the input device at uid 0. */
+/* The srm client and Manager read one response line, so multi-line risk
+ * notices travel as one line with \n escapes; the client decodes install
+ * replies back to real newlines. */
+static void risk_escape_newlines(const char *in, char *out, size_t cap) {
+    size_t o = 0;
+    if (!out || cap == 0) return;
+    for (const char *p = in ? in : ""; *p && o + 1 < cap; p++) {
+        if (*p == '\n') {
+            if (o + 2 >= cap) break;
+            out[o++] = '\\';
+            out[o++] = 'n';
+        } else {
+            out[o++] = *p;
+        }
+    }
+    out[o] = 0;
+}
+
+static int risk_confirm_volume_down(void) {
+    const char *hook = getenv("SRM_RISK_VOLUME_CMD");
+    const char *cmd = (hook && *hook)
+        ? hook
+        : "timeout 5 /system/bin/getevent -ql 2>/dev/null | grep -q 'KEY_VOLUMEDOWN'";
+    char out[64] = {0};
+    int rc = spawn_capture(cmd, out, sizeof(out));
+    return rc == 0;
+}
+
+/* Scans the module ZIP as the daemon. If the daemon cannot open it (for
+ * example a file only root can read), copies it into <db> through the root
+ * executor, scans the copy and removes it again. */
+static int risk_scan_install_zip(const char *zip, struct srm_risk_match *m,
+                                 char *err, size_t errlen) {
+    int rc = srm_risk_scan_zip(zip, m, err, errlen);
+    if (rc >= 0 || !g_root_exec || !err || strncmp(err, "cannot open", 11) != 0)
+        return rc;
+    char copy[SRM_PATH_MAX], qsrc[SRM_PATH_MAX * 2], qcopy[SRM_PATH_MAX * 2];
+    snprintf(copy, sizeof(copy), "%s/risk-scan-%d.zip", g_paths.db, (int)getpid());
+    sh_quote(zip, qsrc, sizeof(qsrc));
+    sh_quote(copy, qcopy, sizeof(qcopy));
+    char cmd[SRM_PATH_MAX * 4 + 64];
+    int n = snprintf(cmd, sizeof(cmd), "cp %s %s && chmod 0644 %s", qsrc, qcopy, qcopy);
+    if (n < 0 || (size_t)n >= sizeof(cmd))
+        return rc;
+    char log[256] = {0};
+    if (spawn_capture(cmd, log, sizeof(log)) != 0)
+        return rc; /* keep the original open error */
+    int rc2 = srm_risk_scan_zip(copy, m, err, errlen);
+    char rmcmd[SRM_PATH_MAX * 2 + 32];
+    snprintf(rmcmd, sizeof(rmcmd), "rm -f %s", qcopy);
+    char rmlog[64] = {0};
+    (void)spawn_capture(rmcmd, rmlog, sizeof(rmlog));
+    (void)unlink(copy);
+    return rc2;
+}
+
+/* Sends a risk denial: audits the detail, escapes newlines and replies. */
+static void risk_deny(int fd, uid_t peer, const char *detail, const char *body) {
+    char escaped[SRM_MAX_LINE];
+    (void)srm_audit(g_paths.audit, peer, 0, "module-install", "deny", detail);
+    risk_escape_newlines(body, escaped, sizeof(escaped));
+    reply(fd, "ERR", "%s", escaped);
+}
+
+static void risk_audit_detail(char *out, size_t cap, const char *what,
+                              const struct srm_risk_match *rm) {
+    snprintf(out, cap, "risk %s severity=%s reason=%s", what,
+             srm_risk_severity_name(rm->severity), rm->reason ? rm->reason : "");
+}
+
+/* Applies the risk gate to one ZIP install. Returns 1 to continue, or 0 when
+ * the reply has already been sent (blocked, timed out or scan error). */
+static int risk_gate_zip(int fd, uid_t peer, const char *zip, char *pause_text,
+                         size_t pause_cap, int *confirmed) {
+    *confirmed = 0;
+    struct srm_risk_match rm;
+    char err[160] = {0};
+    int rc = risk_scan_install_zip(zip, &rm, err, sizeof(err));
+    if (rc < 0) {
+        char det[320], msg[512];
+        snprintf(det, sizeof(det), "risk scan failed: %s",
+                 err[0] ? err : "unknown error");
+        snprintf(msg, sizeof(msg), "Risk scan failed: %s",
+                 err[0] ? err : "cannot scan zip");
+        risk_deny(fd, peer, det, msg);
+        return 0;
+    }
+    if (rc == 0) return 1;
+
+    char det[320];
+    if (rm.severity == SRM_RISK_HIGH || rm.severity == SRM_RISK_EXTREME) {
+        char msg[1024];
+        srm_risk_block_message(msg, sizeof(msg), &rm);
+        risk_audit_detail(det, sizeof(det), "blocked", &rm);
+        risk_deny(fd, peer, det, msg);
+        return 0;
+    }
+
+    srm_risk_pause_message(pause_text, pause_cap, &rm);
+    if (!risk_confirm_volume_down()) {
+        char tmsg[512], combined[2048];
+        srm_risk_timeout_message(tmsg, sizeof(tmsg));
+        snprintf(combined, sizeof(combined), "%s%s", pause_text, tmsg);
+        risk_audit_detail(det, sizeof(det), "timeout", &rm);
+        risk_deny(fd, peer, det, combined);
+        return 0;
+    }
+    *confirmed = 1;
+    return 1;
+}
+
 /* ---- privileged module install -----------------------------------------
  * The copy, chmod and rename are done by the process that actually holds the
  * privilege: the root executor's uid-0 child, not this daemon (uid 2000,
@@ -1255,20 +1407,58 @@ static int priv_module_remove(const char *id, char *log, size_t logcap,
         if (err && errlen) snprintf(err, errlen, "module not installed");
         return -1;
     }
-    char qd[SRM_PATH_MAX * 2], qid[SRM_ID_MAX * 2], cmd[SRM_MAX_LINE * 2];
+    char qd[SRM_PATH_MAX * 2], qid[SRM_ID_MAX * 2], cmd[SRM_MAX_LINE * 3];
+    char qmeta[SRM_PATH_MAX * 2] = {0}, qmetaid[SRM_ID_MAX * 2] = {0}, qscript[SRM_PATH_MAX * 2] = {0};
+    char cfg_root[SRM_PATH_MAX], cfg_dir[SRM_PATH_MAX], qcfg[SRM_PATH_MAX * 2] = {0};
+    int is_meta = srm_module_is_metamodule(dest);
+    char meta_id[SRM_ID_MAX] = {0}, meta_script[SRM_PATH_MAX] = {0};
+    int has_meta_hook = srm_module_removal_hook(g_paths.modules, id, meta_id,
+                                                sizeof(meta_id), meta_script,
+                                                sizeof(meta_script)) == 1;
+    if (has_meta_hook) {
+        char mdir[SRM_PATH_MAX];
+        snprintf(mdir, sizeof(mdir), "%s/%s", g_paths.modules, meta_id);
+        sh_quote(mdir, qmeta, sizeof(qmeta));
+        sh_quote(meta_id, qmetaid, sizeof(qmetaid));
+        sh_quote(meta_script, qscript, sizeof(qscript));
+    }
+    if (srm_module_config_root(g_paths.modules, cfg_root, sizeof(cfg_root)) == 0) {
+        snprintf(cfg_dir, sizeof(cfg_dir), "%s/%s", cfg_root, id);
+        sh_quote(cfg_dir, qcfg, sizeof(qcfg));
+    }
     sh_quote(dest, qd, sizeof(qd));
     sh_quote(id, qid, sizeof(qid));
+    char pre[SRM_MAX_LINE * 2] = "";
+    size_t poff = 0;
+    if (has_meta_hook) {
+        int m = snprintf(pre + poff, sizeof(pre) - poff,
+            "( cd %s && KSU=true KSU_LATE_LOAD=1 KSU_RUNTIME_MODE=late-load "
+            "KSU_MODULE=%s MODULE_ID=%s MODPATH=%s KSU_VER=3.3.1 KSU_VER_CODE=33000 "
+            "KSU_KERNEL_VER_CODE=33000 KSU_UAPI_VER=2 ASH_STANDALONE=1 sh %s ) 2>&1; "
+            "mc=$?; echo \"STEP metauninstall rc=$mc\"; ",
+            qmeta, qmetaid, qid, qmeta, qscript);
+        if (m > 0 && poff + (size_t)m < sizeof(pre)) poff += (size_t)m;
+    }
+    if (is_meta) {
+        int m = snprintf(pre + poff, sizeof(pre) - poff,
+            "if [ -L /data/adb/metamodule ]; then t=$(readlink /data/adb/metamodule 2>/dev/null); "
+            "case \"${t%%/}\" in */%s) rm -f /data/adb/metamodule; "
+            "echo \"STEP metamodule-symlink removed\";; esac; fi; ",
+            id);
+        if (m > 0 && poff + (size_t)m < sizeof(pre)) poff += (size_t)m;
+    }
     int n = snprintf(cmd, sizeof(cmd),
         "st=0; "
         "echo \"STEP begin uid=$(id -u) cap=$(grep CapEff /proc/self/status) ctx=$(cat /proc/self/attr/current)\"; "
+        "%s"
         "[ -f %s/uninstall.sh ] && { "
         "( cd %s && KSU=true KSU_LATE_LOAD=1 KSU_RUNTIME_MODE=late-load KSU_MODULE=%s MODPATH=%s "
         "KSU_VER=3.3.1 KSU_VER_CODE=33000 KSU_KERNEL_VER_CODE=33000 KSU_UAPI_VER=2 "
         "ASH_STANDALONE=1 sh %s/uninstall.sh ) 2>&1; uc=$?; echo \"STEP uninstall rc=$uc\"; }; "
-        "rm -rf %s; c=$?; [ $c -eq 0 ] || st=1; echo \"STEP rm rc=$c uid=$(id -u)\"; "
+        "rm -rf %s %s; c=$?; [ $c -eq 0 ] || st=1; echo \"STEP rm rc=$c uid=$(id -u)\"; "
         "[ -e %s ] && { st=1; echo \"STEP still-present\"; }; "
         "echo \"STEP done st=$st\"; exit $st",
-        qd, qd, qid, qd, qd, qd, qd);
+        pre, qd, qd, qid, qd, qd, qd, qcfg, qd);
     if (n < 0 || (size_t)n >= sizeof(cmd)) {
         if (err && errlen) snprintf(err, errlen, "remove command too long");
         return -1;
@@ -1434,18 +1624,39 @@ static int priv_selinux_set(int value, char *log, size_t logcap,
 /* Completes deferred removals in the same child, for the same ownership
  * reason. A module stays listed only when its tree is still on disk. */
 static int priv_module_remove_pending(char *log, size_t logcap) {
-    char qm[SRM_PATH_MAX * 2], cmd[SRM_MAX_LINE * 2];
+    char qm[SRM_PATH_MAX * 2], cmd[SRM_MAX_LINE * 4];
+    char cfg_root[SRM_PATH_MAX], qcfg[SRM_PATH_MAX * 2] = {0};
     sh_quote(g_paths.modules, qm, sizeof(qm));
+    if (srm_module_config_root(g_paths.modules, cfg_root, sizeof(cfg_root)) == 0)
+        sh_quote(cfg_root, qcfg, sizeof(qcfg));
     int n = snprintf(cmd, sizeof(cmd),
         "st=0; "
+        "is_meta() { [ -f \"$1/metamount.sh\" ] && return 0; [ -f \"$1/module.prop\" ] || return 1; "
+        "mm=$(grep -i '^[ \\t]*metamodule[ \\t]*=' \"$1/module.prop\" 2>/dev/null | head -n 1 | cut -d= -f2- | tr -d ' \\t\\r\\\"'); "
+        "case \"$mm\" in 1|true|TRUE|True) return 0;; esac; return 1; }; "
+        "meta_dir=; mp=$(readlink /data/adb/metamodule 2>/dev/null); "
+        "if [ -n \"$mp\" ] && [ -d \"$mp\" ] && [ ! -e \"$mp/disable\" ]; then meta_dir=$mp; else "
+        "for md in %s/*; do [ -d \"$md\" ] || continue; [ -e \"$md/disable\" ] && continue; "
+        "if is_meta \"$md\"; then meta_dir=$md; break; fi; done; fi; "
         "for d in %s/*; do [ -f \"$d/remove\" ] || continue; id=${d##*/}; "
+        "this_meta=0; is_meta \"$d\" && this_meta=1; "
+        "if [ \"$this_meta\" = 0 ] && [ -n \"$meta_dir\" ] && [ \"${meta_dir##*/}\" != \"$id\" ] && "
+        "[ -f \"$meta_dir/metauninstall.sh\" ]; then "
+        "( cd \"$meta_dir\" && KSU=true KSU_LATE_LOAD=1 KSU_RUNTIME_MODE=late-load "
+        "KSU_MODULE=\"${meta_dir##*/}\" MODULE_ID=\"$id\" MODPATH=\"$meta_dir\" "
+        "KSU_VER=3.3.1 KSU_VER_CODE=33000 KSU_KERNEL_VER_CODE=33000 KSU_UAPI_VER=2 "
+        "ASH_STANDALONE=1 sh \"$meta_dir/metauninstall.sh\" ) 2>&1; "
+        "echo \"metauninstall $id rc=$?\"; fi; "
+        "if [ \"$this_meta\" = 1 ]; then t=$(readlink /data/adb/metamodule 2>/dev/null); "
+        "case \"${t%%/}\" in */\"$id\") rm -f /data/adb/metamodule; echo \"metamodule-symlink removed\";; esac; fi; "
         "if [ -f \"$d/uninstall.sh\" ]; then "
         "( cd \"$d\" && KSU=true KSU_LATE_LOAD=1 KSU_RUNTIME_MODE=late-load KSU_MODULE=\"$id\" MODPATH=\"$d\" "
         "KSU_VER=3.3.1 KSU_VER_CODE=33000 KSU_KERNEL_VER_CODE=33000 KSU_UAPI_VER=2 ASH_STANDALONE=1 "
         "sh \"$d/uninstall.sh\" ) 2>&1; echo \"uninstall $id rc=$?\"; fi; "
+        "rm -rf %s/\"$id\"; "
         "if rm -rf \"$d\"; then echo \"removed $id\"; else st=1; echo \"failed $id\"; fi; done; "
         "echo \"STEP done st=$st\"; exit $st",
-        qm);
+        qm, qm, qcfg);
     if (n < 0 || (size_t)n >= sizeof(cmd)) return -1;
     int rc = spawn_capture(cmd, log, logcap);
     char logp[SRM_PATH_MAX];
@@ -1756,6 +1967,10 @@ static int jb_install_script_path(char *out, size_t cap) {
 
 static int jb_exec_shim_path(char *out, size_t cap) {
     return jb_tool_path("libexecshim.so", "/data/local/tmp/srm/libexecshim.so", out, cap);
+}
+
+static int jb_exec_shim32_path(char *out, size_t cap) {
+    return jb_tool_path("libexecshim32.so", "/data/local/tmp/srm/libexecshim32.so", out, cap);
 }
 
 static int jb_write_file(const char *path, const char *text, mode_t mode) {
@@ -2524,7 +2739,8 @@ static int jb_run(const char *action, char *out, size_t outcap,
  * scripts enter permissive u:r:su:s0 (KernelSU-Next runs ksud boot stages as
  * u:r:su:s0). The setup-only prepare stage stays in u:r:shell:s0 so it also
  * works before policy activation. */
-static int run_boot_stage(const char *stage, char *out, size_t outcap) {
+static int run_boot_stage_env(const char *stage, const char *extra_env,
+                              char *out, size_t outcap) {
     if (!g_boot_hook) return -1;
     if (out && outcap) out[0] = 0;
     char helper[SRM_PATH_MAX], su[SRM_PATH_MAX];
@@ -2534,16 +2750,18 @@ static int run_boot_stage(const char *stage, char *out, size_t outcap) {
         snprintf(su, sizeof(su), "/data/local/tmp/srm/su");
     char qdb[SRM_PATH_MAX * 2], qmod[SRM_PATH_MAX * 2], qpfd[SRM_PATH_MAX * 2];
     char qh[SRM_PATH_MAX * 2], qs[SRM_PATH_MAX * 2], qhook[SRM_PATH_MAX * 2];
+    char qadb[SRM_PATH_MAX * 2];
     sh_quote(g_paths.db, qdb, sizeof(qdb));
     sh_quote(g_paths.modules, qmod, sizeof(qmod));
     sh_quote(g_boot_pfd ? g_boot_pfd : "/data/adb/post-fs-data.d", qpfd, sizeof(qpfd));
     sh_quote(helper, qh, sizeof(qh));
     sh_quote(su, qs, sizeof(qs));
     sh_quote(g_boot_hook, qhook, sizeof(qhook));
-    char cmd[SRM_MAX_LINE * 3];
+    sh_quote(g_soft_adb, qadb, sizeof(qadb));
+    char cmd[SRM_MAX_LINE * 5];
     int n = snprintf(cmd, sizeof(cmd),
-        "SRM_DB=%s SRM_MODULES=%s SRM_PFD_DIR=%s SRM_HELPER=%s SRM_SU=%s sh %s %s 2>&1",
-        qdb, qmod, qpfd, qh, qs, qhook, stage);
+        "SRM_ADB_DIR=%s SRM_DB=%s SRM_MODULES=%s SRM_PFD_DIR=%s SRM_HELPER=%s SRM_SU=%s %s sh %s %s 2>&1",
+        qadb, qdb, qmod, qpfd, qh, qs, extra_env ? extra_env : "", qhook, stage);
     if (n < 0 || (size_t)n >= sizeof(cmd)) return -1;
     char local[SRM_MAX_LINE * 4];
     if (!out || outcap == 0) {
@@ -2562,6 +2780,241 @@ static int run_boot_stage(const char *stage, char *out, size_t outcap) {
     (void)srm_audit(g_paths.audit, geteuid(), 0, "boot-hook-stage",
                     rc == 0 ? "allow" : "deny", stage);
     return rc;
+}
+
+static int run_boot_stage(const char *stage, char *out, size_t outcap) {
+    return run_boot_stage_env(stage, "", out, outcap);
+}
+
+/* ---- scoped PhantomSU soft restart --------------------------------------
+ * Job state lives in this daemon; srmd stays running, and every privileged
+ * step is a short root command. No Android service, boot property or root
+ * chain process is touched. */
+struct soft_job_arg {
+    char adb[SRM_PATH_MAX];
+    char modules[SRM_PATH_MAX];
+    char db[SRM_PATH_MAX];
+    char pfd[SRM_PATH_MAX];
+    char cgroup[SRM_PATH_MAX];
+    char guard[SRM_PATH_MAX];
+    char root_pid[32];
+    int self_pid;
+};
+
+static int soft_stage_cb(void *ctx, const char *stage, const char *env,
+                         char *out, size_t cap) {
+    (void)ctx;
+    return run_boot_stage_env(stage, env, out, cap);
+}
+
+static int soft_root_cmd_cb(void *ctx, const char *cmd, char *out, size_t cap) {
+    (void)ctx;
+    return spawn_capture(cmd, out, cap);
+}
+
+static int soft_removals_cb(void *ctx, char *out, size_t cap) {
+    (void)ctx;
+    if (out && cap) out[0] = 0;
+    char log[SRM_MAX_LINE * 3] = {0};
+    if (g_root_exec) {
+        if (priv_module_remove_pending(log, sizeof(log)) == 0) {
+            snprintf(out, cap, "removals=root-executor\n%.*s", 200, log);
+            return 0;
+        }
+        snprintf(out, cap, "pending removal failed\n%.*s", 200, log);
+        return -1;
+    }
+    char detail[64] = {0};
+    int n = srm_module_apply_pending_removals(g_paths.modules, detail, sizeof(detail));
+    if (n < 0) {
+        snprintf(out, cap, "pending removal failed: %s", detail);
+        return -1;
+    }
+    snprintf(out, cap, "removals=%d", n);
+    return 0;
+}
+
+/* The soft restart engine keeps Zygisk Next's daemon and live zygote injection
+ * intact by skipping the module's emulated-soft-reboot hook (it runs
+ * `zygiskd exit`). Verify the daemon after the stages; if it is not running,
+ * start it through the normal adapter path, which also clears .abort_msg and
+ * .injecting. */
+static int soft_finalize_cb(void *ctx, char *out, size_t outcap, char *err, size_t errlen) {
+    (void)ctx;
+    if (out && outcap) out[0] = 0;
+    if (!g_root_exec) return 0;
+    struct zygisk_detection det;
+    if (zygisk_detect(g_paths.modules, &det) != 1 || det.result != ZYG_DETECT_OK ||
+        strcmp(det.provider.adapter, "zygisknext") != 0)
+        return 0;
+    struct zygisk_provider_status pst;
+    char perr[192] = {0};
+    if (zygisk_probe_provider(&det.provider, &pst, perr, sizeof(perr)) == 0 &&
+        zygisk_status_running(&pst)) {
+        if (out && outcap) snprintf(out, outcap, "zygisknext=preserved");
+        return 0;
+    }
+    char merr[240] = {0};
+    if (zygisk_znext_start(&det.provider, merr, sizeof(merr)) != 0) {
+        snprintf(err, errlen, "%s", merr[0] ? merr : "zygisknext daemon is not running");
+        return -1;
+    }
+    if (out && outcap) snprintf(out, outcap, "zygisknext=restarted");
+    return 0;
+}
+
+static void soft_progress_cb(void *ctx, const char *state, const char *step,
+                             const char *error) {
+    (void)ctx;
+    pthread_mutex_lock(&g_soft_lock);
+    if (state) snprintf(g_soft_job.state, sizeof(g_soft_job.state), "%s", state);
+    if (step) snprintf(g_soft_job.step, sizeof(g_soft_job.step), "%s", step);
+    if (error) snprintf(g_soft_job.error, sizeof(g_soft_job.error), "%s", error);
+    if (state && !strcmp(state, "complete")) { g_soft_job.ok = 1; g_soft_job.done = 1; }
+    if (state && !strcmp(state, "failed")) { g_soft_job.ok = 0; g_soft_job.done = 1; }
+    g_soft_job.updated = time(NULL);
+    pthread_mutex_unlock(&g_soft_lock);
+}
+
+static void *soft_job_main(void *p) {
+    struct soft_job_arg *a = (struct soft_job_arg *)p;
+    struct srm_sr_config cfg = {
+        .adb_dir = a->adb,
+        .modules_dir = a->modules,
+        .db_dir = a->db,
+        .pfd_dir = a->pfd,
+        .cgroup = a->cgroup,
+        .guard_dir = a->guard,
+        .root_service_pid = a->root_pid,
+        .self_pid = a->self_pid,
+    };
+    struct srm_sr_ops ops = {
+        .ctx = NULL,
+        .stage = soft_stage_cb,
+        .root_cmd = soft_root_cmd_cb,
+        .apply_removals = soft_removals_cb,
+        .finalize = soft_finalize_cb,
+        .progress = soft_progress_cb,
+    };
+    struct srm_sr_result res;
+    int rc = srm_sr_run(&cfg, &ops, &res);
+    pthread_mutex_lock(&g_soft_lock);
+    g_soft_job.done = 1;
+    g_soft_job.ok = rc == 0 && res.ok;
+    snprintf(g_soft_job.step, sizeof(g_soft_job.step), "%s", res.step);
+    snprintf(g_soft_job.detail, sizeof(g_soft_job.detail), "%s", res.detail);
+    if (g_soft_job.ok) {
+        snprintf(g_soft_job.state, sizeof(g_soft_job.state), "complete");
+        snprintf(g_soft_job.error, sizeof(g_soft_job.error), "%s", "");
+    } else {
+        snprintf(g_soft_job.state, sizeof(g_soft_job.state), "failed");
+        snprintf(g_soft_job.error, sizeof(g_soft_job.error), "%s",
+                 res.error[0] ? res.error : "soft restart failed");
+    }
+    g_soft_job.updated = time(NULL);
+    char jobid[32];
+    snprintf(jobid, sizeof(jobid), "%s", g_soft_job.id);
+    pthread_mutex_unlock(&g_soft_lock);
+    int job_ok = rc == 0 && res.ok;
+    (void)srm_audit(g_paths.audit, geteuid(), 0, "soft-reboot",
+                    job_ok ? "allow" : "deny", jobid);
+    free(a);
+    return NULL;
+}
+
+static void soft_paths_init(void) {
+    const char *v = getenv("SRM_ADB_DIR");
+    if (v && *v && strlen(v) < sizeof(g_soft_adb))
+        snprintf(g_soft_adb, sizeof(g_soft_adb), "%s", v);
+    v = getenv("SRM_SOFT_REBOOT_CGROUP");
+    if (v && *v && strlen(v) < sizeof(g_soft_cgroup))
+        snprintf(g_soft_cgroup, sizeof(g_soft_cgroup), "%s", v);
+}
+
+static void soft_status_format(char *out, size_t cap) {
+    pthread_mutex_lock(&g_soft_lock);
+    if (!g_soft_job.started) {
+        snprintf(out, cap, "state=idle scope=phantom android_userspace=untouched "
+                           "root_session=preserved");
+        pthread_mutex_unlock(&g_soft_lock);
+        return;
+    }
+    char detail[sizeof(g_soft_job.detail)];
+    snprintf(detail, sizeof(detail), "%s", g_soft_job.detail);
+    for (char *q = detail; *q; q++)
+        if (*q == '\n' || *q == '\r') *q = ';';
+    char error[sizeof(g_soft_job.error)];
+    snprintf(error, sizeof(error), "%s", g_soft_job.error);
+    for (char *q = error; *q; q++)
+        if (*q == '\n' || *q == '\r') *q = ';';
+    snprintf(out, cap,
+             "job=%s state=%s step=%s ok=%d error=%s scope=phantom "
+             "android_userspace=untouched root_session=preserved detail=%s",
+             g_soft_job.id, g_soft_job.state, g_soft_job.step, g_soft_job.ok,
+             error[0] ? error : "none", detail);
+    pthread_mutex_unlock(&g_soft_lock);
+}
+
+static int soft_start_job(char *out, size_t cap, char *err, size_t errlen) {
+    if (!g_root_exec) {
+        snprintf(err, errlen, "soft restart needs the root executor (start srmd with --root-exec)");
+        return -1;
+    }
+    if (!g_boot_hook) {
+        snprintf(err, errlen, "soft restart needs the boot hook (start srmd with --boot-hook)");
+        return -1;
+    }
+    char why[160] = {0};
+    if (root_delegation_uid(NULL, why, sizeof(why)) != 0) {
+        snprintf(err, errlen, "root session is not live: %s", why[0] ? why : "no root");
+        return -1;
+    }
+    const char *svc = getenv("IONSTACK_A55_EXPECT_SERVICE_PID");
+    char root_pid[32];
+    if (!srm_sr_pid_valid(svc, root_pid, sizeof(root_pid))) {
+        snprintf(err, errlen, "root service pid is unknown; refusing soft restart");
+        return -1;
+    }
+    pthread_mutex_lock(&g_soft_lock);
+    if (g_soft_job.active && !g_soft_job.done) {
+        snprintf(out, cap, "job=%s state=%s", g_soft_job.id, g_soft_job.state);
+        pthread_mutex_unlock(&g_soft_lock);
+        return 0;
+    }
+    struct soft_job_arg *a = calloc(1, sizeof(*a));
+    if (!a) {
+        pthread_mutex_unlock(&g_soft_lock);
+        snprintf(err, errlen, "out of memory");
+        return -1;
+    }
+    snprintf(a->adb, sizeof(a->adb), "%s", g_soft_adb);
+    snprintf(a->modules, sizeof(a->modules), "%s", g_paths.modules);
+    snprintf(a->db, sizeof(a->db), "%s", g_paths.db);
+    snprintf(a->pfd, sizeof(a->pfd), "%s", g_boot_pfd ? g_boot_pfd : "/data/adb/post-fs-data.d");
+    snprintf(a->cgroup, sizeof(a->cgroup), "%s", g_soft_cgroup);
+    snprintf(a->guard, sizeof(a->guard), "%s/soft-reboot-guard", g_paths.db);
+    snprintf(a->root_pid, sizeof(a->root_pid), "%s", root_pid);
+    a->self_pid = (int)getpid();
+    memset(&g_soft_job, 0, sizeof(g_soft_job));
+    g_soft_job.active = 1;
+    snprintf(g_soft_job.id, sizeof(g_soft_job.id), "%ld-%d", (long)time(NULL), a->self_pid);
+    snprintf(g_soft_job.state, sizeof(g_soft_job.state), "running");
+    snprintf(g_soft_job.step, sizeof(g_soft_job.step), "preflight");
+    g_soft_job.started = time(NULL);
+    g_soft_job.updated = g_soft_job.started;
+    pthread_t tid;
+    if (pthread_create(&tid, NULL, soft_job_main, a) != 0) {
+        pthread_mutex_unlock(&g_soft_lock);
+        free(a);
+        snprintf(err, errlen, "cannot start soft restart worker");
+        return -1;
+    }
+    pthread_detach(tid);
+    snprintf(out, cap,
+             "job=%s state=running scope=phantom android_userspace=untouched "
+             "root_session=preserved", g_soft_job.id);
+    pthread_mutex_unlock(&g_soft_lock);
+    return 0;
 }
 
 /* Runs a complete `jailbreak activate` transaction through the root executor:
@@ -3918,6 +4371,58 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
         (void)srm_audit(g_paths.audit, peer, 0, "diag", "allow", "read");
         return;
     }
+    if (!strcmp(req->op, "soft-reboot")) {
+        const char *act = req->arg1[0] ? req->arg1 : "start";
+        int known = !strcmp(act, "start") || !strcmp(act, "status") ||
+                    !strcmp(act, "dry-run");
+        if (!known) {
+            reply(fd, "ERR", "usage: srm soft-reboot [status|dry-run]");
+            return;
+        }
+        int mutating = !strcmp(act, "start");
+        if (mutating && app_peer && !consent_ui) {
+            (void)srm_audit(g_paths.audit, peer, pr.pid, "soft-reboot", "deny",
+                            "manager_only");
+            reply(fd, "ERR", "soft restart is started by the manager app or an administrative shell");
+            return;
+        }
+        if (!strcmp(act, "status")) {
+            char line[SRM_MAX_LINE * 2] = {0};
+            soft_status_format(line, sizeof(line));
+            (void)srm_audit(g_paths.audit, peer, pr.pid, "soft-reboot", "allow", "status");
+            reply(fd, "OK", "%s", line);
+            return;
+        }
+        if (!strcmp(act, "dry-run")) {
+            char plan[SRM_MAX_LINE * 2] = {0}, derr[256] = {0};
+            if (srm_sr_dry_run(g_soft_adb, g_paths.modules, g_soft_cgroup,
+                               plan, sizeof(plan), derr, sizeof(derr)) != 0) {
+                (void)srm_audit(g_paths.audit, peer, pr.pid, "soft-reboot", "deny", "dry-run");
+                reply(fd, "ERR", "%s", derr[0] ? derr : "dry run failed");
+                return;
+            }
+            char one[SRM_MAX_LINE * 2] = {0};
+            size_t o = 0;
+            for (const char *q = plan; *q && o + 3 < sizeof(one); q++) {
+                if (*q == '\n') { one[o++] = '\\'; one[o++] = 'n'; }
+                else if (*q == '\r') continue;
+                else one[o++] = *q;
+            }
+            one[o] = 0;
+            (void)srm_audit(g_paths.audit, peer, pr.pid, "soft-reboot", "allow", "dry-run");
+            reply(fd, "OK", "%s", one);
+            return;
+        }
+        char sout[SRM_MAX_LINE] = {0}, serr[256] = {0};
+        int src = soft_start_job(sout, sizeof(sout), serr, sizeof(serr));
+        (void)srm_audit(g_paths.audit, peer, pr.pid, "soft-reboot",
+                        src == 0 ? "allow" : "deny", "start");
+        if (src != 0)
+            reply(fd, "ERR", "%s", serr[0] ? serr : "soft restart failed to start");
+        else
+            reply(fd, "OK", "%s", sout);
+        return;
+    }
     if (!strcmp(req->op, "bpf-diag")) {
         const char *act = req->arg1[0] ? req->arg1 : "status";
         if (strcmp(act, "start") && strcmp(act, "stop") && strcmp(act, "status")) {
@@ -4785,11 +5290,28 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
         snprintf(flag, sizeof(flag), "%s/remove", dir);
         if (access(flag, F_OK) == 0) state = "remove-pending";
         char ev[1024], en[1024], ea[1024], ed[1024], edir[SRM_PATH_MAX * 3];
+        char eicon[SRM_PATH_MAX * 3] = {0};
+        char eactionicon[SRM_PATH_MAX * 3] = {0};
+        char eupdatejson[SRM_PATH_MAX * 3] = {0};
         url_encode(prop.version, ev, sizeof(ev));
         url_encode(prop.name, en, sizeof(en));
         url_encode(prop.author, ea, sizeof(ea));
         url_encode(prop.description, ed, sizeof(ed));
         url_encode(dir, edir, sizeof(edir));
+        if (prop.webui_icon[0]) {
+            char icon_path[SRM_PATH_MAX];
+            if (srm_module_webui_icon_path(dir, prop.webui_icon, icon_path,
+                                           sizeof(icon_path)) == 0)
+                url_encode(icon_path, eicon, sizeof(eicon));
+        }
+        if (prop.action_icon[0]) {
+            char icon_path[SRM_PATH_MAX];
+            if (srm_module_webui_icon_path(dir, prop.action_icon, icon_path,
+                                           sizeof(icon_path)) == 0)
+                url_encode(icon_path, eactionicon, sizeof(eactionicon));
+        }
+        if (prop.update_json[0])
+            url_encode(prop.update_json, eupdatejson, sizeof(eupdatejson));
         char metrics[96] = {0};
         long long dir_size = 0, dir_mtime = 0;
         if (srm_module_dir_metrics(dir, &dir_size, &dir_mtime) == 0) {
@@ -4807,11 +5329,13 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
         }
         reply(fd, "OK",
               "id=%s state=%s version=%s versionCode=%s name=%s author=%s description=%s "
-              "dir=%s metamodule=%d action=%d web=%d zygisk=%d zygisk_legacy=%d%s",
+              "dir=%s metamodule=%d action=%d web=%d zygisk=%d zygisk_legacy=%d "
+              "webuiIcon=%s actionIcon=%s updateJson=%s%s",
               id, state, ev, prop.version_code, en, ea, ed, edir,
               srm_module_is_metamodule(dir), srm_module_has_action(dir),
               srm_module_has_webroot(dir),
-              srm_module_has_zygisk(dir), srm_module_has_zygisk_legacy(dir), metrics);
+              srm_module_has_zygisk(dir), srm_module_has_zygisk_legacy(dir), eicon,
+              eactionicon, eupdatejson, metrics);
         return;
     }
     if (!strcmp(req->op, "module-install")) {
@@ -4823,6 +5347,17 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
         if (g_root_exec) {
             /* Copy, chmod and rename run in the uid-0 child; a ZIP goes through
              * tools/module_install.sh (KernelSU installer semantics). */
+            char risk_pause[1024] = {0};
+            int risk_confirmed = 0;
+            if (is_zip) {
+                char cfg_root[SRM_PATH_MAX];
+                if (srm_module_config_root(g_paths.modules, cfg_root,
+                                           sizeof(cfg_root)) == 0 &&
+                    srm_risk_enabled(cfg_root) &&
+                    !risk_gate_zip(fd, peer, req->arg1, risk_pause,
+                                   sizeof(risk_pause), &risk_confirmed))
+                    return;
+            }
             char log[SRM_MAX_LINE * 3] = {0};
             int irc = is_zip
                 ? priv_module_install_zip(req->arg1, who, log, sizeof(log), err, sizeof(err))
@@ -4832,8 +5367,21 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
                 reply(fd, "ERR", "%s\n%s", err[0] ? err : "install failed", log);
                 return;
             }
-            (void)srm_audit(g_paths.audit, peer, 0, "module-install", "allow", req->arg1);
-            reply(fd, "OK", "installed from=%s\n%s", req->arg1, log);
+            char okbody[SRM_MAX_LINE], eokbody[SRM_MAX_LINE];
+            if (risk_confirmed) {
+                char det[SRM_PATH_MAX + 64];
+                snprintf(det, sizeof(det), "%s risk=confirmed", req->arg1);
+                (void)srm_audit(g_paths.audit, peer, 0, "module-install", "allow", det);
+                snprintf(okbody, sizeof(okbody),
+                         "installed from=%s\n%s\n"
+                         "✅ Installation allowed after user confirmation.\n%s",
+                         req->arg1, risk_pause, log);
+            } else {
+                (void)srm_audit(g_paths.audit, peer, 0, "module-install", "allow", req->arg1);
+                snprintf(okbody, sizeof(okbody), "installed from=%s\n%s", req->arg1, log);
+            }
+            risk_escape_newlines(okbody, eokbody, sizeof(eokbody));
+            reply(fd, "OK", "%s", eokbody);
             return;
         }
         if (is_zip) {
@@ -5007,11 +5555,15 @@ static int op_may_teardown(const char *op) {
     return !strcmp(op, "open") || !strcmp(op, "close") || !strcmp(op, "revoke");
 }
 
+/* Soft-restart status/start use their own job lock and must not block the
+ * daemon's session lock while the worker runs short root commands. */
+static int op_soft_reboot(const char *op) { return !strcmp(op, "soft-reboot"); }
+
 /* State-only requests run fully serialised. `shell` runs a user command that may
  * take minutes, and `open`/`close`/`revoke` may tear a session down, so those are
  * dispatched outside the lock (their own critical sections take it). */
 static void handle(int fd, const struct srm_request *req, int fds[3]) {
-    if (!strcmp(req->op, "shell") || op_may_teardown(req->op)) {
+    if (!strcmp(req->op, "shell") || op_may_teardown(req->op) || op_soft_reboot(req->op)) {
         handle_locked(fd, req, fds);
         return;
     }
@@ -5109,6 +5661,7 @@ int main(int argc, char **argv) {
     pthread_mutexattr_settype(&mattr, PTHREAD_MUTEX_RECURSIVE);
     pthread_mutex_init(&g_lock, &mattr);
     srm_paths_default(&g_paths, db);
+    soft_paths_init();
     if (g_root_exec) {
         g_root_env_count = root_env_load(g_root_env);
         fprintf(stderr, "srmd: root executor environment: %d variable(s) from %s\n",

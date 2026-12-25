@@ -110,6 +110,9 @@ struct srm_module_prop {
     char version_code[32];
     char author[SRM_PKG_MAX];
     char description[SRM_PKG_MAX * 2];
+    char webui_icon[SRM_PATH_MAX]; /* raw module.prop webuiIcon value */
+    char action_icon[SRM_PATH_MAX]; /* raw module.prop actionIcon value */
+    char update_json[SRM_PATH_MAX]; /* raw module.prop updateJson URL */
 };
 
 /* Returns 0 if the id is a safe Magisk-style module id. */
@@ -144,6 +147,19 @@ int srm_module_enable(const char *modules_root, const char *id, int enable,
  * module stage list and exposed as a flag in `srm modules`. */
 int srm_module_is_metamodule(const char *module_dir);
 int srm_module_find_metamodule(const char *modules_root, char *id, size_t idlen);
+/* Resolves a module.prop webuiIcon/actionIcon value to an absolute regular
+ * file inside module_dir. Absolute paths, ".." components and symlinks are
+ * refused. Returns 0 and fills out, or -1 when the icon is not usable. */
+int srm_module_webui_icon_path(const char *module_dir, const char *rel,
+                               char *out, size_t outcap);
+/* Fills meta_id and script when removing <id> must run the active enabled
+ * metamodule's metauninstall.sh first. Returns 1 and fills both, or 0. */
+int srm_module_removal_hook(const char *modules_root, const char *id,
+                            char *meta_id, size_t meta_id_cap,
+                            char *script, size_t script_cap);
+/* Module config root: $SRM_MODULE_CONFIG_DIR, else $SRM_DB/module_configs,
+ * else the directory next to the modules root. Returns 0 and fills out. */
+int srm_module_config_root(const char *modules_root, char *out, size_t cap);
 int srm_module_has_action(const char *module_dir);
 int srm_module_has_webroot(const char *module_dir);
 int srm_module_has_zygisk(const char *module_dir);

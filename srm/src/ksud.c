@@ -14,11 +14,15 @@
  *   ksud module webroot ID [PATH]     -> srm webroot ID [PATH]
  *   (module action/webroot need a live session; ksud opens/closes it)
  *   ksud module uninstall ID          -> srm remove ID
+ *   ksud module risk enable|disable|status
+ *                                     -> local risk detection setting
  *   ksud policy allow UID PKG         -> srm grant UID PKG
  *   ksud policy deny UID PKG          -> srm deny UID PKG
  *   ksud policy revoke UID            -> srm revoke UID
  *   ksud status                       -> srm ping
  *   ksud diag                         -> srm diag
+ *   ksud soft-reboot [--dry-run|--status]
+ *                                     -> srm soft-reboot [dry-run|status]
  *   ksud late-load [--allow-shell] [--kmi KMI] [--package-name PKG]
  *                                     -> srm jailbreak activate [--allow-shell]
  *
@@ -31,7 +35,10 @@
  * mapping. With KSUD_DRY_RUN=1 the binary prints the srm command it would run.
  */
 #include "ksud.h"
+#include "risk.h"
 
+#include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -80,10 +87,18 @@ enum ksud_result ksud_translate(int argc, char **argv, struct ksud_cmd *out,
     out->argc = 0;
     out->zip = NULL;
     out->decode_moduleinfo = 0;
+    out->config_op = 0;
+    out->config_temp = 0;
+    out->config_stdin = 0;
+    out->config_key = NULL;
+    out->config_value = NULL;
+    out->config_internal = NULL;
+    out->metamodule = 0;
+    out->risk_op = 0;
 
     if (argc <= 0) {
         fail(err, errlen,
-             "usage: ksud <su|module|policy|status|diag|--version> [args]");
+             "usage: ksud <su|module|policy|status|diag|soft-reboot|--version> [args]");
         return KSUD_ERROR;
     }
 
@@ -115,6 +130,26 @@ enum ksud_result ksud_translate(int argc, char **argv, struct ksud_cmd *out,
     if (!strcmp(verb, "diag")) {
         if (push(out, "srm") || push(out, "diag")) {
             fail(err, errlen, "diag: too many arguments");
+            return KSUD_ERROR;
+        }
+        return plan(out, err, errlen);
+    }
+
+    if (!strcmp(verb, "soft-reboot")) {
+        const char *act = "start";
+        if (argc == 2) {
+            if (!strcmp(argv[1], "--dry-run")) act = "dry-run";
+            else if (!strcmp(argv[1], "--status")) act = "status";
+            else {
+                fail(err, errlen, "usage: ksud soft-reboot [--dry-run|--status]");
+                return KSUD_ERROR;
+            }
+        } else if (argc > 2) {
+            fail(err, errlen, "usage: ksud soft-reboot [--dry-run|--status]");
+            return KSUD_ERROR;
+        }
+        if (push(out, "srm") || push(out, "soft-reboot") || push(out, act)) {
+            fail(err, errlen, "soft-reboot: too many arguments");
             return KSUD_ERROR;
         }
         return plan(out, err, errlen);
@@ -161,8 +196,94 @@ enum ksud_result ksud_translate(int argc, char **argv, struct ksud_cmd *out,
 
     if (!strcmp(verb, "module")) {
         if (argc < 2) {
-            fail(err, errlen, "usage: ksud module <install|list|show|enable|disable|remove|action|webroot> [args]");
+            fail(err, errlen, "usage: ksud module <install|list|show|enable|disable|remove|restore|action|webroot|metamodule|config|risk> [args]");
             return KSUD_ERROR;
+        }
+        if (!strcmp(argv[1], "metamodule")) {
+            if (argc > 2) {
+                fail(err, errlen, "usage: ksud module metamodule");
+                return KSUD_ERROR;
+            }
+            if (push(out, "srm") || push(out, "jailbreak") || push(out, "status")) {
+                fail(err, errlen, "module metamodule: too many arguments");
+                return KSUD_ERROR;
+            }
+            out->metamodule = 1;
+            return KSUD_METAMODULE;
+        }
+        if (!strcmp(argv[1], "config")) {
+            int op = 0, temp = 0, use_stdin = 0, have_value = 0;
+            const char *key = NULL, *value = NULL, *internal = NULL;
+            for (int i = 2; i < argc; i++) {
+                const char *a = argv[i];
+                if (!strcmp(a, "--internal")) {
+                    if (i + 1 >= argc) {
+                        fail(err, errlen, "module config: missing value after --internal");
+                        return KSUD_ERROR;
+                    }
+                    internal = argv[++i];
+                } else if (!strncmp(a, "--internal=", 11)) {
+                    internal = a + 11;
+                } else if (!strcmp(a, "--stdin")) {
+                    use_stdin = 1;
+                } else if (!strcmp(a, "--temp") || !strcmp(a, "-t")) {
+                    temp = 1;
+                } else if (a[0] == '-' && a[1]) {
+                    fail(err, errlen, "module config: unknown option");
+                    return KSUD_ERROR;
+                } else if (op == 0) {
+                    if (!strcmp(a, "get")) op = 1;
+                    else if (!strcmp(a, "set")) op = 2;
+                    else if (!strcmp(a, "list")) op = 3;
+                    else if (!strcmp(a, "delete")) op = 4;
+                    else if (!strcmp(a, "clear")) op = 5;
+                    else {
+                        fail(err, errlen, "usage: ksud module config <get|set|list|delete|clear> [--temp] [--stdin] [--internal NAME]");
+                        return KSUD_ERROR;
+                    }
+                } else if ((op == 1 || op == 2 || op == 4) && key == NULL) {
+                    key = a;
+                } else if (op == 2 && !have_value && value == NULL) {
+                    value = a;
+                    have_value = 1;
+                } else {
+                    fail(err, errlen, "module config: too many arguments");
+                    return KSUD_ERROR;
+                }
+            }
+            if (op == 0) {
+                fail(err, errlen, "usage: ksud module config <get|set|list|delete|clear> [--temp] [--stdin] [--internal NAME]");
+                return KSUD_ERROR;
+            }
+            if ((op == 1 || op == 2 || op == 4) && key == NULL) {
+                fail(err, errlen, "module config: missing key");
+                return KSUD_ERROR;
+            }
+            if (internal && !*internal) {
+                fail(err, errlen, "module config: empty --internal name");
+                return KSUD_ERROR;
+            }
+            out->config_op = op;
+            out->config_temp = temp;
+            out->config_stdin = use_stdin;
+            out->config_key = key;
+            out->config_value = value;
+            out->config_internal = internal;
+            return KSUD_MODULE_CONFIG;
+        }
+        if (!strcmp(argv[1], "risk")) {
+            if (argc != 3) {
+                fail(err, errlen, "usage: ksud module risk <enable|disable|status>");
+                return KSUD_ERROR;
+            }
+            if (!strcmp(argv[2], "enable")) out->risk_op = 1;
+            else if (!strcmp(argv[2], "disable")) out->risk_op = 2;
+            else if (!strcmp(argv[2], "status")) out->risk_op = 3;
+            else {
+                fail(err, errlen, "usage: ksud module risk <enable|disable|status>");
+                return KSUD_ERROR;
+            }
+            return KSUD_RISK;
         }
         const char *sub = argv[1];
         if (!strcmp(sub, "list")) {
@@ -796,6 +917,389 @@ static int run_capture_and_close(const char *srm, char *const *argv,
     return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
 }
 
+#define KCFG_MAX_VALUE (1024 * 1024)
+#define KCFG_MAX_COUNT 32
+
+static int kcfg_valid(const char *s) {
+    if (!s || !*s) return 0;
+    size_t n = strlen(s);
+    if (n < 2 || !isalnum((unsigned char)s[0])) return 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char ch = (unsigned char)s[i];
+        if (!(isalnum(ch) || ch == '.' || ch == '_' || ch == '-')) return 0;
+    }
+    if (strstr(s, "..")) return 0;
+    return 1;
+}
+
+static void kcfg_root(const char *argv0, char *out, size_t cap) {
+    (void)argv0;
+    const char *env = getenv("KSUD_MODULE_CONFIG_DIR");
+    if (env && *env) {
+        snprintf(out, cap, "%s", env);
+        return;
+    }
+    env = getenv("SRM_DB");
+    if (env && *env) {
+        snprintf(out, cap, "%s/module_configs", env);
+        return;
+    }
+    char self[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);
+    if (n > 0) {
+        self[n] = 0;
+        char *slash = strrchr(self, '/');
+        if (slash) {
+            *slash = 0;
+            char db[PATH_MAX];
+            struct stat st;
+            snprintf(db, sizeof(db), "%s/db", self);
+            if (stat(db, &st) == 0 && S_ISDIR(st.st_mode)) {
+                snprintf(out, cap, "%s/module_configs", db);
+                return;
+            }
+        }
+    }
+    snprintf(out, cap, "/data/adb/ksu/module_configs");
+}
+
+static int kcfg_count(const char *dir) {
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    struct dirent *e;
+    int n = 0;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        n++;
+    }
+    closedir(d);
+    return n;
+}
+
+static int kcfg_read(const char *path, unsigned char **buf, size_t *len) {
+    *buf = NULL;
+    *len = 0;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || st.st_size < 0 || st.st_size > KCFG_MAX_VALUE) {
+        close(fd);
+        return -2;
+    }
+    size_t sz = (size_t)st.st_size;
+    unsigned char *p = malloc(sz + 1);
+    if (!p) {
+        close(fd);
+        return -1;
+    }
+    size_t off = 0;
+    while (off < sz) {
+        ssize_t r = read(fd, p + off, sz - off);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) break;
+        off += (size_t)r;
+    }
+    close(fd);
+    p[off] = 0;
+    *buf = p;
+    *len = off;
+    return 0;
+}
+
+static int kcfg_rm_rf(const char *path) {
+    struct stat st;
+    if (lstat(path, &st) != 0) return errno == ENOENT ? 0 : -1;
+    if (!S_ISDIR(st.st_mode)) return unlink(path);
+    DIR *d = opendir(path);
+    if (!d) return -1;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char child[PATH_MAX];
+        if (snprintf(child, sizeof(child), "%s/%s", path, e->d_name) >= (int)sizeof(child)) continue;
+        (void)kcfg_rm_rf(child);
+    }
+    closedir(d);
+    return rmdir(path);
+}
+
+static int kcfg_print_value(const char *path) {
+    unsigned char *buf = NULL;
+    size_t len = 0;
+    if (kcfg_read(path, &buf, &len) != 0) return -1;
+    if (len && fwrite(buf, 1, len, stdout) != len) {
+        free(buf);
+        return -1;
+    }
+    putchar('\n');
+    free(buf);
+    return 0;
+}
+
+/* Local `ksud module config` backend. The shell wrapper in /data/adb/ksud
+ * (run by module scripts at uid 0) uses the same directory layout:
+ *   <root>/<module>/persist/<key>  and  <root>/<module>/tmp/<key>
+ * with the exact value bytes in the file, tmp overriding persist on reads. */
+static int run_module_config(const struct ksud_cmd *c, const char *argv0) {
+    char module_id[256];
+    if (c->config_internal) {
+        if (!kcfg_valid(c->config_internal)) {
+            fprintf(stderr, "Error: Invalid module ID: 'internal.%s'\n", c->config_internal);
+            return 1;
+        }
+        snprintf(module_id, sizeof(module_id), "internal.%s", c->config_internal);
+    } else {
+        const char *env = getenv("KSU_MODULE");
+        if (!env || !*env) {
+            fprintf(stderr, "Error: This command must be run in the context of a module or passed --internal <name>\n");
+            return 1;
+        }
+        snprintf(module_id, sizeof(module_id), "%s", env);
+    }
+    if (!kcfg_valid(module_id)) {
+        fprintf(stderr, "Error: Invalid module ID: '%s'\n", module_id);
+        return 1;
+    }
+    if ((c->config_op == 1 || c->config_op == 2 || c->config_op == 4) &&
+        !kcfg_valid(c->config_key ? c->config_key : "")) {
+        fprintf(stderr, "Error: Invalid config key: '%s'\n", c->config_key ? c->config_key : "");
+        return 1;
+    }
+    char root[PATH_MAX], pdir[PATH_MAX], tdir[PATH_MAX];
+    kcfg_root(argv0, root, sizeof(root));
+    if (snprintf(pdir, sizeof(pdir), "%s/%s/persist", root, module_id) >= (int)sizeof(pdir) ||
+        snprintf(tdir, sizeof(tdir), "%s/%s/tmp", root, module_id) >= (int)sizeof(tdir)) {
+        fprintf(stderr, "Error: config path too long\n");
+        return 1;
+    }
+    char keyp[PATH_MAX], tp[PATH_MAX];
+    switch (c->config_op) {
+    case 1: { /* get: merged, tmp wins over persist */
+        if (snprintf(keyp, sizeof(keyp), "%s/%s", tdir, c->config_key) < (int)sizeof(keyp) &&
+            access(keyp, F_OK) == 0) {
+            if (kcfg_print_value(keyp) != 0) { fprintf(stderr, "Error: Failed to read config file\n"); return 1; }
+            return 0;
+        }
+        if (snprintf(keyp, sizeof(keyp), "%s/%s", pdir, c->config_key) < (int)sizeof(keyp) &&
+            access(keyp, F_OK) == 0) {
+            if (kcfg_print_value(keyp) != 0) { fprintf(stderr, "Error: Failed to read config file\n"); return 1; }
+            return 0;
+        }
+        fprintf(stderr, "Error: Key '%s' not found\n", c->config_key);
+        return 1;
+    }
+    case 2: { /* set */
+        unsigned char *value = NULL;
+        size_t vlen = 0;
+        int owned = 0;
+        if (c->config_stdin || c->config_value == NULL) {
+            size_t cap = 4096, used = 0;
+            unsigned char *buf = malloc(cap);
+            if (!buf) { fprintf(stderr, "Error: out of memory\n"); return 1; }
+            for (;;) {
+                if (used == cap) {
+                    if (cap > KCFG_MAX_VALUE) break;
+                    size_t ncap = cap * 2;
+                    if (ncap > KCFG_MAX_VALUE + 1) ncap = KCFG_MAX_VALUE + 1;
+                    unsigned char *nb = realloc(buf, ncap);
+                    if (!nb) { free(buf); fprintf(stderr, "Error: out of memory\n"); return 1; }
+                    buf = nb; cap = ncap;
+                }
+                ssize_t r = read(STDIN_FILENO, buf + used, cap - used);
+                if (r < 0 && errno == EINTR) continue;
+                if (r <= 0) break;
+                used += (size_t)r;
+                if (used > KCFG_MAX_VALUE) break;
+            }
+            if (used > KCFG_MAX_VALUE) {
+                free(buf);
+                fprintf(stderr, "Error: Config value too long (max 1MB)\n");
+                return 1;
+            }
+            value = buf;
+            vlen = used;
+            owned = 1;
+        } else {
+            value = (unsigned char *)c->config_value;
+            vlen = strlen(c->config_value);
+            if (vlen > KCFG_MAX_VALUE) {
+                fprintf(stderr, "Error: Config value too long (max 1MB)\n");
+                return 1;
+            }
+        }
+        (void)owned;
+        const char *dest = c->config_temp ? tdir : pdir;
+        if (snprintf(keyp, sizeof(keyp), "%s/%s", dest, c->config_key) >= (int)sizeof(keyp)) {
+            free(owned ? value : NULL);
+            fprintf(stderr, "Error: config path too long\n");
+            return 1;
+        }
+        if (access(keyp, F_OK) != 0 && kcfg_count(dest) >= KCFG_MAX_COUNT) {
+            free(owned ? value : NULL);
+            fprintf(stderr, "Error: Too many config entries: max 32\n");
+            return 1;
+        }
+        if (mkdirs(dest) != 0) {
+            free(owned ? value : NULL);
+            fprintf(stderr, "Error: Failed to create config directory\n");
+            return 1;
+        }
+        char tmp[PATH_MAX];
+        snprintf(tmp, sizeof(tmp), "%s/.ksud-tmp-%d", root, (int)getpid());
+        int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0660);
+        if (fd < 0) {
+            free(owned ? value : NULL);
+            fprintf(stderr, "Error: Failed to write config: %s\n", strerror(errno));
+            return 1;
+        }
+        size_t off = 0;
+        while (off < vlen) {
+            ssize_t w = write(fd, value + off, vlen - off);
+            if (w < 0 && errno == EINTR) continue;
+            if (w <= 0) { close(fd); unlink(tmp); free(owned ? value : NULL); fprintf(stderr, "Error: Failed to write config\n"); return 1; }
+            off += (size_t)w;
+        }
+        close(fd);
+        free(owned ? value : NULL);
+        (void)chmod(tmp, 0660);
+        if (rename(tmp, keyp) != 0) {
+            unlink(tmp);
+            fprintf(stderr, "Error: Failed to write config: %s\n", strerror(errno));
+            return 1;
+        }
+        return 0;
+    }
+    case 3: { /* list: merged keys, tmp wins */
+        char keys[KCFG_MAX_COUNT * 2][260];
+        int n = 0;
+        const char *dirs[2] = { pdir, tdir };
+        for (int di = 0; di < 2; di++) {
+            DIR *d = opendir(dirs[di]);
+            if (!d) continue;
+            struct dirent *e;
+            while ((e = readdir(d)) && n < (int)(sizeof(keys) / sizeof(keys[0]))) {
+                if (e->d_name[0] == '.') continue;
+                int dup = 0;
+                for (int i = 0; i < n; i++)
+                    if (!strcmp(keys[i], e->d_name)) { dup = 1; break; }
+                if (dup) continue;
+                snprintf(keys[n], sizeof(keys[n]), "%s", e->d_name);
+                n++;
+            }
+            closedir(d);
+        }
+        if (n == 0) {
+            puts("No config entries found");
+            return 0;
+        }
+        for (int i = 1; i < n; i++) {
+            char tmpk[260];
+            snprintf(tmpk, sizeof(tmpk), "%s", keys[i]);
+            int j = i - 1;
+            while (j >= 0 && strcmp(keys[j], tmpk) > 0) {
+                snprintf(keys[j + 1], sizeof(keys[j + 1]), "%s", keys[j]);
+                j--;
+            }
+            snprintf(keys[j + 1], sizeof(keys[j + 1]), "%s", tmpk);
+        }
+        for (int i = 0; i < n; i++) {
+            const char *path = NULL;
+            if (snprintf(tp, sizeof(tp), "%s/%s", tdir, keys[i]) < (int)sizeof(tp) &&
+                access(tp, F_OK) == 0) path = tp;
+            else if (snprintf(keyp, sizeof(keyp), "%s/%s", pdir, keys[i]) < (int)sizeof(keyp) &&
+                     access(keyp, F_OK) == 0) path = keyp;
+            if (!path) continue;
+            printf("%s=", keys[i]);
+            if (kcfg_print_value(path) != 0) return 1;
+        }
+        return 0;
+    }
+    case 4: { /* delete */
+        const char *dir = c->config_temp ? tdir : pdir;
+        snprintf(keyp, sizeof(keyp), "%s/%s", dir, c->config_key);
+        if (access(keyp, F_OK) != 0) {
+            fprintf(stderr, "Error: Key '%s' not found in config\n", c->config_key);
+            return 1;
+        }
+        if (unlink(keyp) != 0) {
+            fprintf(stderr, "Error: Failed to delete config key\n");
+            return 1;
+        }
+        return 0;
+    }
+    case 5: { /* clear */
+        const char *dir = c->config_temp ? tdir : pdir;
+        if (kcfg_rm_rf(dir) != 0) {
+            fprintf(stderr, "Error: Failed to clear config\n");
+            return 1;
+        }
+        return 0;
+    }
+    default:
+        fprintf(stderr, "Error: unknown config action\n");
+        return 1;
+    }
+}
+
+/* Local `ksud module risk enable|disable|status` backend. The setting is the
+ * KernelSU-Next internal module config key:
+ *   <root>/internal.ksud.risk/persist/risk.enabled
+ * with "true" or "false". srmd reads the same file with srm_risk_enabled(). */
+static int run_module_risk(const struct ksud_cmd *c, const char *argv0) {
+    char root[PATH_MAX], dir[PATH_MAX], file[PATH_MAX], tmp[PATH_MAX];
+    kcfg_root(argv0, root, sizeof(root));
+    if (snprintf(dir, sizeof(dir), "%s/internal.ksud.risk/persist", root) >= (int)sizeof(dir) ||
+        snprintf(file, sizeof(file), "%s/risk.enabled", dir) >= (int)sizeof(file)) {
+        fprintf(stderr, "Error: risk config path too long\n");
+        return 1;
+    }
+    if (c->risk_op == 3) {
+        puts(srm_risk_enabled(root) ? "Enabled" : "Disabled");
+        return 0;
+    }
+    if (c->risk_op != 1 && c->risk_op != 2) {
+        fprintf(stderr, "Error: unknown risk action\n");
+        return 1;
+    }
+    if (mkdirs(dir) != 0) {
+        fprintf(stderr, "Error: Failed to create risk config directory: %s\n", strerror(errno));
+        return 1;
+    }
+    int enable = c->risk_op == 1;
+    const char *value = enable ? "true" : "false";
+    size_t vlen = strlen(value);
+    if (snprintf(tmp, sizeof(tmp), "%s/.ksud-risk-tmp-%d", dir, (int)getpid()) >= (int)sizeof(tmp)) {
+        fprintf(stderr, "Error: risk config path too long\n");
+        return 1;
+    }
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0660);
+    if (fd < 0) {
+        fprintf(stderr, "Error: Failed to write risk config: %s\n", strerror(errno));
+        return 1;
+    }
+    size_t off = 0;
+    while (off < vlen) {
+        ssize_t w = write(fd, value + off, vlen - off);
+        if (w < 0 && errno == EINTR) continue;
+        if (w <= 0) {
+            close(fd);
+            unlink(tmp);
+            fprintf(stderr, "Error: Failed to write risk config\n");
+            return 1;
+        }
+        off += (size_t)w;
+    }
+    close(fd);
+    (void)chmod(tmp, 0660);
+    if (rename(tmp, file) != 0) {
+        unlink(tmp);
+        fprintf(stderr, "Error: Failed to write risk config: %s\n", strerror(errno));
+        return 1;
+    }
+    puts(enable ? "Enabled" : "Disabled");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     struct ksud_cmd plan_cmd;
     char err[256] = {0};
@@ -839,6 +1343,31 @@ int main(int argc, char **argv) {
     if (r == KSUD_ERROR) {
         fprintf(stderr, "ksud: %s\n", err);
         return 3;
+    }
+    if (r == KSUD_MODULE_CONFIG)
+        return run_module_config(&plan_cmd, argv[0]);
+    if (r == KSUD_RISK)
+        return run_module_risk(&plan_cmd, argv[0]);
+    if (r == KSUD_METAMODULE) {
+        char srm[PATH_MAX];
+        srm_path(argv[0], srm, sizeof(srm));
+        char raw[8192] = {0};
+        char *metamod_argv[] = { srm, (char *)"jailbreak", (char *)"status", NULL };
+        int mrc = run_capture_and_close(srm, metamod_argv, raw, sizeof(raw));
+        if (mrc == 0) {
+            char *p = strstr(raw, "metamodule=");
+            if (p) {
+                p += 11;
+                char *e = p;
+                while (*e && *e != ' ' && *e != '\n' && *e != '\r' && *e != '\t') e++;
+                if (e > p && !(e - p == 4 && !strncmp(p, "none", 4))) {
+                    puts("Installed");
+                    return 0;
+                }
+            }
+        }
+        fprintf(stderr, "Error: Unsupported\n");
+        return 1;
     }
 
     if (ksud_op_needs_session(&plan_cmd) && auto_session(argv[0]) != 0)

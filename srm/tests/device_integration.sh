@@ -26,7 +26,7 @@ manifest=$(shell "cat $DIR/manifest.txt 2>/dev/null" | tr -d '\r')
 [ -n "$manifest" ] || bad "missing $DIR/manifest.txt (harness not deployed)"
 srm_version=$(gw version | tr -d '\r')
 echo "$srm_version" | grep -q '^srm 0\.4\.0' || bad "unexpected srm version: $srm_version"
-for f in srmd srm ksud su bpf_diag busybox libjailbreak.so libexecshim.so gateway.sh boot_hook.sh module_install.sh; do
+for f in srmd srm ksud su bpf_diag busybox libjailbreak.so libexecshim.so libexecshim32.so gateway.sh boot_hook.sh module_install.sh; do
     shell "test -f $DIR/$f" || bad "missing deployed file $f"
 done
 for f in srmd srm ksud su bpf_diag busybox; do

@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased · Pass 36 — module install risk gate and parity-gap assessment
+
+- **Parity-gap assessment:** of the six remaining KernelSU-Next gaps, the `ksud module risk` rule engine and Manager screen shortcuts are userspace-closable. `ksud profile` enforcement, `ksud sepolicy` live patching and `ksud feature` kernel flags need kernel UAPI or exec hooks; Android users 1+ needs multi-user backend/app support and the backend rejects `userId != 0`. Pass 36 implements the risk engine; screen shortcuts remain a userspace follow-up.
+- **Install-time risk detection:** `srmd` scans ZIP installs from the Manager and `ksud module install` with the bundled KernelSU-Next catalog (hash `2606fd6d…`, 6 rules, 11 patterns). High/Extreme rules block; Low/Medium rules pause and require Volume Down within 5 seconds through the root executor, otherwise the install stops. Scan failures fail closed and decisions are audited.
+- **Risk setting:** `ksud module risk enable|disable|status` works in the compiled `ksud` and `/data/adb/ksud` wrapper and stores `true`/`false` in `<config_root>/internal.ksud.risk/persist/risk.enabled`; missing or unreadable means enabled.
+- **Limits:** ASCII-only matching (no Unicode NFKC), bundled catalog only (no remote `risk.json` refresh), ZIP64/encrypted/unsupported compression/>4096 entries/>8 MiB per file/>256 MiB total fail closed, directory installs are not scanned, and Manager/CLI output is not streamed so the pause prompt appears only after the install call returns. Physical Volume Down confirmation and the root-copy fallback were not device-tested.
+- **Verification:** `make -C srm test-c` passes (`test_risk` 88 checks, `test_ksud` 95, `test_srm` 194, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, `test_soft_reboot` 65, `module_install_test ok`, `integration ok`). No Kotlin changed; last JVM/Robolectric reports remain 438 tests in 66 suites and lint 0/70/9. Rebuilt prebuilts and `:app:assembleRelease -PallowDebugSignedRelease=true` produced `build/app/outputs/apk/release/PhantomSU-v0.1(74)-arm64-v8a-release.apk` (4,484,140 bytes, SHA-256 `d463e0e5…e5ea557`, v2-signed, `CN=Android Debug`, cert `c5228023…70b8ae`), not installed on the S20+.
+
+## Unreleased · Pass 35 — KernelSU-Next Jailbreak Mode parity batch
+
+- **Module icons and updates:** `module.prop` `actionIcon` and `webuiIcon` resolve to regular files inside the module directory and reach module cards, shortcut pinning and WebUI `moduleInfo()`. `updateJson` is checked with bounded public-HTTPS transfers, shows release notes before review, and installs through the same package review and install path; updates are never applied without confirmation.
+- **Metamodules and module config:** one metamodule may be installed at a time; removing a regular module runs the active metamodule's `metauninstall.sh`; Zygisk installs preserve `module.prop.orig`. `ksud module config get|set|list|delete|clear` supports persistent and temporary values, `--stdin`, `--internal` and the 32-entry/key/value limits.
+- **Soft restart and WebUI:** scoped PhantomSU soft restart (Manager Diagnostics, `srm soft-reboot`, `ksud soft-reboot`) reloads module stages and replaces module services without restarting Android, Zygote, `system_server` or the root session. Module WebUI JavaScript adds `createShortcut()` and streamed `fileOutputStream()`.
+- **32-bit Zygisk:** `libexecshim32.so` (armv7) replaces the 64-bit preload only for 32-bit ELF execs; verified on the S20+ with a live 32-bit app and a controlled Zygisk stop/start.
+- **Verification and limits:** `make -C srm test-c` passes; local JVM/Robolectric reports show 438 tests in 66 suites (0 failures/errors/skipped) and lint 0 errors / 70 warnings / 9 hints; `:app:compileReleaseKotlin` passes; `:app:assembleRelease -PallowDebugSignedRelease=true` passes and produces `build/app/outputs/apk/release/PhantomSU-v0.1(74)-arm64-v8a-release.apk` (4,473,472 bytes, SHA-256 `9f7568a7…971eb8`), APK Signature Scheme v2 signed with one `CN=Android Debug` signer (`c5228023…70b8ae`). Production signing keys are absent, the installed build 74 has a different signer, and the new Manager UI was not installed or clicked on the device.
+
+For the earlier uncommitted work and open gates, see [KNOWN_ISSUES.md](KNOWN_ISSUES.md) and [docs/PARITY_MATRIX.md](docs/PARITY_MATRIX.md).
+
 ## Unreleased · Passes 21–32
 
 - **Diagnostics** now omits recent audit entries by default. An optional switch includes up to 50 entries for one preview. The report filters configuration and dependency fields and masks additional quoted values and authorization headers.

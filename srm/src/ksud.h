@@ -16,6 +16,17 @@ struct ksud_cmd {
     int argc;
     const char *zip;   /* set for KSUD_INSTALL_ZIP */
     int decode_moduleinfo; /* set for `module show|status` human output */
+    /* Parsed `module config` request (KSUD_MODULE_CONFIG). config_op:
+     * 1=get 2=set 3=list 4=delete 5=clear. */
+    int config_op;
+    int config_temp;
+    int config_stdin;
+    const char *config_key;
+    const char *config_value;
+    const char *config_internal; /* --internal NAME, or NULL for KSU_MODULE */
+    int metamodule; /* set for `module metamodule` (KSUD_METAMODULE) */
+    /* Parsed `module risk` request (KSUD_RISK). risk_op: 1=enable 2=disable 3=status. */
+    int risk_op;
 };
 
 enum ksud_result {
@@ -23,6 +34,9 @@ enum ksud_result {
     KSUD_VERSION = 1,      /* print the version banner, run nothing */
     KSUD_INFO = 2,         /* print the KernelSU-Next-style status block */
     KSUD_INSTALL_ZIP = 3,  /* run `srm install <zip>` with a live session */
+    KSUD_MODULE_CONFIG = 4, /* local module config get/set/list/delete/clear */
+    KSUD_METAMODULE = 5,   /* report metamodule state via srm jailbreak status */
+    KSUD_RISK = 6,         /* local module install risk enable/disable/status */
     KSUD_ERROR = -1,       /* unsupported or malformed; err holds the reason */
 };
 

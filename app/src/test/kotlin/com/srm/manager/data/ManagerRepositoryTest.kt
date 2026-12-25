@@ -196,19 +196,59 @@ class ManagerRepositoryTest {
         assertEquals(listOf("status", "start", "stop"), gateway.bpfDiagCalls)
     }
 
+    @Test
+    fun moduleIconReadUsesShellAndRejectsUnsafePaths() = runBlocking {
+        val gateway = FakeGateway().apply {
+            iconShellResult = CommandResult(0, "aGVsbG8=\n", "")
+        }
+        val repository = ManagerRepository(gateway)
+        assertEquals("aGVsbG8=", repository.readModuleIconBase64("/data/adb/modules/demo/icon.png"))
+        assertNull(repository.readModuleIconBase64("relative/icon.png"))
+        assertNull(repository.readModuleIconBase64("/data/adb/modules/demo/icon\n.png"))
+        assertNull(repository.readModuleIconBase64("/" + "a".repeat(600)))
+        gateway.iconShellResult = CommandResult(1, "", "denied")
+        assertNull(repository.readModuleIconBase64("/data/adb/modules/demo/icon.png"))
+        gateway.iconShellResult = CommandResult(0, "a".repeat(700_001), "")
+        assertNull(repository.readModuleIconBase64("/data/adb/modules/demo/icon.png"))
+    }
+
+    @Test
+    fun softRestartStatusAndStartReachGateway() = runBlocking {
+        val gateway = FakeGateway().apply {
+            softRestartStatus = CommandResult(
+                0,
+                "job=7 state=complete step=done ok=1 error=none scope=phantom " +
+                    "android_userspace=untouched root_session=preserved detail=cleanup term=2",
+                "",
+            )
+        }
+        val repository = ManagerRepository(gateway)
+        val snapshot = repository.refresh()
+        assertTrue(snapshot.softRestart.available)
+        assertTrue(snapshot.softRestart.complete)
+        assertTrue(snapshot.softRestart.ok)
+
+        val started = repository.softRestart()
+        assertEquals(0, started.exit)
+        assertEquals(listOf("status", "start", "status"), gateway.softRestartCalls)
+    }
+
     private class FakeGateway : SrmGateway {
         override val available = true
+        var iconShellResult: CommandResult? = null
         var ping = CommandResult(0, "pong uid=2000", "")
         var sessions = CommandResult(0, "count=0", "")
         var inventory = CommandResult(0, "", "")
         var modules = CommandResult(0, "count=0", "")
         var jailbreakStatus = CommandResult(0, "", "")
         var bpfDiagStatus = CommandResult(0, "", "")
+        var softRestartStatus = CommandResult(0, "", "")
         var moduleInfoReply = CommandResult(0, "", "")
         var execResult = CommandResult(0, "", "")
         val moduleReads = mutableListOf<Long>()
         val jailbreakCalls = mutableListOf<String>()
         val bpfDiagCalls = mutableListOf<String>()
+        val softRestartCalls = mutableListOf<String>()
         val webrootCalls = mutableListOf<String>()
         val webrootSessions = mutableListOf<Long?>()
         val moduleInfoCalls = mutableListOf<String>()
@@ -241,6 +281,11 @@ class ManagerRepositoryTest {
                 bpfDiagCalls.add(action)
                 if (action == "status") bpfDiagStatus else CommandResult(0, "OK", "")
             }
+            "soft-reboot" -> {
+                val action = args.getOrNull(1) ?: "start"
+                softRestartCalls.add(action)
+                if (action == "status") softRestartStatus else CommandResult(0, "job=7 state=running", "")
+            }
             "webroot" -> {
                 webrootSessions.add(session)
                 webrootCalls.add(args.joinToString(" "))
@@ -261,7 +306,7 @@ class ManagerRepositoryTest {
         override suspend fun shell(script: String, stdin: String?): CommandResult = when (script) {
             "uname -r" -> CommandResult(0, "4.19.113-test\n", "")
             "cat /proc/modules" -> inventory
-            else -> CommandResult(0, "", "")
+            else -> iconShellResult ?: CommandResult(0, "", "")
         }
     }
 }

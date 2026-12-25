@@ -165,6 +165,12 @@
     <string name="mgr_soft_installation_incomplete">不可用：安装或提供程序元数据不完整</string>
     <string name="mgr_soft_session_ended">不可用：root 会话已结束</string>
     <string name="mgr_soft_unsupported_profile">不可用：配置或提供程序不受支持</string>
+    <string name="mgr_soft_ready">就绪</string>
+    <string name="mgr_soft_running">运行中</string>
+    <string name="mgr_soft_complete">完成</string>
+    <string name="mgr_soft_failed">失败</string>
+    <string name="mgr_soft_running_detail">运行中 · 步骤 %1$s</string>
+    <string name="mgr_soft_failed_detail">失败：%1$s</string>
     <string name="mgr_soft_not_implemented">不可用：此提供程序未提供 KernelSU-Next 软重启</string>
 
     <string name="mgr_provider_unavailable">不可用</string>
@@ -217,6 +223,7 @@
     <string name="mgr_op_jb_adb_off">关闭 ADB root</string>
     <string name="mgr_op_zygisk_start">启动 Zygisk</string>
     <string name="mgr_op_zygisk_stop">停止 Zygisk</string>
+    <string name="mgr_op_soft_restart">软重启 PhantomSU</string>
     <string name="mgr_op_umount">对 %1$s 卸载模块</string>
     <string name="mgr_op_mount">对 %1$s 挂载模块</string>
     <string name="mgr_op_enable">启用 %1$s</string>

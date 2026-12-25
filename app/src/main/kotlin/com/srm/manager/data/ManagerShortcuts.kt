@@ -168,6 +168,8 @@ internal data class ShortcutPinSpec(
     val request: ShortcutRequest,
     val name: String,
     val includeIcon: Boolean = false,
+    /** Optional PNG bytes (base64) for a module webuiIcon shortcut icon. */
+    val iconPngBase64: String? = null,
 )
 
 internal enum class PinRequestStatus { REQUESTED, UNSUPPORTED, FAILED }

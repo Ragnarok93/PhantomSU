@@ -119,7 +119,7 @@
     <string name="mgr_host_power_reboot_permission">不可用：Android 用户空间重启需要特权系统应用。PhantomSU 未作为系统应用安装，也未请求 REBOOT 权限。</string>
     <string name="mgr_host_userspace_reboot">Android 用户空间重启</string>
     <string name="mgr_host_userspace_reboot_available">可用。重启 Android 用户空间会关闭所有应用并结束当前 root 会话。未保存的工作将丢失。</string>
-    <string name="mgr_host_soft_restart_unavailable">KernelSU-Next 模拟软重启：不可用。此后端没有模拟软重启接口。不提供完整重启作为替代方案。</string>
+    <string name="mgr_host_soft_restart_unavailable">KernelSU-Next 模拟软重启：可在管理器的诊断页面使用。它只重启 PhantomSU 模块和模块服务。不提供完整重启作为替代方案。</string>
     <string name="mgr_host_restarting">正在重启…</string>
     <string name="mgr_host_restart_userspace">重启 Android 用户空间</string>
     <string name="mgr_host_restart_returned">Android 返回但未重启。会话可能仍处于活动状态。</string>

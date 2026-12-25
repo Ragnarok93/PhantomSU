@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Matches the reviewed native check in srm/src/srmd.c and srm/src/ksud.c. */
@@ -129,6 +130,12 @@ class ManagerRepository(
         }
         val selinuxState = readSelinuxState()
         val selinux = selinuxState.display
+        val softRestartReply = gateway.srm(null, "soft-reboot", "status")
+        val softRestart = if (softRestartReply.exit == 0) {
+            SrmFormat.parseSoftRestartStatus(softRestartReply.stdout) ?: SoftRestartStatus()
+        } else {
+            SoftRestartStatus()
+        }
         val zygiskReply = gateway.srm(null, "zygisk", "status")
         val zygisk = if (zygiskReply.exit == 0) {
             SrmFormat.parseZygiskState(zygiskReply.stdout)
@@ -161,6 +168,7 @@ class ManagerRepository(
             selinuxState = selinuxState,
             jailbreak = jailbreak,
             zygisk = zygisk,
+            softRestart = softRestart,
             bpfDiag = bpfDiag,
             kernel = kernel,
             actorUid = if (clientUid >= 0) clientUid else (diag?.euid ?: -1),
@@ -328,6 +336,27 @@ class ManagerRepository(
     suspend fun stopZygiskInjection(): CommandResult =
         gateway.srm(null, "zygisk", "stop")
 
+    /**
+     * Starts `srm soft-reboot` and polls its status briefly so the Manager shows
+     * the settled job instead of only the accepted request. Dry-run and status
+     * stay direct calls for read-only use.
+     */
+    suspend fun softRestart(action: String = "start"): CommandResult {
+        if (action != "start") return gateway.srm(null, "soft-reboot", action)
+        val started = gateway.srm(null, "soft-reboot", "start")
+        if (started.exit != 0) return started
+        var latest = started
+        repeat(25) {
+            val reply = gateway.srm(null, "soft-reboot", "status")
+            if (reply.exit != 0) return started
+            latest = reply
+            val status = SrmFormat.parseSoftRestartStatus(reply.stdout) ?: return started
+            if (!status.running) return reply
+            delay(200)
+        }
+        return latest
+    }
+
     /** Sets the per-app `Umount modules` policy consumed by the provider shim. */
     suspend fun setZygiskUmount(pkg: String, enabled: Boolean): CommandResult =
         gateway.srm(null, "zygisk", "umount", pkg, if (enabled) "on" else "off")
@@ -357,6 +386,22 @@ class ManagerRepository(
     /** Reads one module's metadata (name, author, description, path, flags). */
     suspend fun moduleInfo(session: Long, id: String): CommandResult =
         gateway.srm(session, "moduleinfo", id)
+
+    /**
+     * Reads a module icon that srmd already resolved inside the module directory.
+     * The shell is the ordinary Shizuku uid 2000 process; module directories are
+     * group-readable (0770 root:2000) after install or boot migration. Returns
+     * null for absolute/traversal-looking paths, non-zero exits, or oversized data.
+     */
+    suspend fun readModuleIconBase64(path: String): String? {
+        if (!path.startsWith("/") || path.length > 511) return null
+        if (path.any { it.code < 0x20 || it.code == 0x7f }) return null
+        val result = gateway.shell("base64 " + quoteShell(path))
+        if (result.exit != 0) return null
+        val encoded = result.stdout.filterNot { it.isWhitespace() }
+        if (encoded.isEmpty() || encoded.length > 700_000) return null
+        return encoded
+    }
 
     /**
      * Runs one command for a module WebUI through `srm su` under the manager's

@@ -19,7 +19,8 @@ import kotlinx.coroutines.withContext
 /** Matches the native install limit and ModuleZipValidator.MAX_ARCHIVE_BYTES. */
 internal const val MAX_REPOSITORY_ZIP_BYTES = 128L * 1024 * 1024
 internal const val MAX_REPOSITORY_REDIRECTS = 5
-private const val MAX_GITHUB_JSON_BYTES = 2 * 1024 * 1024
+private const val MAX_GITHUB_JSON_BYTES = 2L * 1024 * 1024
+internal const val MAX_REPOSITORY_TEXT_BYTES = 256L * 1024
 
 internal data class GithubRepo(val owner: String, val repo: String) {
     val apiUrl: String get() = "https://api.github.com/repos/$owner/$repo/releases?per_page=1"
@@ -110,12 +111,31 @@ internal class RepositoryDownloader(
         module.downloadUrl?.let { return validateUrl(it).url }
         val repo = githubRepoFromProject(module.project) ?: return null
         val apiUrl = validateUrl(repo.apiUrl)
-        val json = fetchText(apiUrl)
+        val json = fetchText(
+            apiUrl,
+            MAX_GITHUB_JSON_BYTES,
+            { "GitHub release lookup failed (HTTP $it)." },
+            "GitHub release response is too large.",
+        )
         val asset = selectGithubZipAsset(json, module.id.ifBlank { module.name }) ?: return null
         return validateUrl(asset).url
     }
 
-    private suspend fun fetchText(startUrl: ValidatedDownload): String = withContext(Dispatchers.IO) {
+    /** Fetches a bounded UTF-8 text document from a validated public HTTPS URL. */
+    suspend fun fetchText(rawUrl: String, maxBytes: Long = MAX_REPOSITORY_TEXT_BYTES): String =
+        fetchText(
+            validateUrl(rawUrl),
+            maxBytes,
+            { "Download failed: HTTP $it." },
+            "Response exceeds the ${limitLabel(maxBytes)} limit.",
+        )
+
+    private suspend fun fetchText(
+        startUrl: ValidatedDownload,
+        maxBytes: Long,
+        httpError: (Int) -> String,
+        tooLarge: String,
+    ): String = withContext(Dispatchers.IO) {
         var current = startUrl
         var redirects = 0
         var text = ""
@@ -131,10 +151,8 @@ internal class RepositoryDownloader(
                     current = nextRedirect(current, response.location)
                     continue
                 }
-                if (status != 200) throw IllegalArgumentException("GitHub release lookup failed (HTTP $status).")
-                if (response.contentLength > MAX_GITHUB_JSON_BYTES) {
-                    throw IllegalArgumentException("GitHub release response is too large.")
-                }
+                if (status != 200) throw IllegalArgumentException(httpError(status))
+                if (response.contentLength > maxBytes) throw IllegalArgumentException(tooLarge)
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(16 * 1024)
                 response.openBody().use { input ->
@@ -143,9 +161,7 @@ internal class RepositoryDownloader(
                         val read = input.read(buffer)
                         if (read < 0) break
                         if (read == 0) continue
-                        if (output.size() + read > MAX_GITHUB_JSON_BYTES) {
-                            throw IllegalArgumentException("GitHub release response is too large.")
-                        }
+                        if (output.size() + read > maxBytes) throw IllegalArgumentException(tooLarge)
                         output.write(buffer, 0, read)
                     }
                 }

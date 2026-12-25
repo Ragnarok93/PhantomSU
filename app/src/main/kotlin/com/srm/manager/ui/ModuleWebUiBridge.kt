@@ -20,7 +20,14 @@ import com.srm.manager.data.CommandResult
 import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.ModuleInfo
 import com.srm.manager.data.PhantomWebroot
+import com.srm.manager.data.PinRequestStatus
+import com.srm.manager.data.ShortcutContract
+import com.srm.manager.data.ShortcutKind
+import com.srm.manager.data.ShortcutPinAttempt
+import com.srm.manager.data.ShortcutPinSpec
+import com.srm.manager.data.ShortcutRequest
 import com.srm.manager.data.WebUiCommand
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
@@ -46,6 +53,7 @@ class ModuleWebUiBridge(
     private val controller: ManagerController,
     private val moduleId: String,
     private val fallback: ModuleInfo?,
+    private val actorUid: Int? = null,
     private val onFullScreen: (Boolean) -> Unit = {},
     private val onInsets: (Boolean) -> Unit = {},
     private val debugLogging: Boolean = false,
@@ -54,6 +62,18 @@ class ModuleWebUiBridge(
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val iconCache = HashMap<String, String>()
+    private val streamsApi = WebUiFileOutputStreamApi(
+        WebUiFileStreams { path, base64, append ->
+            val redirect = if (append) ">>" else ">"
+            val result = runCommand(
+                "printf '%s' " + WebUiCommand.shellQuote(base64) + " | base64 -d " +
+                    redirect + " " + WebUiCommand.shellQuote(path),
+                null,
+                "fileOutputStream",
+            )
+            result.exit == 0
+        },
+    )
 
     private fun eval(js: String) {
         webView.post { webView.evaluateJavascript(js, null) }
@@ -337,6 +357,61 @@ class ModuleWebUiBridge(
             "copyFile",
         ).exit == 0
 
+    /** KernelSU-Next streamed file API: open/writeByte/write/flush/close. */
+    @JavascriptInterface
+    fun fileOutputStream(): WebUiFileOutputStreamApi? {
+        if (blockIfUntrusted("fileOutputStream")) return null
+        return streamsApi
+    }
+
+    /** KernelSU-Next WebUI shortcut request (same contract as the Manager pin flow). */
+    @JavascriptInterface
+    fun createShortcut(): Boolean {
+        if (blockIfUntrusted("createShortcut")) return false
+        if (!ShortcutContract.isValidModuleId(moduleId)) return false
+        return try {
+            val detail = runBlocking(Dispatchers.IO) { controller.moduleDetail(moduleId) }
+            val name = shortcutLabel(detail?.name?.takeIf { it.isNotBlank() } ?: moduleId, moduleId)
+            var iconBase64: String? = null
+            val iconPath = detail?.webuiIcon?.takeIf { it.isNotBlank() }
+            if (iconPath != null) {
+                val iconResult = runCommand(
+                    "base64 " + WebUiCommand.shellQuote(iconPath),
+                    null,
+                    "webuiIcon",
+                )
+                if (iconResult.exit == 0) {
+                    iconBase64 = iconResult.stdout.filterNot { it.isWhitespace() }.takeIf { it.isNotEmpty() }
+                }
+            }
+            val request = ShortcutRequest(ShortcutKind.WEBUI, moduleId, actorUid)
+            val shortcutId = ShortcutContract.shortcutId(request)
+            val attempt = ShortcutPinAttempt(
+                attemptId = "${shortcutId}_${UUID.randomUUID()}",
+                shortcutId = shortcutId,
+                spec = ShortcutPinSpec(
+                    request = request,
+                    name = name,
+                    includeIcon = iconBase64 == null,
+                    iconPngBase64 = iconBase64,
+                ),
+            )
+            val publisher = AndroidShortcutPublisher(context.applicationContext ?: context)
+            var accepted = false
+            runBlocking(Dispatchers.Main.immediate) {
+                accepted = runCatching { publisher.requestPin(attempt) }.getOrNull() == PinRequestStatus.REQUESTED
+            }
+            accepted
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Closes any WebUI file streams still open when the screen is disposed. */
+    fun destroy() {
+        streamsApi.closeAll()
+    }
+
     @JavascriptInterface
     fun exit() {
         if (blockIfUntrusted("exit")) return
@@ -357,6 +432,8 @@ class ModuleWebUiBridge(
             "description" to (detail?.description ?: ""),
             "state" to state,
             "moduleDir" to (detail?.dir ?: "/data/local/tmp/srm/db/modules/$id"),
+            "webuiIcon" to (detail?.webuiIcon ?: ""),
+            "actionIcon" to (detail?.actionIcon ?: ""),
         )
         val out = StringBuilder("{")
         for ((key, value) in strings) {
@@ -382,4 +459,118 @@ class ModuleWebUiBridge(
     private companion object {
         val CALLBACK = Regex("[A-Za-z_][A-Za-z0-9_]*")
     }
+}
+
+/** Shortcut label from a module name: no control characters, max 40 chars. */
+internal fun shortcutLabel(raw: String, moduleId: String): String {
+    val cleaned = raw.filterNot { it.isISOControl() }.trim().replace(Regex("\\s+"), " ")
+    val candidate = cleaned.ifEmpty { moduleId }.take(ShortcutContract.MAX_NAME_LENGTH).trim()
+    if (candidate.isEmpty() || ShortcutContract.shortcutNameError(candidate) != null) {
+        return moduleId.take(ShortcutContract.MAX_NAME_LENGTH)
+    }
+    return candidate
+}
+
+/**
+ * Backing store for KernelSU-Next's FileOutputStreamInterface. Bytes are
+ * buffered and written through the root bridge on flush()/close(); the first
+ * flush truncates unless the stream was opened with append=true, later flushes
+ * append so earlier chunks are kept.
+ */
+internal class WebUiFileStreams(
+    private val writer: (path: String, base64: String, append: Boolean) -> Boolean,
+) {
+    private class Stream(val path: String, val append: Boolean) {
+        val buffer = ByteArrayOutputStream()
+        var flushed = false
+    }
+
+    private val streams = LinkedHashMap<String, Stream>()
+    private var nextId = 1L
+    private val maxBytes = 32 * 1024 * 1024
+
+    @Synchronized
+    fun open(path: String, append: Boolean): String {
+        if (path.isEmpty()) return ""
+        val id = (nextId++).toString()
+        streams[id] = Stream(path, append)
+        return id
+    }
+
+    @Synchronized
+    fun writeByte(id: String, b: Int): Boolean {
+        val stream = streams[id] ?: return false
+        if (stream.buffer.size() >= maxBytes) return false
+        stream.buffer.write(b and 0xFF)
+        return true
+    }
+
+    @Synchronized
+    fun write(id: String, base64: String): Boolean {
+        val stream = streams[id] ?: return false
+        return try {
+            val data = Base64.decode(base64, Base64.DEFAULT)
+            if (stream.buffer.size() + data.size > maxBytes) return false
+            stream.buffer.write(data)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @Synchronized
+    fun flush(id: String): Boolean {
+        val stream = streams[id] ?: return false
+        return flushLocked(stream)
+    }
+
+    @Synchronized
+    fun close(id: String): Boolean {
+        val stream = streams.remove(id) ?: return false
+        return flushLocked(stream)
+    }
+
+    @Synchronized
+    fun closeAll() {
+        for (stream in streams.values) {
+            if (stream.buffer.size() > 0) flushLocked(stream)
+        }
+        streams.clear()
+    }
+
+    private fun flushLocked(stream: Stream): Boolean {
+        if (stream.buffer.size() == 0) return true
+        val bytes = stream.buffer.toByteArray()
+        stream.buffer.reset()
+        val ok = writer(
+            stream.path,
+            Base64.encodeToString(bytes, Base64.NO_WRAP),
+            stream.append || stream.flushed,
+        )
+        if (ok) stream.flushed = true
+        return ok
+    }
+}
+
+/** JavaScript-facing object returned by `ksu.fileOutputStream()`. */
+class WebUiFileOutputStreamApi internal constructor(private val streams: WebUiFileStreams) {
+    @JavascriptInterface
+    fun open(path: String, append: Boolean): String = streams.open(path, append)
+
+    @JavascriptInterface
+    fun open(path: String): String = streams.open(path, false)
+
+    @JavascriptInterface
+    fun writeByte(id: String, b: Int): Boolean = streams.writeByte(id, b)
+
+    @JavascriptInterface
+    fun write(id: String, base64: String): Boolean = streams.write(id, base64)
+
+    @JavascriptInterface
+    fun flush(id: String): Boolean = streams.flush(id)
+
+    @JavascriptInterface
+    fun close(id: String): Boolean = streams.close(id)
+
+    fun closeAll() = streams.closeAll()
 }

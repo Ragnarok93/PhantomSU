@@ -119,7 +119,7 @@
     <string name="mgr_host_power_reboot_permission">Unavailable: Android userspace reboot requires a privileged system app. PhantomSU is not installed as a system app and does not request the REBOOT permission.</string>
     <string name="mgr_host_userspace_reboot">Android userspace reboot</string>
     <string name="mgr_host_userspace_reboot_available">Available. Restarting Android userspace closes all apps and ends the current root session. Unsaved work is lost.</string>
-    <string name="mgr_host_soft_restart_unavailable">KernelSU-Next emulated soft restart: Unavailable. This backend has no emulated soft-restart interface. No full reboot is offered as a substitute.</string>
+    <string name="mgr_host_soft_restart_unavailable">KernelSU-Next emulated soft restart: Available in Manager under Diagnostics. It restarts PhantomSU modules and module services only. No full reboot is offered as a substitute.</string>
     <string name="mgr_host_restarting">Restarting…</string>
     <string name="mgr_host_restart_userspace">Restart Android userspace</string>
     <string name="mgr_host_restart_returned">Android returned without restarting. The session may still be active.</string>

@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
+import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
+import android.util.Base64
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,6 +70,7 @@ import com.srm.manager.data.ShortcutUnavailableReason
 import com.srm.manager.data.acceptPinCallback
 import com.srm.manager.data.confirmShortcutRequest
 import com.srm.manager.data.evaluateShortcut
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 internal object ShortcutPinBus {
@@ -115,7 +118,16 @@ internal class AndroidShortcutPublisher(private val context: Context) : Shortcut
             .setLongLabel(spec.name)
             .setIntent(launch)
             .apply {
-                if (spec.includeIcon) setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
+                val custom = spec.iconPngBase64?.let { raw ->
+                    runCatching {
+                        val bytes = Base64.decode(raw, Base64.DEFAULT)
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    }.getOrNull()
+                }
+                when {
+                    custom != null -> setIcon(Icon.createWithBitmap(custom))
+                    spec.includeIcon -> setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
+                }
             }
             .build()
         val callbackIntent = Intent(context, ShortcutPinReceiver::class.java).apply {
@@ -196,6 +208,7 @@ internal fun CreateShortcutDialog(
     onDismiss: () -> Unit,
     publisher: ShortcutPublisher? = null,
     initialSession: ShortcutPinSession? = null,
+    loadIcon: (suspend (ShortcutKind) -> String?)? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -212,11 +225,23 @@ internal fun CreateShortcutDialog(
     var name by remember(module.id) { mutableStateOf(module.id.take(ShortcutContract.MAX_NAME_LENGTH)) }
     var kind by remember(module.id) { mutableStateOf(availableKinds.firstOrNull()) }
     var includeIcon by remember(module.id) { mutableStateOf(false) }
+    var iconBase64 by remember(module.id) { mutableStateOf<String?>(null) }
     var pinState by remember(module.id) { mutableStateOf(session.state) }
     var nameError by remember(module.id) { mutableStateOf<ShortcutNameError?>(null) }
     var resumeGeneration by remember(module.id) { mutableIntStateOf(0) }
     var dispatchResumeGeneration by remember(module.id) { mutableIntStateOf(0) }
     val pinning = pinState.phase == ShortcutPinPhase.REQUESTING
+    LaunchedEffect(kind, module.id) {
+        val selected = kind
+        val load = loadIcon
+        iconBase64 = if (selected == null || load == null) null else try {
+            load(selected)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
     val currentShortcutId = kind?.let { ShortcutContract.shortcutId(ShortcutRequest(it, module.id, actorUid)) }
     val retryEligible = currentShortcutId != null &&
         shortcutPinRetryEligible(pinState.phase, pinState.shortcutId, currentShortcutId)
@@ -384,8 +409,14 @@ internal fun CreateShortcutDialog(
                         pinState.shortcutId,
                         shortcutId,
                     )
+                    val customIcon = if (includeIcon) iconBase64 else null
                     session.start(
-                        ShortcutPinSpec(request, name, includeIcon),
+                        ShortcutPinSpec(
+                            request = request,
+                            name = name,
+                            includeIcon = includeIcon && customIcon == null,
+                            iconPngBase64 = customIcon,
+                        ),
                         forceRetry,
                     ) { next -> pinState = next }
                     pinState = session.state

@@ -40,7 +40,8 @@ DAEMON12=
 DAEMON13=
 DAEMON14=
 DAEMONZK=
-trap 'kill $DAEMON 2>/dev/null; [ -n "$DAEMON2" ] && kill $DAEMON2 2>/dev/null; [ -n "$DAEMON3" ] && kill $DAEMON3 2>/dev/null; [ -n "$DAEMON5" ] && kill $DAEMON5 2>/dev/null; [ -n "$DAEMON6" ] && kill $DAEMON6 2>/dev/null; [ -n "$DAEMON8" ] && kill $DAEMON8 2>/dev/null; [ -n "$DAEMON9" ] && kill $DAEMON9 2>/dev/null; [ -n "$DAEMON10" ] && kill $DAEMON10 2>/dev/null; [ -n "$DAEMON11" ] && kill $DAEMON11 2>/dev/null; [ -n "$DAEMON12" ] && kill $DAEMON12 2>/dev/null; [ -n "$DAEMON13" ] && kill $DAEMON13 2>/dev/null; [ -n "$DAEMON14" ] && kill $DAEMON14 2>/dev/null; [ -n "$DAEMONZK" ] && kill $DAEMONZK 2>/dev/null; for d in 401 47 53 61 71 72 73 81 8183 8284 8285; do pkill -x -f "sleep $d" 2>/dev/null; done; rm -rf "$TMP"' EXIT
+DAEMONR=
+trap 'kill $DAEMON 2>/dev/null; [ -n "$DAEMON2" ] && kill $DAEMON2 2>/dev/null; [ -n "$DAEMON3" ] && kill $DAEMON3 2>/dev/null; [ -n "$DAEMON5" ] && kill $DAEMON5 2>/dev/null; [ -n "$DAEMON6" ] && kill $DAEMON6 2>/dev/null; [ -n "$DAEMON8" ] && kill $DAEMON8 2>/dev/null; [ -n "$DAEMON9" ] && kill $DAEMON9 2>/dev/null; [ -n "$DAEMON10" ] && kill $DAEMON10 2>/dev/null; [ -n "$DAEMON11" ] && kill $DAEMON11 2>/dev/null; [ -n "$DAEMON12" ] && kill $DAEMON12 2>/dev/null; [ -n "$DAEMON13" ] && kill $DAEMON13 2>/dev/null; [ -n "$DAEMON14" ] && kill $DAEMON14 2>/dev/null; [ -n "$DAEMONZK" ] && kill $DAEMONZK 2>/dev/null; [ -n "$DAEMONR" ] && kill $DAEMONR 2>/dev/null; for d in 401 47 53 61 71 72 73 81 8183 8284 8285; do pkill -x -f "sleep $d" 2>/dev/null; done; rm -rf "$TMP"' EXIT
 
 wait_ready "$SRM_DB" || bad "daemon never became ready"
 [ -f "$SRM_DB/srmd.token" ] || bad "daemon never wrote a token"
@@ -131,10 +132,12 @@ grep -q "intdemo:enabled:1.0" "$TMP/list.out" || bad "list missing module"
 note "modules: metamodule flag, action.sh and webroot on demand"
 EXTRA="$TMP/extrasrc"
 WEBM="$TMP/webmodsrc"
-mkdir -p "$EXTRA" "$WEBM/webroot/assets"
+mkdir -p "$EXTRA" "$WEBM/webroot/assets" "$WEBM/icon"
 printf 'id=extramod\nname=Extra Meta\nversion=1.0\nversionCode=1\n' >"$EXTRA/module.prop"
 printf '#!/system/bin/sh\necho metamount-host\n' >"$EXTRA/metamount.sh"
-printf 'id=webmod\nname=Web Mod\nversion=1.0 beta\nversionCode=1\n' >"$WEBM/module.prop"
+printf 'id=webmod\nname=Web Mod\nversion=1.0 beta\nversionCode=1\nwebuiIcon=icon/webui.png\nactionIcon=icon/action.png\nupdateJson=https://example.org/update.json\n' >"$WEBM/module.prop"
+printf 'WEBUI_PNG\n' >"$WEBM/icon/webui.png"
+printf 'ACTION_PNG\n' >"$WEBM/icon/action.png"
 printf '#!/system/bin/sh\necho "ACTION_HOST uid=$(id -u) module=$KSU_MODULE late=$KSU_LATE_LOAD pwd=$(pwd)"\n' >"$WEBM/action.sh"
 printf '<html>HOST_WEBUI_INDEX</html>\n' >"$WEBM/webroot/index.html"
 printf 'HOST_WEBUI_ASSET\n' >"$WEBM/webroot/assets/app.js"
@@ -156,6 +159,7 @@ grep -q "noindexmod:[^ ]*:webroot" "$TMP/nilist.out" && bad "webroot flag set wi
 "$SRM" moduleinfo webmod >"$TMP/minfo.out" 2>&1 || bad "moduleinfo failed ($(cat "$TMP/minfo.out"))"
 grep -q "id=webmod state=enabled version=1.0%20beta versionCode=1 name=Web%20Mod" "$TMP/minfo.out" || bad "moduleinfo fields missing ($(cat "$TMP/minfo.out"))"
 grep -q "action=1 web=1" "$TMP/minfo.out" || bad "moduleinfo flags missing ($(cat "$TMP/minfo.out"))"
+grep -q "webuiIcon=.*%2Ficon%2Fwebui.png actionIcon=.*%2Ficon%2Faction.png updateJson=https:%2F%2Fexample.org%2Fupdate.json" "$TMP/minfo.out" || bad "moduleinfo icons or updateJson missing ($(cat "$TMP/minfo.out"))"
 grep -q " size=[0-9][0-9]* updatedAt=20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]T" "$TMP/minfo.out" || bad "moduleinfo metrics missing ($(cat "$TMP/minfo.out"))"
 "$SRM" disable webmod >/dev/null 2>&1 || bad "disable webmod failed"
 "$SRM" webroot webmod index.html >"$TMP/xweb6.out" 2>&1 && bad "webroot of disabled module was served"
@@ -1278,6 +1282,188 @@ grep -q "phase=ready state=READY" "$TMP/zk-stop.out" || bad "zygisk stop did not
 [ "$zk_dt" -le 15 ] || bad "zygisk stop took ${zk_dt}s with a hung status probe"
 kill "$DAEMONZK" 2>/dev/null
 DAEMONZK=
+
+note "soft-reboot: dry-run plan, idle status, and refusal without root executor"
+"$SRM" soft-reboot status >"$TMP/srst.out" 2>&1 || bad "soft-reboot status failed ($(cat "$TMP/srst.out"))"
+grep -q "state=idle scope=phantom android_userspace=untouched" "$TMP/srst.out" || bad "soft-reboot idle status missing ($(cat "$TMP/srst.out"))"
+"$SRM" soft-reboot dry-run >"$TMP/srdry.out" 2>&1 || bad "soft-reboot dry-run failed ($(cat "$TMP/srdry.out"))"
+grep -q "^soft-restart dry-run$" "$TMP/srdry.out" || bad "dry-run heading missing ($(cat "$TMP/srdry.out"))"
+grep -q "^scope=phantom$" "$TMP/srdry.out" || bad "dry-run scope missing"
+grep -q "^android_userspace=untouched$" "$TMP/srdry.out" || bad "dry-run Android scope missing"
+grep -q "^property_changes=none$" "$TMP/srdry.out" || bad "dry-run property rule missing"
+grep -q "^cleanup=tracked-cgroup-only$" "$TMP/srdry.out" || bad "dry-run cleanup rule missing"
+grep -q "^stage=emulated-soft-reboot$" "$TMP/srdry.out" || bad "dry-run emulated stage missing"
+grep -q "^stage=late-load$" "$TMP/srdry.out" || bad "dry-run late-load stage missing"
+grep -q "^actions=none (dry run)$" "$TMP/srdry.out" || bad "dry-run no-action marker missing"
+
+# Zygisk Next's emulated hook exits its daemon; the scoped restart keeps zygote
+# alive and must skip that hook in the plan.
+mkdir -p "$SRM_DB/modules/zygisksu/bin"
+printf 'id=zygisksu\nname=Zygisk Next\nversion=1.5.3\nversionCode=880\n' >"$SRM_DB/modules/zygisksu/module.prop"
+printf '#!/system/bin/sh\n./bin/zygiskd daemon\n' >"$SRM_DB/modules/zygisksu/post-fs-data.sh"
+: >"$SRM_DB/modules/zygisksu/machikado"
+printf '#!/system/bin/sh\nexit 0\n' >"$SRM_DB/modules/zygisksu/bin/zygiskd64"
+printf '#!/system/bin/sh\nexit 0\n' >"$SRM_DB/modules/zygisksu/emulated-soft-reboot.sh"
+chmod 755 "$SRM_DB/modules/zygisksu/bin/zygiskd64"
+"$SRM" soft-reboot dry-run >"$TMP/srdry2.out" 2>&1 || bad "soft-reboot dry-run with Zygisk Next failed ($(cat "$TMP/srdry2.out"))"
+grep -q "^zygisknext=preserve id=zygisksu runtime=.* reason=zygote-alive$" "$TMP/srdry2.out" || bad "dry-run did not preserve Zygisk Next ($(cat "$TMP/srdry2.out"))"
+grep -q "^emulated_hook_skipped=.*/zygisksu/emulated-soft-reboot.sh reason=zygote-alive$" "$TMP/srdry2.out" || bad "dry-run did not report the skipped Zygisk Next hook ($(cat "$TMP/srdry2.out"))"
+grep -q "^script=.*/zygisksu/emulated-soft-reboot.sh$" "$TMP/srdry2.out" && bad "dry-run kept the Zygisk Next hook as a runnable script"
+rm -rf "$SRM_DB/modules/zygisksu"
+"$SRM" soft-reboot >"$TMP/srstart.out" 2>&1 && bad "soft-reboot start without a root executor succeeded"
+grep -q "root executor" "$TMP/srstart.out" || bad "soft-reboot root-executor refusal missing ($(cat "$TMP/srstart.out"))"
+[ -e "$SRM_DB/soft-reboot-guard" ] && bad "dry-run or refused start created a guard directory"
+
+note "ksud module config: persist, temp override, stdin, delete, clear, --internal, limits"
+KSUD_BIN=${KSUD:-./ksud}
+CFG="$TMP/ksudcfg"
+if [ ! -x "$KSUD_BIN" ]; then
+  bad "ksud binary not found at $KSUD_BIN"
+else
+  out=$(KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config list 2>&1) || bad "empty config list failed: $out"
+  echo "$out" | grep -q "No config entries found" || bad "empty list output wrong: $out"
+  KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config set alpha one || bad "config set failed"
+  [ "$(KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config get alpha)" = "one" ] || bad "config get failed"
+  KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config set alpha two --temp || bad "config temp set failed"
+  [ "$(KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config get alpha)" = "two" ] || bad "temp config did not override persist"
+  printf 'stdinval' | KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config set beta --stdin || bad "config stdin set failed"
+  [ "$(KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config get beta)" = "stdinval" ] || bad "config stdin value wrong"
+  out=$(KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config list)
+  echo "$out" | grep -q '^alpha=two$' || bad "config list missing temp override: $out"
+  echo "$out" | grep -q '^beta=stdinval$' || bad "config list missing persist key: $out"
+  KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config delete alpha --temp || bad "config temp delete failed"
+  [ "$(KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config get alpha)" = "one" ] || bad "persist value lost after temp delete"
+  KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config delete beta || bad "config persist delete failed"
+  KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config get beta >/dev/null 2>&1 && bad "deleted key still readable"
+  KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config clear --temp || bad "config clear failed"
+  KSUD_MODULE_CONFIG_DIR="$CFG" "$KSUD_BIN" module config --internal demo set gamma three || bad "--internal config set failed"
+  [ "$(KSUD_MODULE_CONFIG_DIR="$CFG" "$KSUD_BIN" module config --internal demo get gamma)" = "three" ] || bad "--internal config get failed"
+  KSUD_MODULE_CONFIG_DIR="$CFG" "$KSUD_BIN" module config get gamma >/dev/null 2>&1 && bad "config ran without KSU_MODULE or --internal"
+  KSUD_MODULE_CONFIG_DIR="$CFG" KSU_MODULE=cfgmod "$KSUD_BIN" module config set 'bad key' v >/dev/null 2>&1 && bad "invalid config key was accepted"
+  i=1
+  while [ $i -le 32 ]; do
+    KSUD_MODULE_CONFIG_DIR="$CFG" "$KSUD_BIN" module config --internal limitmod set "k$i" v >/dev/null 2>&1 || bad "limit config set k$i failed"
+    i=$((i + 1))
+  done
+  KSUD_MODULE_CONFIG_DIR="$CFG" "$KSUD_BIN" module config --internal limitmod set k33 v >/dev/null 2>&1 && bad "config accepted more than 32 entries"
+fi
+
+note "ksud module risk: status, enable, disable, stored values, bad arguments"
+KSUD_BIN=${KSUD:-./ksud}
+RISK_CFG="$TMP/ksudriskcfg"
+if [ ! -x "$KSUD_BIN" ]; then
+  bad "ksud binary not found at $KSUD_BIN"
+else
+  out=$(KSUD_MODULE_CONFIG_DIR="$RISK_CFG" "$KSUD_BIN" module risk status 2>&1) || bad "risk status failed: $out"
+  [ "$out" = "Enabled" ] || bad "default risk status is not Enabled: $out"
+  out=$(KSUD_MODULE_CONFIG_DIR="$RISK_CFG" "$KSUD_BIN" module risk disable 2>&1) || bad "risk disable failed: $out"
+  [ "$out" = "Disabled" ] || bad "risk disable output wrong: $out"
+  RFILE="$RISK_CFG/internal.ksud.risk/persist/risk.enabled"
+  [ "$(cat "$RFILE" 2>/dev/null)" = "false" ] || bad "risk disable did not store false"
+  [ "$(KSUD_MODULE_CONFIG_DIR="$RISK_CFG" "$KSUD_BIN" module risk status 2>/dev/null)" = "Disabled" ] || bad "disabled risk status wrong"
+  printf ' 1 \n' > "$RFILE"
+  [ "$(KSUD_MODULE_CONFIG_DIR="$RISK_CFG" "$KSUD_BIN" module risk status 2>/dev/null)" = "Enabled" ] || bad "stored 1 did not report Enabled"
+  printf 'TrUe' > "$RFILE"
+  [ "$(KSUD_MODULE_CONFIG_DIR="$RISK_CFG" "$KSUD_BIN" module risk status 2>/dev/null)" = "Enabled" ] || bad "stored TrUe did not report Enabled"
+  printf 'yes' > "$RFILE"
+  [ "$(KSUD_MODULE_CONFIG_DIR="$RISK_CFG" "$KSUD_BIN" module risk status 2>/dev/null)" = "Disabled" ] || bad "stored yes did not report Disabled"
+  out=$(KSUD_MODULE_CONFIG_DIR="$RISK_CFG" "$KSUD_BIN" module risk enable 2>&1) || bad "risk enable failed: $out"
+  [ "$out" = "Enabled" ] || bad "risk enable output wrong: $out"
+  [ "$(cat "$RFILE" 2>/dev/null)" = "true" ] || bad "risk enable did not store true"
+  KSUD_MODULE_CONFIG_DIR="$RISK_CFG" "$KSUD_BIN" module risk >/dev/null 2>&1 && bad "module risk accepted no action"
+  KSUD_MODULE_CONFIG_DIR="$RISK_CFG" "$KSUD_BIN" module risk bogus >/dev/null 2>&1 && bad "module risk accepted unknown action"
+  KSUD_MODULE_CONFIG_DIR="$RISK_CFG" "$KSUD_BIN" module risk status extra >/dev/null 2>&1 && bad "module risk accepted extra arguments"
+fi
+
+note "module install risk gate: block High, pause Low/Medium, timeout, confirm, disable switch, fail closed"
+RB="$TMP/riskbin"
+DB_RISK="$TMP/dbrisk"
+mkdir -p "$RB" "$DB_RISK"
+cp ./srmd "$RB/srmd" || bad "could not copy srmd for the risk daemon"
+printf '#!/bin/sh\nexit 0\n' > "$RB/module_install.sh"
+chmod 755 "$RB/srmd" "$RB/module_install.sh"
+RISK_ALLOW="$TMP/risk-allow"
+EXECRISK="$TMP/risk_root_exec"
+cat > "$EXECRISK" <<'EOF'
+#!/bin/sh
+cmd=$2
+case "$cmd" in
+  *risk-confirm*)
+    [ -f "$RISK_ALLOW" ] && exit 0
+    exit 1;;
+  *module_install.sh*)
+    echo FAKE_MODULE_INSTALL_OK
+    exit 0;;
+  *getevent*)
+    exit 1;;
+esac
+exec sh -c "$cmd"
+EOF
+chmod 755 "$EXECRISK"
+risk_make_zip() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import sys, zipfile
+path, name, text = sys.argv[1:4]
+with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("module.prop", "id=riskprobe\nname=Risk Probe\nversion=1.0\nversionCode=1\n")
+    z.writestr(name, text)
+PY
+}
+RISK_HIGH="$TMP/risk-high.zip"
+RISK_MED="$TMP/risk-medium.zip"
+RISK_SAFE="$TMP/risk-safe.zip"
+risk_make_zip "$RISK_HIGH" "system/etc/payload.txt" "fateh7"
+risk_make_zip "$RISK_MED" "system/etc/note.txt" "integrity box"
+risk_make_zip "$RISK_SAFE" "system/etc/readme.txt" "hello world"
+printf 'not a zip archive\n' > "$TMP/risk-corrupt.zip"
+RISK_ALLOW="$RISK_ALLOW" SRM_RISK_VOLUME_CMD="risk-confirm" SRM_DB="$DB_RISK" \
+  "$RB/srmd" --db "$DB_RISK" --allow-unpriv --ttl 60 --root-exec "$EXECRISK" \
+  2>"$TMP/srmdrisk.err" &
+DAEMONR=$!
+wait_ready "$DB_RISK" || bad "risk daemon never became ready ($(cat "$TMP/srmdrisk.err"))"
+SRM_DB="$DB_RISK" "$SRM" grant com.example.risk >/dev/null 2>&1 || bad "risk grant failed"
+SRM_DB="$DB_RISK" SRM_PKG=com.example.risk "$SRM" open com.example.risk >"$TMP/riskopen.out" 2>&1 || bad "risk session open failed ($(cat "$TMP/riskopen.out"))"
+RS=$(sed -n 's/.*session=\([0-9]*\).*/\1/p' "$TMP/riskopen.out" | head -n1)
+[ -n "${RS:-}" ] || bad "no session id for the risk daemon"
+
+SRM_DB="$DB_RISK" SRM_SESSION="${RS:-0}" "$SRM" install "$TMP/risk-corrupt.zip" >"$TMP/riskcorrupt.out" 2>&1 && bad "corrupt zip was accepted with risk detection enabled"
+grep -q "Risk scan failed" "$TMP/riskcorrupt.out" || bad "corrupt zip refusal is not named ($(cat "$TMP/riskcorrupt.out"))"
+grep -q "op=module-install decision=deny risk scan failed" "$DB_RISK/audit.log" || bad "scan failure was not audited as deny"
+
+SRM_DB="$DB_RISK" SRM_SESSION="${RS:-0}" "$SRM" install "$RISK_HIGH" >"$TMP/riskhigh.out" 2>&1 && bad "high-risk zip installed without confirmation"
+grep -q "Installation Blocked" "$TMP/riskhigh.out" || bad "high-risk refusal does not show the block message ($(cat "$TMP/riskhigh.out"))"
+grep -q "Severity: High" "$TMP/riskhigh.out" || bad "high-risk refusal does not name High severity"
+grep -q "Closed-source binaries" "$TMP/riskhigh.out" || bad "high-risk refusal does not name the reason"
+grep -q "FAKE_MODULE_INSTALL_OK" "$TMP/riskhigh.out" && bad "installer ran for a blocked High zip"
+grep -q "op=module-install decision=deny risk blocked severity=High" "$DB_RISK/audit.log" || bad "High block was not audited"
+
+SRM_DB="$DB_RISK" SRM_SESSION="${RS:-0}" "$SRM" install "$RISK_MED" >"$TMP/riskmed.out" 2>&1 && bad "medium-risk zip installed without volume-down confirmation"
+grep -q "Installation Paused" "$TMP/riskmed.out" || bad "medium-risk refusal does not show the pause message ($(cat "$TMP/riskmed.out"))"
+grep -q "Severity: Medium" "$TMP/riskmed.out" || bad "medium-risk refusal does not name Medium severity"
+grep -q "Installation Stopped" "$TMP/riskmed.out" || bad "medium-risk timeout message missing"
+grep -q "Permission confirmation timed out" "$TMP/riskmed.out" || bad "medium-risk timeout reason missing"
+grep -q "FAKE_MODULE_INSTALL_OK" "$TMP/riskmed.out" && bad "installer ran after confirmation timeout"
+grep -q "op=module-install decision=deny risk timeout severity=Medium" "$DB_RISK/audit.log" || bad "Medium timeout was not audited"
+
+: > "$RISK_ALLOW"
+SRM_DB="$DB_RISK" SRM_SESSION="${RS:-0}" "$SRM" install "$RISK_MED" >"$TMP/riskmedok.out" 2>&1 || bad "medium-risk zip was not installed after confirmation ($(cat "$TMP/riskmedok.out"))"
+grep -q "Installation allowed after user confirmation" "$TMP/riskmedok.out" || bad "confirmed install output lacks the allowed notice"
+grep -q "FAKE_MODULE_INSTALL_OK" "$TMP/riskmedok.out" || bad "confirmed install did not run the installer"
+grep -q "op=module-install decision=allow .*risk=confirmed" "$DB_RISK/audit.log" || bad "confirmed install was not audited"
+
+SRM_DB="$DB_RISK" SRM_SESSION="${RS:-0}" "$SRM" install "$RISK_SAFE" >"$TMP/risksafe.out" 2>&1 || bad "safe zip was not installed ($(cat "$TMP/risksafe.out"))"
+grep -q "FAKE_MODULE_INSTALL_OK" "$TMP/risksafe.out" || bad "safe install did not run the installer"
+grep -q "Installation Paused" "$TMP/risksafe.out" && bad "safe zip paused for confirmation"
+
+if [ -x "$KSUD_BIN" ]; then
+  KSUD_MODULE_CONFIG_DIR="$DB_RISK/module_configs" "$KSUD_BIN" module risk disable >"$TMP/riskdisable.out" 2>&1 || bad "risk disable for the daemon failed"
+  [ "$(cat "$DB_RISK/module_configs/internal.ksud.risk/persist/risk.enabled" 2>/dev/null)" = "false" ] || bad "daemon risk config did not store false"
+  SRM_DB="$DB_RISK" SRM_SESSION="${RS:-0}" "$SRM" install "$RISK_HIGH" >"$TMP/riskhighoff.out" 2>&1 || bad "High zip did not install after risk disable ($(cat "$TMP/riskhighoff.out"))"
+  grep -q "FAKE_MODULE_INSTALL_OK" "$TMP/riskhighoff.out" || bad "disabled risk did not run the installer"
+  KSUD_MODULE_CONFIG_DIR="$DB_RISK/module_configs" "$KSUD_BIN" module risk enable >/dev/null 2>&1 || bad "risk re-enable for the daemon failed"
+  SRM_DB="$DB_RISK" SRM_SESSION="${RS:-0}" "$SRM" install "$RISK_HIGH" >"$TMP/riskhighon.out" 2>&1 && bad "High zip installed after risk was re-enabled"
+  grep -q "Installation Blocked" "$TMP/riskhighon.out" || bad "re-enabled risk did not block the High zip"
+fi
 
 if [ $fail -eq 0 ]; then
   echo "integration ok"

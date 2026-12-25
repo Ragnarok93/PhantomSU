@@ -224,9 +224,30 @@ internal fun softRestartLabel(state: SoftRestartState): String = stringResource(
         SoftRestartState.INSTALLATION_INCOMPLETE -> R.string.mgr_soft_installation_incomplete
         SoftRestartState.SESSION_ENDED -> R.string.mgr_soft_session_ended
         SoftRestartState.UNSUPPORTED_PROFILE -> R.string.mgr_soft_unsupported_profile
+        SoftRestartState.READY -> R.string.mgr_soft_ready
+        SoftRestartState.RUNNING -> R.string.mgr_soft_running
+        SoftRestartState.COMPLETE -> R.string.mgr_soft_complete
+        SoftRestartState.FAILED -> R.string.mgr_soft_failed
         SoftRestartState.NOT_IMPLEMENTED -> R.string.mgr_soft_not_implemented
     },
 )
+
+@Composable
+internal fun softRestartStatusText(snapshot: com.srm.manager.data.ManagerSnapshot): String = when (
+    snapshot.softRestartState()
+) {
+    SoftRestartState.RUNNING -> stringResource(
+        R.string.mgr_soft_running_detail,
+        snapshot.softRestart.step.ifBlank { "-" },
+    )
+    SoftRestartState.FAILED -> stringResource(
+        R.string.mgr_soft_failed_detail,
+        snapshot.softRestart.error.ifBlank { "-" },
+    )
+    SoftRestartState.COMPLETE -> stringResource(R.string.mgr_soft_complete)
+    SoftRestartState.READY -> stringResource(R.string.mgr_soft_ready)
+    else -> softRestartLabel(snapshot.softRestartState())
+}
 
 @Composable
 internal fun providerSummaryText(summary: ProviderSummary): String = when (summary) {

@@ -79,6 +79,11 @@
     <string name="mgr_provider_name">提供程序名称</string>
     <string name="mgr_provider_adapter">适配器 %1$s</string>
     <string name="mgr_provider_soft_restart">KernelSU-Next 软重启</string>
+    <string name="mgr_soft_restart_action">软重启</string>
+    <string name="mgr_soft_restart_confirm_title">软重启 PhantomSU？</string>
+    <string name="mgr_soft_restart_confirm_message">仅重启 PhantomSU 清理钩子、待处理移除和模块服务。Android、zygote、system_server 和 root 会话保持运行。模块服务中未保存的工作将丢失。</string>
+    <string name="mgr_soft_restart_confirm">重启模块</string>
+    <string name="mgr_soft_restart_help">运行清理钩子、应用待处理的模块移除并重新加载模块阶段，不重启 Android。模块进程使用受保护的 PATH 和跟踪的 cgroup。</string>
     <string name="mgr_diag_detail">详情</string>
 
     <string name="mgr_superuser_user0_notice">仅支持 Android 用户 0。此前端不支持工作资料和其他 Android 用户。</string>
@@ -166,6 +171,17 @@
     <string name="mgr_modules_storage">存储 %1$s</string>
     <string name="mgr_modules_storage_not_reported">此前端未报告存储大小</string>
     <string name="mgr_modules_updated">更新于 %1$s</string>
+    <string name="mgr_modules_update_available">有可用更新：%1$s</string>
+    <string name="mgr_modules_update_action">更新</string>
+    <string name="mgr_modules_update_title">更新 %1$s</string>
+    <string name="mgr_modules_update_version">版本 %1$s → %2$s</string>
+    <string name="mgr_modules_update_notes_title">更新说明</string>
+    <string name="mgr_modules_update_notes_loading">正在加载更新说明…</string>
+    <string name="mgr_modules_update_notes_failed">无法加载更新说明。</string>
+    <string name="mgr_modules_update_notes_none">没有更新说明。</string>
+    <string name="mgr_modules_update_downloading">正在下载并审核更新…</string>
+    <string name="mgr_modules_update_failed">更新下载失败：%1$s</string>
+    <string name="mgr_modules_update_failed_unknown">未知错误</string>
     <string name="mgr_modules_metamodule_script">元模块 · metamount.sh</string>
     <string name="mgr_modules_zygisk_late">Zygisk 提供程序 · 延迟加载</string>
     <string name="mgr_modules_zygisk_legacy">旧版 Zygisk 提供程序</string>

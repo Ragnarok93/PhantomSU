@@ -29,7 +29,7 @@ mkdir -p "$DEST"
 # pinned tarball, busybox_android.config and busybox_android.patch. It is
 # dynamic so libexecshim.so's LD_PRELOAD execve() translation also covers
 # commands BusyBox spawns under DEFEX.
-FILES="srmd srm ksud su bpf_diag libjailbreak.so libexecshim.so busybox"
+FILES="srmd srm ksud su bpf_diag libjailbreak.so libexecshim.so libexecshim32.so busybox"
 for f in $FILES; do
     cp -f "$ROOT/out/android/$f" "$DEST/$f"
 done

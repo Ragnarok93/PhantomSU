@@ -360,6 +360,18 @@ static int emit_staged_file(const char *path, int b64) {
     return 0;
 }
 
+/* Prints reply text that carries escaped newlines from the daemon. */
+static void print_escaped(FILE *out, const char *s) {
+    for (; *s; s++) {
+        if (s[0] == '\\' && s[1] == 'n') {
+            fputc('\n', out);
+            s++;
+        } else {
+            fputc(*s, out);
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr,
@@ -373,6 +385,7 @@ int main(int argc, char **argv) {
                 "            zygisk [status|start|stop|umount [PKG on|off]]|\n"
                 "            version|\n"
                 "            bpf-diag [start|stop|status]|\n"
+                "            soft-reboot [status|dry-run]|\n"
                 "            su [-c CMD]>\n"
                 "env: SRM_DB (default %s), SRM_PKG (package name for su)\n",
                 SRM_DEFAULT_DB);
@@ -459,6 +472,29 @@ int main(int argc, char **argv) {
             return die("usage: srm bpf-diag [start|stop|status]");
         rc = rpc(&c, "bpf-diag", act, NULL, resp, sizeof(resp));
     }
+    else if (!strcmp(cmd, "soft-reboot")) {
+        const char *act = argc >= 3 ? argv[2] : "start";
+        if (strcmp(act, "status") && strcmp(act, "dry-run") && strcmp(act, "start"))
+            return die("usage: srm soft-reboot [status|dry-run]");
+        rc = rpc(&c, "soft-reboot", act, NULL, resp, sizeof(resp));
+        if (rc != 0) return die("ipc failure");
+        if (strncmp(resp, "OK", 2) != 0) {
+            fprintf(stderr, "srm: %s\n", resp[0] ? resp : "request failed");
+            return 1;
+        }
+        if (!strcmp(act, "dry-run")) {
+            for (const char *q = resp + 3; *q; q++) {
+                if (q[0] == '\\' && q[1] == 'n') { fputc('\n', stdout); q++; }
+                else fputc(*q, stdout);
+            }
+            if (strchr(resp + 3, '\\') == NULL || resp[strlen(resp) - 1] != 'n')
+                fputc('\n', stdout);
+            fflush(stdout);
+            return 0;
+        }
+        puts(resp + 3);
+        return 0;
+    }
     else if (!strcmp(cmd, "request") && argc >= 3)
         rc = rpc(&c, "request", argv[2], argc >= 4 ? argv[3] : NULL, resp, sizeof(resp));
     else if (!strcmp(cmd, "approve") && argc >= 3)
@@ -473,8 +509,22 @@ int main(int argc, char **argv) {
         rc = rpc(&c, "close", argv[2], NULL, resp, sizeof(resp));
     else if (!strcmp(cmd, "moduleinfo") && argc >= 3)
         rc = rpc(&c, "module-info", argv[2], NULL, resp, sizeof(resp));
-    else if (!strcmp(cmd, "install") && argc >= 3)
+    else if (!strcmp(cmd, "install") && argc >= 3) {
         rc = rpc(&c, "module-install", argv[2], NULL, resp, sizeof(resp));
+        if (rc != 0) return die("ipc failure");
+        /* Risk notices carry escaped newlines so they survive the one-line
+         * reply; decode them so the Manager and terminal show the full text. */
+        if (strncmp(resp, "OK", 2) != 0) {
+            fputs("srm: ", stderr);
+            print_escaped(stderr, resp[0] ? resp : "request failed");
+            fputc('\n', stderr);
+            return 1;
+        }
+        print_escaped(stdout, resp + 3);
+        fputc('\n', stdout);
+        fflush(stdout);
+        return 0;
+    }
     else if (!strcmp(cmd, "remove") && argc >= 3)
         rc = rpc(&c, "module-remove", argv[2], argc >= 4 ? argv[3] : NULL, resp, sizeof(resp));
     else if (!strcmp(cmd, "restore") && argc >= 3)

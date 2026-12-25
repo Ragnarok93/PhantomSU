@@ -119,6 +119,29 @@ int main(void) {
         expect(2, a, w, 2, "module list -> srm modules");
     }
     {
+        char *a[] = {"soft-reboot"};
+        const char *w[] = {"srm", "soft-reboot", "start"};
+        expect(1, a, w, 3, "soft-reboot -> srm soft-reboot start");
+    }
+    {
+        char *a[] = {"soft-reboot", "--dry-run"};
+        const char *w[] = {"srm", "soft-reboot", "dry-run"};
+        expect(2, a, w, 3, "soft-reboot --dry-run -> dry-run plan");
+    }
+    {
+        char *a[] = {"soft-reboot", "--status"};
+        const char *w[] = {"srm", "soft-reboot", "status"};
+        expect(2, a, w, 3, "soft-reboot --status -> job status");
+    }
+    {
+        char *a[] = {"soft-reboot", "--bogus"};
+        expect_error(2, a, "usage", "soft-reboot rejects an unknown flag");
+    }
+    {
+        char *a[] = {"soft-reboot", "extra", "args"};
+        expect_error(3, a, "usage", "soft-reboot rejects extra arguments");
+    }
+    {
         char *a[] = {"module", "install", "/data/local/tmp/mod"};
         const char *w[] = {"srm", "install", "/data/local/tmp/mod"};
         expect(3, a, w, 3, "module install -> srm install");
@@ -277,6 +300,81 @@ int main(void) {
         expect_error(3, a, "usage", "policy allow needs uid and package");
     }
     {
+        char *a[] = {"module", "metamodule"};
+        struct ksud_cmd c;
+        char err[256] = {0};
+        enum ksud_result r = ksud_translate(2, a, &c, err, sizeof(err));
+        ok(r == KSUD_METAMODULE && c.argc == 3 &&
+               !strcmp(c.argv[0], "srm") && !strcmp(c.argv[1], "jailbreak") &&
+               !strcmp(c.argv[2], "status") && c.metamodule == 1,
+           "module metamodule queries jailbreak status");
+        ok(ksud_op_needs_session(&c) == 0, "module metamodule needs no session");
+        char *bad[] = {"module", "metamodule", "extra"};
+        expect_error(3, bad, "usage", "module metamodule rejects arguments");
+    }
+    {
+        struct ksud_cmd c;
+        char err[256] = {0};
+        char *g[] = {"module", "config", "get", "alpha"};
+        ok(ksud_translate(4, g, &c, err, sizeof(err)) == KSUD_MODULE_CONFIG &&
+               c.config_op == 1 && !strcmp(c.config_key, "alpha") &&
+               c.config_temp == 0 && c.config_stdin == 0 && c.config_internal == NULL,
+           "module config get parses key");
+        char *s[] = {"module", "config", "--internal", "demo", "set", "alpha", "one", "--temp"};
+        ok(ksud_translate(8, s, &c, err, sizeof(err)) == KSUD_MODULE_CONFIG &&
+               c.config_op == 2 && !strcmp(c.config_key, "alpha") &&
+               !strcmp(c.config_value, "one") && c.config_temp == 1 &&
+               c.config_internal && !strcmp(c.config_internal, "demo"),
+           "module config --internal set --temp parses");
+        char *si[] = {"module", "config", "set", "beta", "--stdin", "--internal=x"};
+        ok(ksud_translate(6, si, &c, err, sizeof(err)) == KSUD_MODULE_CONFIG &&
+               c.config_op == 2 && c.config_value == NULL && c.config_stdin == 1 &&
+               c.config_internal && !strcmp(c.config_internal, "x"),
+           "module config set --stdin has no value");
+        char *l[] = {"module", "config", "list"};
+        ok(ksud_translate(3, l, &c, err, sizeof(err)) == KSUD_MODULE_CONFIG &&
+               c.config_op == 3, "module config list parses");
+        char *d[] = {"module", "config", "delete", "alpha", "--temp"};
+        ok(ksud_translate(5, d, &c, err, sizeof(err)) == KSUD_MODULE_CONFIG &&
+               c.config_op == 4 && c.config_temp == 1 && !strcmp(c.config_key, "alpha"),
+           "module config delete --temp parses");
+        char *cl[] = {"module", "config", "clear", "-t"};
+        ok(ksud_translate(4, cl, &c, err, sizeof(err)) == KSUD_MODULE_CONFIG &&
+               c.config_op == 5 && c.config_temp == 1, "module config clear -t parses");
+        char *mk[] = {"module", "config", "get"};
+        expect_error(3, mk, "missing key", "module config get needs a key");
+        char *badsub[] = {"module", "config", "frobnicate"};
+        expect_error(3, badsub, "usage", "module config rejects unknown action");
+        char *badopt[] = {"module", "config", "set", "a1", "v", "--bogus"};
+        expect_error(6, badopt, "unknown option", "module config rejects unknown option");
+        char *internal_missing[] = {"module", "config", "--internal"};
+        expect_error(3, internal_missing, "--internal", "module config --internal needs a name");
+    }
+    {
+        struct ksud_cmd c;
+        char err[256] = {0};
+        char *en[] = {"module", "risk", "enable"};
+        ok(ksud_translate(3, en, &c, err, sizeof(err)) == KSUD_RISK &&
+               c.risk_op == 1 && c.argc == 0,
+           "module risk enable parses");
+        ok(ksud_op_needs_session(&c) == 0, "module risk enable needs no session");
+        char *dis[] = {"module", "risk", "disable"};
+        ok(ksud_translate(3, dis, &c, err, sizeof(err)) == KSUD_RISK &&
+               c.risk_op == 2, "module risk disable parses");
+        char *st[] = {"module", "risk", "status"};
+        ok(ksud_translate(3, st, &c, err, sizeof(err)) == KSUD_RISK &&
+               c.risk_op == 3, "module risk status parses");
+        char *missing[] = {"module", "risk"};
+        expect_error(2, missing, "usage: ksud module risk", "module risk needs an action");
+        char *bogus[] = {"module", "risk", "toggle"};
+        expect_error(3, bogus, "usage: ksud module risk", "module risk rejects unknown action");
+        char *extra[] = {"module", "risk", "status", "extra"};
+        expect_error(4, extra, "usage: ksud module risk", "module risk rejects extra arguments");
+        char *cfg[] = {"module", "config", "get", "alpha"};
+        ok(ksud_translate(4, cfg, &c, err, sizeof(err)) == KSUD_MODULE_CONFIG &&
+               c.risk_op == 0, "module config leaves risk_op clear");
+    }
+    {
         char tmpdir[] = "/tmp/ksudtestXXXXXX";
         ok(mkdtemp(tmpdir) != NULL, "temp dir for zip tests");
         char zip[256], bad[256], trav[256], stage[256], prop[320], err[256] = {0};
@@ -354,6 +452,12 @@ int main(void) {
         char *p[] = {"policy", "revoke", "10123"};
         ksud_translate(3, p, &c, err, sizeof err);
         ok(ksud_op_needs_session(&c) == 0, "policy needs no session");
+        char *cfg[] = {"module", "config", "get", "alpha"};
+        ksud_translate(4, cfg, &c, err, sizeof err);
+        ok(ksud_op_needs_session(&c) == 0, "module config needs no session");
+        char *risk[] = {"module", "risk", "status"};
+        ksud_translate(3, risk, &c, err, sizeof err);
+        ok(ksud_op_needs_session(&c) == 0, "module risk needs no session");
         char id[16] = {0};
         ok(ksud_parse_session("OK session=7 uid=2000", id, sizeof id) == 0 &&
                !strcmp(id, "7"),

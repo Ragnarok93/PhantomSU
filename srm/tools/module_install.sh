@@ -285,6 +285,9 @@ chmod 0770 "$STAGE" 2>/dev/null
 MODPATH="$STAGE"
 MODULEROOT="$MODULES_ROOT"
 
+# KernelSU-Next: the default installation flow is a function so a metamodule's
+# metainstall.sh can call it after its own preparation (or replace it).
+install_module() {
 check_managed_features "$TMPDIR/module.prop"
 
 if is_legacy_script; then
@@ -319,7 +322,6 @@ else
         ui_print "- Running customize.sh"
         export KSU_MODULE="$MODID"
         . "$STAGE/customize.sh"
-        unset KSU_MODULE
     fi
 fi
 
@@ -355,6 +357,67 @@ rm -rf "$STAGE/system/placeholder" "$STAGE/customize.sh" \
        "$STAGE/README.md" "$STAGE/.git"* "$STAGE/update" "$STAGE/remove"
 printf 'installer=%s\n' "$INSTALLER" > "$STAGE/srm_install.txt" || abort "! Unable to write install marker"
 chmod 0644 "$STAGE/srm_install.txt" 2>/dev/null
+}
+
+# ---- KernelSU-Next metamodule hooks ------------------------------------
+# A metamodule declares metamodule=1/true in module.prop or ships metamount.sh.
+# Only one metamodule may be installed at a time. A regular module install is
+# handed to the active metamodule's metainstall.sh (sourced, with install_module
+# available); installing a metamodule itself always uses the default flow.
+is_meta_module_shell() {
+    local m=$1
+    [ -f "$m/metamount.sh" ] && return 0
+    [ -f "$m/module.prop" ] || return 1
+    local mm
+    mm=$(grep_prop metamodule "$m/module.prop" 2>/dev/null | tr 'A-Z' 'a-z')
+    case "$mm" in 1|true) return 0;; esac
+    return 1
+}
+
+NEW_IS_META=0
+mmprop=$(grep_prop metamodule "$TMPDIR/module.prop" 2>/dev/null | tr 'A-Z' 'a-z')
+case "$mmprop" in 1|true) NEW_IS_META=1;; esac
+if [ "$NEW_IS_META" = 0 ] && unzip -l "$ZIPFILE" metamount.sh 2>/dev/null | grep -Eq '[[:space:]]metamount\.sh$'; then
+    NEW_IS_META=1
+fi
+if [ "$NEW_IS_META" = 1 ]; then
+    for md in "$MODULES_ROOT"/*; do
+        [ -d "$md" ] || continue
+        mid=${md##*/}
+        [ "$mid" = "$MODID" ] && continue
+        if is_meta_module_shell "$md"; then
+            abort "! Cannot install multiple metamodules: existing metamodule $mid"
+        fi
+    done
+fi
+
+META_DIR=""
+if [ -d "$ADB/metamodule" ]; then
+    META_DIR="$ADB/metamodule"
+fi
+if [ -z "$META_DIR" ]; then
+    for md in "$MODULES_ROOT"/*; do
+        [ -d "$md" ] || continue
+        if is_meta_module_shell "$md"; then META_DIR="$md"; break; fi
+    done
+fi
+USE_META_INSTALL=0
+if [ "$NEW_IS_META" = 0 ] && [ -n "$META_DIR" ] && [ -f "$META_DIR/metainstall.sh" ]; then
+    if [ -e "$META_DIR/disable" ] || [ -e "$META_DIR/update" ] || [ -e "$META_DIR/remove" ]; then
+        abort "! Metamodule installation blocked: metamodule $META_DIR is disabled or has pending changes"
+    fi
+    USE_META_INSTALL=1
+fi
+if [ "$USE_META_INSTALL" = 1 ]; then
+    ui_print "- Using metamodule installer: $META_DIR/metainstall.sh"
+    ( export KSU_MODULE="$MODID" MODPATH="$STAGE"; . "$META_DIR/metainstall.sh"; exit 0 )
+    mrc=$?
+    [ "$mrc" -eq 0 ] || abort "! metainstall.sh failed rc=$mrc"
+else
+    install_module
+fi
+
+[ -f "$STAGE/module.prop" ] || abort "module.prop missing after install scripts"
 
 rm -rf "$DEST"
 mv "$STAGE" "$DEST" || abort "activate failed"
@@ -364,6 +427,14 @@ chmod 0770 "$DEST" 2>/dev/null
 if [ "$WAS_DISABLED" = 1 ]; then
     touch "$DEST/disable"
     chmod 0644 "$DEST/disable" 2>/dev/null
+fi
+if [ "$NEW_IS_META" = 1 ]; then
+    if [ -L "$ADB/metamodule" ]; then
+        rm -f "$ADB/metamodule" 2>/dev/null
+    elif [ -e "$ADB/metamodule" ]; then
+        rm -rf "$ADB/metamodule" 2>/dev/null
+    fi
+    ln -s "$DEST" "$ADB/metamodule" 2>/dev/null || echo "! WARNING: cannot create metamodule symlink"
 fi
 cd /
 rm -rf "$TMPDIR"

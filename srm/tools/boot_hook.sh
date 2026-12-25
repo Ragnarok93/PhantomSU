@@ -3,6 +3,10 @@
 #
 # Started by srmd through the root executor. The stage is passed as $1:
 #   prepare        create /data/adb paths, /data/adb/modules symlink and helpers
+#   emulated-soft-reboot
+#                  common emulated-soft-reboot.d, metamodule and module cleanup
+#                  hooks (scoped PhantomSU soft restart; shared 5 s limit;
+#                  Zygisk Next's hook is skipped because zygote stays alive)
 #   late-load      common late-load.d scripts + module late-load.sh, system.prop
 #   post-mount     common post-mount.d scripts + module post-mount.sh
 #   service        common service.d scripts + module service.sh (background)
@@ -24,6 +28,24 @@ ADB=${SRM_ADB_DIR:-/data/adb}
 MODBASE="$ADB/modules"
 [ -d "$MODBASE" ] || MODBASE="$MODULES"
 LOG_DIR="$ADB/ksu/log"
+SOFT_CGROUP=${SRM_SOFT_REBOOT_CGROUP:-}
+SOFT_GUARD=${SRM_SOFT_REBOOT_GUARD:-}
+SOFT_EMULATED=${SRM_SOFT_REBOOT_EMULATED:-0}
+SOFT_TIMEOUT=${SRM_SOFT_REBOOT_TIMEOUT:-5}
+SHARED_DEADLINE=0
+case "$SOFT_TIMEOUT" in ''|*[!0-9]*) SOFT_TIMEOUT=5;; esac
+mkdir -p "$LOG_DIR" 2>/dev/null || true
+
+# Soft-restart stages enter the dedicated cgroup so a later restart can stop
+# only processes started by these stages. Normal boot stages leave it unset.
+if [ -n "$SOFT_CGROUP" ] && [ -f "$SOFT_CGROUP/cgroup.procs" ] &&
+   [ -w "$SOFT_CGROUP/cgroup.procs" ]; then
+    if echo $$ > "$SOFT_CGROUP/cgroup.procs" 2>/dev/null; then
+        echo "TRACK_CGROUP ok cgroup=$SOFT_CGROUP pid=$$"
+    else
+        echo "TRACK_CGROUP fail cgroup=$SOFT_CGROUP"
+    fi
+fi
 
 export ASH_STANDALONE=1
 export KSU=true
@@ -70,7 +92,8 @@ write_helpers() {
     if [ ! -e "$ADB/modules" ] && [ ! -L "$ADB/modules" ]; then
         ln -s "$MODULES" "$ADB/modules" 2>/dev/null
     fi
-    [ -e "$ADB/ksu/bin/resetprop" ] || cat > "$ADB/ksu/bin/resetprop" <<'RPROP_EOF'
+    if [ ! -e "$ADB/ksu/bin/resetprop" ]; then
+    sed "s|@HELPER@|$HELPER|g" > "$ADB/ksu/bin/resetprop" <<'RPROP_EOF'
 #!/system/bin/sh
 # resetprop shim for PhantomSU late-load mode. Updates existing properties
 # through the preloaded helper (the uid-0 process cannot exec a foreign ELF);
@@ -120,13 +143,189 @@ if [ "$WAIT" = 1 ]; then
 fi
 exit 0
 RPROP_EOF
-    sed -i "s|@HELPER@|$HELPER|g" "$ADB/ksu/bin/resetprop" 2>/dev/null
     chmod 0755 "$ADB/ksu/bin/resetprop" 2>/dev/null
-    [ -e "$ADB/ksud" ] || cat > "$ADB/ksud" <<'KSUD_EOF'
+    fi
+    if [ ! -e "$ADB/ksud" ] || grep -q "PhantomSU" "$ADB/ksud" 2>/dev/null; then
+    cat > "$ADB/ksud" <<'KSUD_EOF'
 #!/system/bin/sh
 # Minimal /data/adb/ksud for module installers and scripts in late-load mode.
+# KernelSU-Next module scripts call this wrapper; the compiled ksud binary is a
+# foreign ELF and cannot be executed at uid 0 on this firmware (DEFEX rc 137).
+ADB_DIR=${SRM_ADB_DIR:-/data/adb}
+CFG_ROOT=${KSUD_MODULE_CONFIG_DIR:-$ADB_DIR/ksu/module_configs}
+
+kcfg_validate() {
+  case "$2" in *..*) echo "Error: invalid $1: '$2'" >&2; return 1;; esac
+  printf '%s' "$2" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]+$' || {
+    echo "Error: invalid $1: '$2'" >&2; return 1; }
+  return 0
+}
+
+kcfg_dir() { printf '%s/%s/%s' "$CFG_ROOT" "$1" "$2"; }
+
+kcfg_module_config() {
+  local internal="" action="" key="" value="" have_value=0 stdin_flag=0 temp_flag=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --internal)
+        [ $# -ge 2 ] || { echo "Error: --internal needs a value" >&2; return 1; }
+        internal=$2; shift 2;;
+      --internal=*) internal=${1#*=}; shift;;
+      --stdin) stdin_flag=1; shift;;
+      --temp|-t) temp_flag=1; shift;;
+      --)
+        shift
+        while [ $# -gt 0 ]; do
+          if [ -z "$action" ]; then action=$1
+          elif [ -z "$key" ]; then key=$1
+          elif [ $have_value -eq 0 ]; then value=$1; have_value=1
+          else echo "Error: too many arguments" >&2; return 1; fi
+          shift
+        done; break;;
+      -*) echo "ksud: unknown option $1" >&2; return 1;;
+      *)
+        if [ -z "$action" ]; then action=$1
+        elif [ -z "$key" ]; then key=$1
+        elif [ $have_value -eq 0 ]; then value=$1; have_value=1
+        else echo "Error: too many arguments" >&2; return 1; fi
+        shift;;
+    esac
+  done
+  local module_id
+  if [ -n "$internal" ]; then module_id="internal.$internal"
+  elif [ -n "$KSU_MODULE" ]; then module_id=$KSU_MODULE
+  else
+    echo "Error: This command must be run in the context of a module or passed --internal <name>" >&2
+    return 1
+  fi
+  kcfg_validate "module id" "$module_id" || return 1
+  local pdir tdir tmpf cnt f k vlen
+  pdir="$(kcfg_dir "$module_id" persist)"
+  tdir="$(kcfg_dir "$module_id" tmp)"
+  case "$action" in
+    get)
+      [ -n "$key" ] || { echo "usage: ksud module config get KEY" >&2; return 1; }
+      kcfg_validate "config key" "$key" || return 1
+      if [ -f "$tdir/$key" ]; then { cat "$tdir/$key"; printf '\n'; }
+      elif [ -f "$pdir/$key" ]; then { cat "$pdir/$key"; printf '\n'; }
+      else echo "Error: Key '$key' not found" >&2; return 1; fi;;
+    set)
+      [ -n "$key" ] || { echo "usage: ksud module config set KEY [VALUE] [--temp] [--stdin]" >&2; return 1; }
+      kcfg_validate "config key" "$key" || return 1
+      mkdir -p "$CFG_ROOT" 2>/dev/null
+      tmpf="$CFG_ROOT/.ksud-tmp.$$"
+      if [ "$stdin_flag" = 1 ] || [ "$have_value" = 0 ]; then
+        cat > "$tmpf" || { rm -f "$tmpf"; return 1; }
+      else
+        printf '%s' "$value" > "$tmpf" || { rm -f "$tmpf"; return 1; }
+      fi
+      vlen=$(wc -c < "$tmpf" | tr -d ' ')
+      if [ "${vlen:-0}" -gt 1048576 ]; then
+        echo "Error: Config value too long (max 1MB)" >&2; rm -f "$tmpf"; return 1
+      fi
+      if [ "$temp_flag" = 1 ]; then local dest="$tdir"; else local dest="$pdir"; fi
+      mkdir -p "$dest" 2>/dev/null || { rm -f "$tmpf"; return 1; }
+      chgrp 2000 "$CFG_ROOT" "$CFG_ROOT/$module_id" "$dest" 2>/dev/null
+      chmod 0770 "$CFG_ROOT" "$CFG_ROOT/$module_id" "$dest" 2>/dev/null
+      if [ ! -f "$dest/$key" ]; then
+        cnt=$(ls -1 "$dest" 2>/dev/null | grep -c .)
+        if [ "${cnt:-0}" -ge 32 ]; then
+          echo "Error: Too many config entries: max 32" >&2; rm -f "$tmpf"; return 1
+        fi
+      fi
+      mv -f "$tmpf" "$dest/$key" || { rm -f "$tmpf"; return 1; }
+      chgrp 2000 "$dest/$key" 2>/dev/null
+      chmod 0660 "$dest/$key" 2>/dev/null;;
+    list)
+      local all any=0
+      all=$(
+        if [ -d "$pdir" ]; then for f in "$pdir"/*; do [ -f "$f" ] && printf '%s\n' "${f##*/}"; done; fi
+        if [ -d "$tdir" ]; then for f in "$tdir"/*; do [ -f "$f" ] && printf '%s\n' "${f##*/}"; done; fi
+      )
+      all=$(printf '%s\n' "$all" | grep -v '^$' | sort -u)
+      if [ -z "$all" ]; then echo "No config entries found"; return 0; fi
+      printf '%s\n' "$all" | while IFS= read -r k; do
+        [ -n "$k" ] || continue
+        if [ -f "$tdir/$k" ]; then f="$tdir/$k"; else f="$pdir/$k"; fi
+        [ -f "$f" ] || continue
+        printf '%s=' "$k"; cat "$f"; printf '\n'
+      done;;
+    delete)
+      [ -n "$key" ] || { echo "usage: ksud module config delete KEY [--temp]" >&2; return 1; }
+      kcfg_validate "config key" "$key" || return 1
+      if [ "$temp_flag" = 1 ]; then f="$tdir/$key"; else f="$pdir/$key"; fi
+      [ -f "$f" ] || { echo "Error: Key '$key' not found in config" >&2; return 1; }
+      rm -f "$f";;
+    clear)
+      if [ "$temp_flag" = 1 ]; then f="$tdir"; else f="$pdir"; fi
+      rm -rf "$f";;
+    *)
+      echo "usage: ksud module config <get|set|list|delete|clear> [--temp] [--stdin] [--internal NAME]" >&2
+      return 1;;
+  esac
+  return 0
+}
+
+kcfg_module_risk() {
+  local usage="usage: ksud module risk <enable|disable|status>"
+  if [ $# -ne 1 ]; then echo "$usage" >&2; return 1; fi
+  local dir="$CFG_ROOT/internal.ksud.risk/persist"
+  local file="$dir/risk.enabled"
+  if [ "$1" = status ]; then
+    if [ ! -r "$file" ]; then echo Enabled; return 0; fi
+    local val
+    val=$(cat "$file" 2>/dev/null)
+    # Trim leading/trailing whitespace like the C reader; internal whitespace stays.
+    val=${val#"${val%%[![:space:]]*}"}
+    val=${val%"${val##*[![:space:]]}"}
+    case "$val" in
+      1|[Tt][Rr][Uu][Ee]) echo Enabled;;
+      *) echo Disabled;;
+    esac
+    return 0
+  fi
+  case "$1" in
+    enable|disable) ;;
+    *) echo "$usage" >&2; return 1;;
+  esac
+  local value=false result=Disabled
+  if [ "$1" = enable ]; then value=true; result=Enabled; fi
+  mkdir -p "$dir" 2>/dev/null || {
+    echo "Error: Failed to create risk config directory" >&2; return 1; }
+  local tmpf="$CFG_ROOT/.ksud-risk-tmp.$$"
+  printf '%s' "$value" > "$tmpf" || {
+    rm -f "$tmpf"; echo "Error: Failed to write risk config" >&2; return 1; }
+  chgrp 2000 "$CFG_ROOT" "$CFG_ROOT/internal.ksud.risk" "$dir" 2>/dev/null
+  chmod 0770 "$CFG_ROOT" "$CFG_ROOT/internal.ksud.risk" "$dir" 2>/dev/null
+  mv -f "$tmpf" "$file" || {
+    rm -f "$tmpf"; echo "Error: Failed to write risk config" >&2; return 1; }
+  chgrp 2000 "$file" 2>/dev/null
+  chmod 0660 "$file" 2>/dev/null
+  echo "$result"
+}
+
 case "$1" in
   --version|-V|version) echo "ksud 3.3.1 (PhantomSU)"; exit 0;;
+  soft-reboot)
+    if [ "${KSU_SOFT_REBOOT:-0}" = 1 ] || [ "${SRM_SOFT_REBOOT:-0}" = 1 ]; then
+      echo "ksud: soft reboot is already running" >&2
+      exit 1
+    fi
+    if [ "$#" -gt 2 ]; then
+      echo "usage: ksud soft-reboot [--dry-run|--status]" >&2
+      exit 2
+    fi
+    action=start
+    if [ "$#" -eq 2 ]; then
+      case "$2" in
+        --dry-run) action=dry-run;;
+        --status) action=status;;
+        *) echo "usage: ksud soft-reboot [--dry-run|--status]" >&2; exit 2;;
+      esac
+    fi
+    SRM_BIN=${SRM_BIN:-/data/local/tmp/srm/srm}
+    [ -x "$SRM_BIN" ] || { echo "ksud: soft-reboot needs $SRM_BIN" >&2; exit 1; }
+    exec "$SRM_BIN" soft-reboot "$action";;
   sepolicy)
     if [ "$2" = "check" ]; then
       [ -n "$3" ] && [ -r "$3" ] && exit 0
@@ -149,19 +348,33 @@ case "$1" in
     echo "su path: /system/bin/su via the jailbreak overlay for approved apps"
     exit 0;;
   module)
-    if [ "$2" = "list" ]; then
-      for d in /data/adb/modules/*; do
-        [ -d "$d" ] || continue
-        echo "${d##*/}:enabled"
-      done
-      exit 0
-    fi
+    case "$2" in
+      list)
+        for d in "$ADB_DIR/modules"/*; do
+          [ -d "$d" ] || continue
+          echo "${d##*/}:enabled"
+        done
+        exit 0;;
+      metamodule)
+        if [ -d "$ADB_DIR/metamodule" ]; then echo "Installed"; exit 0; fi
+        echo "Unsupported" >&2
+        exit 1;;
+      config)
+        shift 2
+        kcfg_module_config "$@"
+        exit $?;;
+      risk)
+        shift 2
+        kcfg_module_risk "$@"
+        exit $?;;
+    esac
     echo "ksud module $2: use PhantomSU Manager" >&2
     exit 1;;
 esac
 echo "ksud: minimal PhantomSU helper; unsupported verb: $1" >&2
 exit 1
 KSUD_EOF
+    fi
     chmod 0755 "$ADB/ksud" 2>/dev/null
     [ -e "$ADB/ksu/bin/ksud" ] || ln -s "$ADB/ksud" "$ADB/ksu/bin/ksud" 2>/dev/null
     if [ -x "$BUSYBOX" ]; then
@@ -174,6 +387,59 @@ exec /system/bin/toybox "$@"
 BB_EOF
     fi
     chmod 0755 "$ADB/ksu/bin/busybox" 2>/dev/null
+}
+
+stage_timeout() {
+    if [ "$STAGE" = emulated-soft-reboot ]; then
+        now=$(date +%s 2>/dev/null || echo 0)
+        rem=$((SHARED_DEADLINE - now))
+        [ "$rem" -lt 1 ] && rem=0
+        echo "$rem"
+    else
+        echo 35
+    fi
+}
+
+# The scoped soft restart keeps zygote alive. A provider's cleanup hook that
+# exits its daemon (Zygisk Next runs `zygiskd exit`) would break the live
+# injection path, so the engine asks for that module's hook to be skipped.
+skip_emulated_module() {
+    [ "$1" = emulated-soft-reboot ] || return 1
+    case " ${SRM_SOFT_REBOOT_SKIP_EMULATED:-} " in
+        *" $2 "*) return 0;;
+    esac
+    return 1
+}
+
+# Run a blocking stage script. Cleanup hooks get refusing command stubs; the
+# private mount namespace masks regular system binaries that exist as files.
+# Symlinked toybox applets stay protected only by PATH, never by replacing the
+# shared toybox binary itself. The timeout kills scripts that overrun.
+guarded_exec() {
+    s=$1; t=$2
+    if [ "$STAGE" = emulated-soft-reboot ] && [ -n "$SOFT_GUARD" ] && [ -d "$SOFT_GUARD" ]; then
+        PATH="$SOFT_GUARD:$PATH"; export PATH
+        if command -v unshare >/dev/null 2>&1 &&
+           unshare -m /system/bin/sh -c 'exit 0' 2>/dev/null; then
+            exec unshare -m /system/bin/sh -c '
+                G=$1; S=$2; T=$3
+                mount --make-rprivate / 2>/dev/null || mount --make-private / 2>/dev/null || true
+                for c in stop start reboot svc setprop resetprop; do
+                    for d in /system/bin /system/xbin; do
+                        if [ -f "$G/$c" ] && [ -f "$d/$c" ] && [ ! -L "$d/$c" ]; then
+                            mount -o bind "$G/$c" "$d/$c" 2>/dev/null || true
+                        fi
+                    done
+                done
+                if [ -f "$G/resetprop" ] && [ -f /data/adb/ksu/bin/resetprop ]; then
+                    mount -o bind "$G/resetprop" /data/adb/ksu/bin/resetprop 2>/dev/null || true
+                fi
+                PATH="$G:$PATH"; export PATH
+                exec setsid timeout -s 9 "$T" /system/bin/sh "$S"
+            ' sh "$SOFT_GUARD" "$s" "$t"
+        fi
+    fi
+    exec setsid timeout -s 9 "$t" /system/bin/sh "$s"
 }
 
 # common scripts: $1 stage, $2 block|bg
@@ -189,11 +455,15 @@ run_common_dir() {
             ( unset KSU_MODULE MODPATH; cd "$dir" || exit 127; exec setsid /system/bin/sh "$f" ) </dev/null >"$log" 2>&1 &
             echo "SCRIPT_BG $f log=$log"
         else
+            TO=$(stage_timeout)
+            if [ "$STAGE" = emulated-soft-reboot ] && [ "$TO" -le 0 ]; then
+                echo "SCRIPT_TIMEOUT $f"; continue
+            fi
             # Redirect stage output to a log file, then print it: a daemon a
             # script starts in the background keeps a file fd, not this pipe.
             # setsid puts the script in its own session so a daemon it starts
             # with plain `&` survives the root shell's process-group cleanup.
-            ( unset KSU_MODULE MODPATH; cd "$dir" || exit 127; exec setsid timeout -s 9 35 /system/bin/sh "$f" ) </dev/null >"$log" 2>&1
+            ( unset KSU_MODULE MODPATH; cd "$dir" || exit 127; guarded_exec "$f" "$TO" ) </dev/null >"$log" 2>&1
             rc=$?
             cat "$log" 2>/dev/null
             echo "SCRIPT_END $f rc=$rc"
@@ -210,13 +480,21 @@ run_meta_stage() {
     [ -d "$m" ] || return 0
     s="$m/$stage.sh"
     [ -f "$s" ] || return 0
+    if skip_emulated_module "$stage" "$META_ID"; then
+        echo "MODULE_SKIP $META_ID zygisknext-zygote-alive"
+        return 0
+    fi
     echo "SCRIPT_BEGIN $s"
-    log="$LOG_DIR/$stage-meta-$META_ID.log"
+            log="$LOG_DIR/$stage-meta-$META_ID.log"
     if [ "$mode" = bg ]; then
         ( export KSU_MODULE="$META_ID" MODPATH="$m" MODDIR="$m"; cd "$m" || exit 127; exec setsid /system/bin/sh "$s" ) </dev/null >"$log" 2>&1 &
         echo "SCRIPT_BG $s log=$log"
     else
-        ( export KSU_MODULE="$META_ID" MODPATH="$m" MODDIR="$m"; cd "$m" || exit 127; exec setsid timeout -s 9 35 /system/bin/sh "$s" ) </dev/null >"$log" 2>&1
+        TO=$(stage_timeout)
+        if [ "$stage" = emulated-soft-reboot ] && [ "$TO" -le 0 ]; then
+            echo "SCRIPT_TIMEOUT $s"; return 0
+        fi
+        ( export KSU_MODULE="$META_ID" MODPATH="$m" MODDIR="$m"; cd "$m" || exit 127; guarded_exec "$s" "$TO" ) </dev/null >"$log" 2>&1
         rc=$?
         cat "$log" 2>/dev/null
         echo "SCRIPT_END $s rc=$rc"
@@ -237,17 +515,25 @@ run_module_stage() {
         fi
         s="$m/$stage.sh"
         [ -f "$s" ] || continue
+        if skip_emulated_module "$stage" "$id"; then
+            echo "MODULE_SKIP $id zygisknext-zygote-alive"
+            continue
+        fi
         echo "SCRIPT_BEGIN $s"
         log="$LOG_DIR/$stage-$id.log"
         if [ "$mode" = bg ]; then
             ( export KSU_MODULE="$id" MODPATH="$m"; cd "$m" || exit 127; exec setsid /system/bin/sh "$s" ) </dev/null >"$log" 2>&1 &
             echo "SCRIPT_BG $s log=$log"
         else
+            TO=$(stage_timeout)
+            if [ "$stage" = emulated-soft-reboot ] && [ "$TO" -le 0 ]; then
+                echo "SCRIPT_TIMEOUT $s"; continue
+            fi
             # Redirect stage output to a log file, then print it: a daemon a
             # script starts in the background keeps a file fd, not this pipe.
             # setsid puts the script in its own session so a daemon it starts
             # with plain `&` survives the root shell's process-group cleanup.
-            ( export KSU_MODULE="$id" MODPATH="$m"; cd "$m" || exit 127; exec setsid timeout -s 9 35 /system/bin/sh "$s" ) </dev/null >"$log" 2>&1
+            ( export KSU_MODULE="$id" MODPATH="$m"; cd "$m" || exit 127; guarded_exec "$s" "$TO" ) </dev/null >"$log" 2>&1
             rc=$?
             cat "$log" 2>/dev/null
             echo "SCRIPT_END $s rc=$rc"
@@ -359,6 +645,18 @@ prepare)
     if [ -d "$ADB" ]; then
         echo "STEP data_adb=ok"
         write_helpers
+        CONFIG_ROOT="$DB/module_configs"
+        mkdir -p "$CONFIG_ROOT" 2>/dev/null
+        chown :2000 "$CONFIG_ROOT" 2>/dev/null
+        chmod 0770 "$CONFIG_ROOT" 2>/dev/null
+        if [ -L "$ADB/ksu/module_configs" ] || [ -e "$ADB/ksu/module_configs" ]; then
+            rm -rf "$ADB/ksu/module_configs" 2>/dev/null
+        fi
+        ln -s "$CONFIG_ROOT" "$ADB/ksu/module_configs" 2>/dev/null
+        for cfgd in "$CONFIG_ROOT"/*; do
+            [ -d "$cfgd" ] || continue
+            rm -rf "$cfgd/tmp" 2>/dev/null
+        done
         echo "STEP helpers_ready"
         if [ -f "$HELPER" ] && [ -x "$SU" ]; then
             echo "STEP tools helper=$HELPER su=$SU"
@@ -379,6 +677,13 @@ prepare)
     else
         echo "STEP data_adb=denied"
     fi
+    ;;
+emulated-soft-reboot)
+    now=$(date +%s 2>/dev/null || echo 0)
+    SHARED_DEADLINE=$((now + SOFT_TIMEOUT))
+    run_common_dir emulated-soft-reboot block
+    run_meta_stage emulated-soft-reboot block
+    run_module_stage emulated-soft-reboot block
     ;;
 late-load)
     run_common_dir late-load block

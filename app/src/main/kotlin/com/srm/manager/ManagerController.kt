@@ -192,6 +192,9 @@ class ManagerController(
         repository.stopZygiskInjection()
     }
 
+    /** Starts the scoped PhantomSU module/services soft restart and reads its final status. */
+    fun softRestart() = act(ManagerOperation.SoftRestart) { repository.softRestart() }
+
     fun setZygiskUmount(pkg: String, enabled: Boolean) = act(
         if (enabled) ManagerOperation.Umount(pkg) else ManagerOperation.Mount(pkg),
     ) {
@@ -351,6 +354,14 @@ class ManagerController(
             result = repository.moduleInfo(renewed, id)
         }
         return if (result.exit == 0) SrmFormat.parseModuleInfo(result.stdout) else null
+    }
+
+    /** Reads a module's resolved actionIcon or webuiIcon as base64 for UI and shortcuts. */
+    suspend fun moduleIconBase64(id: String, webui: Boolean): String? {
+        val detail = moduleDetail(id) ?: return null
+        val path = if (webui) detail.webuiIcon else detail.actionIcon
+        if (path.isBlank()) return null
+        return repository.readModuleIconBase64(path)
     }
 
     /**

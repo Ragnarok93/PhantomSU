@@ -31,6 +31,10 @@ static void set_err(char *err, size_t errlen, const char *msg) {
     if (err && errlen) snprintf(err, errlen, "%s", msg);
 }
 
+static int prop_metamodule_flag(const char *module_dir);
+static void run_metauninstall_script(const char *meta_id, const char *script,
+                                     const char *removed_id);
+
 int srm_module_id_valid(const char *id) {
     if (!id || !*id) return 0;
     size_t n = strlen(id);
@@ -88,6 +92,12 @@ int srm_module_prop_parse(const char *text, struct srm_module_prop *out) {
                     snprintf(out->author, sizeof(out->author), "%s", val);
                 else if (strcmp(key, "description") == 0)
                     snprintf(out->description, sizeof(out->description), "%s", val);
+                else if (strcmp(key, "webuiIcon") == 0)
+                    snprintf(out->webui_icon, sizeof(out->webui_icon), "%s", val);
+                else if (strcmp(key, "actionIcon") == 0)
+                    snprintf(out->action_icon, sizeof(out->action_icon), "%s", val);
+                else if (strcmp(key, "updateJson") == 0)
+                    snprintf(out->update_json, sizeof(out->update_json), "%s", val);
             }
             memset(line, 0, sizeof(line));
         }
@@ -201,6 +211,46 @@ static void shq(const char *in, char *out, size_t cap) {
     out[o] = 0;
 }
 
+/* One metamodule may be installed at a time (KernelSU-Next): installing a
+ * second id is refused, while an upgrade of the same id is allowed. Disabled
+ * and remove-pending modules still count as installed for this rule. */
+static int find_other_metamodule(const char *modules_root, const char *self_id,
+                                 char *out, size_t outcap) {
+    char ids[64][SRM_ID_MAX];
+    int n = srm_module_list(modules_root, ids, 64);
+    for (int i = 0; i < n; i++) {
+        if (self_id && strcmp(ids[i], self_id) == 0) continue;
+        char dir[SRM_PATH_MAX];
+        snprintf(dir, sizeof(dir), "%s/%s", modules_root, ids[i]);
+        struct stat st;
+        if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+        if (srm_module_is_metamodule(dir)) {
+            if (out && outcap) snprintf(out, outcap, "%s", ids[i]);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int source_is_metamodule(const char *src_dir) {
+    char script[SRM_PATH_MAX];
+    snprintf(script, sizeof(script), "%s/metamount.sh", src_dir);
+    struct stat st;
+    if (lstat(script, &st) == 0 && S_ISREG(st.st_mode)) return 1;
+    return prop_metamodule_flag(src_dir);
+}
+
+static int check_single_metamodule(const char *modules_root, const char *src_dir,
+                                   const char *id, char *err, size_t errlen) {
+    if (!source_is_metamodule(src_dir)) return 0;
+    char other[SRM_ID_MAX] = {0};
+    if (!find_other_metamodule(modules_root, id, other, sizeof(other))) return 0;
+    char msg[160];
+    snprintf(msg, sizeof(msg), "another metamodule is installed: %s", other);
+    set_err(err, errlen, msg);
+    return -1;
+}
+
 int srm_module_install_script(const char *modules_root, const char *src_dir,
                               const char *installer, char *cmd, size_t cap,
                               char *err, size_t errlen) {
@@ -213,6 +263,8 @@ int srm_module_install_script(const char *modules_root, const char *src_dir,
         set_err(err, errlen, "invalid module id");
         return -1;
     }
+    if (check_single_metamodule(modules_root, src_dir, prop.id, err, errlen) != 0)
+        return -1;
     char dest[SRM_PATH_MAX], staging[SRM_PATH_MAX];
     snprintf(dest, sizeof(dest), "%s/%s", modules_root, prop.id);
     struct srm_module_prop existing;
@@ -273,6 +325,8 @@ int srm_module_install(const char *modules_root, const char *src_dir,
         set_err(err, errlen, "invalid module id");
         return -1;
     }
+    if (check_single_metamodule(modules_root, src_dir, prop.id, err, errlen) != 0)
+        return -1;
     char dest[SRM_PATH_MAX], staging[SRM_PATH_MAX];
     snprintf(dest, sizeof(dest), "%s/%s", modules_root, prop.id);
     /* A second install of the same id is an upgrade only if it does not go
@@ -336,6 +390,41 @@ static void run_uninstall_script(const char *module_dir, const char *id) {
     }
 }
 
+/* KernelSU-Next metauninstall.sh: the active metamodule gets MODULE_ID=<id>
+ * and KSU_MODULE=<metamodule id>, runs with its own directory as cwd, and a
+ * failed hook is best-effort (the module removal still continues). */
+static void run_metauninstall_script(const char *meta_id, const char *script,
+                                     const char *removed_id) {
+    if (!meta_id || !script || !removed_id || access(script, R_OK) != 0) return;
+    char dir[SRM_PATH_MAX];
+    snprintf(dir, sizeof(dir), "%s", script);
+    char *slash = strrchr(dir, '/');
+    if (slash) *slash = 0;
+    else snprintf(dir, sizeof(dir), ".");
+    pid_t pid = fork();
+    if (pid == 0) {
+        if (chdir(dir) != 0) _exit(127);
+        setenv("KSU", "true", 1);
+        setenv("KSU_LATE_LOAD", "1", 1);
+        setenv("KSU_RUNTIME_MODE", "late-load", 1);
+        setenv("KSU_MODULE", meta_id, 1);
+        setenv("MODULE_ID", removed_id, 1);
+        setenv("MODPATH", dir, 1);
+        setenv("KSU_VER", "3.3.1", 1);
+        setenv("KSU_VER_CODE", "33000", 1);
+        setenv("KSU_KERNEL_VER_CODE", "33000", 1);
+        setenv("KSU_UAPI_VER", "2", 1);
+        setenv("ASH_STANDALONE", "1", 1);
+        execl("/system/bin/sh", "sh", script, (char *)NULL);
+        execl("/bin/sh", "sh", script, (char *)NULL);
+        _exit(127);
+    }
+    if (pid > 0) {
+        int st = 0;
+        while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    }
+}
+
 int srm_module_remove(const char *modules_root, const char *id, int immediate,
                       char *err, size_t errlen) {
     if (!srm_module_id_valid(id)) {
@@ -358,7 +447,16 @@ int srm_module_remove(const char *modules_root, const char *id, int immediate,
         chmod(flag, 0644);
         return 0;
     }
+    char meta_id[SRM_ID_MAX] = {0}, meta_script[SRM_PATH_MAX] = {0};
+    if (srm_module_removal_hook(modules_root, id, meta_id, sizeof(meta_id),
+                                meta_script, sizeof(meta_script)) == 1)
+        run_metauninstall_script(meta_id, meta_script, id);
     run_uninstall_script(dir, id);
+    char cfg_root[SRM_PATH_MAX], cfg_dir[SRM_PATH_MAX];
+    if (srm_module_config_root(modules_root, cfg_root, sizeof(cfg_root)) == 0) {
+        snprintf(cfg_dir, sizeof(cfg_dir), "%s/%s", cfg_root, id);
+        (void)rm_tree(cfg_dir, 0);
+    }
     if (rm_tree(dir, 0) != 0) {
         set_err(err, errlen, "remove failed");
         return -1;
@@ -433,7 +531,16 @@ int srm_module_apply_pending_removals(const char *modules_root, char *detail,
         snprintf(dir, sizeof(dir), "%s/%s", modules_root, ids[i]);
         snprintf(flag, sizeof(flag), "%s/remove", dir);
         if (access(flag, F_OK) != 0) continue;
+        char meta_id[SRM_ID_MAX] = {0}, meta_script[SRM_PATH_MAX] = {0};
+        if (srm_module_removal_hook(modules_root, ids[i], meta_id, sizeof(meta_id),
+                                    meta_script, sizeof(meta_script)) == 1)
+            run_metauninstall_script(meta_id, meta_script, ids[i]);
         run_uninstall_script(dir, ids[i]);
+        char cfg_root[SRM_PATH_MAX], cfg_dir[SRM_PATH_MAX];
+        if (srm_module_config_root(modules_root, cfg_root, sizeof(cfg_root)) == 0) {
+            snprintf(cfg_dir, sizeof(cfg_dir), "%s/%s", cfg_root, ids[i]);
+            (void)rm_tree(cfg_dir, 0);
+        }
         if (rm_tree(dir, 0) == 0) removed++;
     }
     if (detail && detail_len) snprintf(detail, detail_len, "removed=%d", removed);
@@ -532,6 +639,90 @@ int srm_module_find_metamodule(const char *modules_root, char *id, size_t idlen)
         return 0;
     }
     return -1;
+}
+
+int srm_module_webui_icon_path(const char *module_dir, const char *rel,
+                               char *out, size_t outcap) {
+    if (out && outcap) out[0] = 0;
+    if (!module_dir || !rel || !out || outcap == 0) return -1;
+    while (*rel == ' ' || *rel == '\t') rel++;
+    size_t n = strlen(rel);
+    while (n && (rel[n - 1] == ' ' || rel[n - 1] == '\t' ||
+                 rel[n - 1] == '\r' || rel[n - 1] == '\n'))
+        n--;
+    if (n == 0 || rel[0] == '/') return -1;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)rel[i];
+        if (c < 0x20) return -1;
+        if (rel[i] == '.' && i + 1 < n && rel[i + 1] == '.') {
+            int at_start = (i == 0 || rel[i - 1] == '/');
+            int at_end = (i + 2 == n || rel[i + 2] == '/');
+            if (at_start && at_end) return -1;
+        }
+    }
+    char path[SRM_PATH_MAX];
+    int m = snprintf(path, sizeof(path), "%s/%.*s", module_dir, (int)n, rel);
+    if (m < 0 || (size_t)m >= sizeof(path)) return -1;
+    struct stat st;
+    if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode)) return -1;
+    snprintf(out, outcap, "%s", path);
+    return 0;
+}
+
+int srm_module_config_root(const char *modules_root, char *out, size_t cap) {
+    if (!out || cap == 0) return -1;
+    const char *env = getenv("SRM_MODULE_CONFIG_DIR");
+    if (env && *env) {
+        snprintf(out, cap, "%s", env);
+        return 0;
+    }
+    env = getenv("SRM_DB");
+    if (env && *env) {
+        snprintf(out, cap, "%s/module_configs", env);
+        return 0;
+    }
+    char base[SRM_PATH_MAX];
+    snprintf(base, sizeof(base), "%s", modules_root ? modules_root : "");
+    size_t n = strlen(base);
+    while (n > 1 && base[n - 1] == '/') base[--n] = 0;
+    char *slash = strrchr(base, '/');
+    if (slash) {
+        *slash = 0;
+        if (base[0] == 0) snprintf(base, sizeof(base), "/");
+        snprintf(out, cap, "%s/module_configs", base);
+    } else {
+        snprintf(out, cap, "module_configs");
+    }
+    return 0;
+}
+
+int srm_module_removal_hook(const char *modules_root, const char *id,
+                            char *meta_id, size_t meta_id_cap,
+                            char *script, size_t script_cap) {
+    if (meta_id && meta_id_cap) meta_id[0] = 0;
+    if (script && script_cap) script[0] = 0;
+    if (!modules_root || !id) return 0;
+    char dir[SRM_PATH_MAX];
+    snprintf(dir, sizeof(dir), "%s/%s", modules_root, id);
+    if (!srm_module_id_valid(id)) return 0;
+    if (srm_module_is_metamodule(dir)) return 0; /* the metamodule itself */
+    char ids[64][SRM_ID_MAX];
+    int n = srm_module_list(modules_root, ids, 64);
+    for (int i = 0; i < n; i++) {
+        if (strcmp(ids[i], id) == 0) continue;
+        char mdir[SRM_PATH_MAX], disable[SRM_PATH_MAX], s[SRM_PATH_MAX];
+        snprintf(mdir, sizeof(mdir), "%s/%s", modules_root, ids[i]);
+        snprintf(disable, sizeof(disable), "%s/disable", mdir);
+        if (access(disable, F_OK) == 0) continue;
+        if (!srm_module_is_metamodule(mdir)) continue;
+        snprintf(s, sizeof(s), "%s/metauninstall.sh", mdir);
+        struct stat st;
+        if (lstat(s, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        if (meta_id && meta_id_cap) snprintf(meta_id, meta_id_cap, "%s", ids[i]);
+        if (script && script_cap) snprintf(script, script_cap, "%s", s);
+        return 1;
+    }
+    return 0;
 }
 
 static int module_metrics_walk(const char *path, int depth, long long *total,

@@ -80,6 +80,11 @@
     <string name="mgr_provider_name">Provider name</string>
     <string name="mgr_provider_adapter">adapter %1$s</string>
     <string name="mgr_provider_soft_restart">KernelSU-Next soft restart</string>
+    <string name="mgr_soft_restart_action">Soft restart</string>
+    <string name="mgr_soft_restart_confirm_title">Soft restart PhantomSU?</string>
+    <string name="mgr_soft_restart_confirm_message">Restarts PhantomSU cleanup hooks, pending removals and module services only. Android, zygote, system_server and the root session stay running. Unsaved work in module services is lost.</string>
+    <string name="mgr_soft_restart_confirm">Restart modules</string>
+    <string name="mgr_soft_restart_help">Runs cleanup hooks, applies pending module removals and reloads module stages without restarting Android. Uses a guarded PATH and a tracked cgroup for module processes.</string>
     <string name="mgr_diag_detail">Detail</string>
 
     <string name="mgr_superuser_user0_notice">Android user 0 only. Work profiles and other Android users are not supported by this backend.</string>
@@ -167,6 +172,17 @@
     <string name="mgr_modules_storage">Storage %1$s</string>
     <string name="mgr_modules_storage_not_reported">Storage size not reported by this backend</string>
     <string name="mgr_modules_updated">Updated %1$s</string>
+    <string name="mgr_modules_update_available">Update available: %1$s</string>
+    <string name="mgr_modules_update_action">Update</string>
+    <string name="mgr_modules_update_title">Update %1$s</string>
+    <string name="mgr_modules_update_version">Version %1$s → %2$s</string>
+    <string name="mgr_modules_update_notes_title">Release notes</string>
+    <string name="mgr_modules_update_notes_loading">Loading release notes…</string>
+    <string name="mgr_modules_update_notes_failed">Could not load release notes.</string>
+    <string name="mgr_modules_update_notes_none">No release notes.</string>
+    <string name="mgr_modules_update_downloading">Downloading and reviewing update…</string>
+    <string name="mgr_modules_update_failed">Update download failed: %1$s</string>
+    <string name="mgr_modules_update_failed_unknown">Unknown error</string>
     <string name="mgr_modules_metamodule_script">Metamodule · metamount.sh</string>
     <string name="mgr_modules_zygisk_late">Zygisk provider · late-load</string>
     <string name="mgr_modules_zygisk_legacy">Legacy Zygisk provider</string>

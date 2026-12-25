@@ -9,8 +9,10 @@ import android.content.IntentFilter
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.util.Base64
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -38,6 +40,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -100,6 +103,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -152,7 +156,14 @@ import com.srm.manager.data.backupRecoveryOutcome
 import com.srm.manager.UiMessage
 import com.srm.manager.UiState
 import com.srm.manager.data.ManagerSnapshot
+import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.ModuleInfo
+import com.srm.manager.data.ModuleUpdateClient
+import com.srm.manager.data.ModuleUpdateInfo
+import com.srm.manager.data.PackageProvenance
+import com.srm.manager.data.PackageProvenanceKind
+import com.srm.manager.data.reviewModulePackage
+import com.srm.manager.data.ShortcutKind
 import com.srm.manager.data.NavigationAction
 import com.srm.manager.data.PackageReview
 import com.srm.manager.data.prepareLocalPackageReview
@@ -550,6 +561,52 @@ private fun DeviceControls(state: UiState, controller: ManagerController) {
                 enabled = !state.busy && !snapshot.serviceDown,
             ) { Text(stringResource(R.string.mgr_selinux_enforcing)) }
         }
+    }
+    Spacer(Modifier.height(12.dp))
+    /* Scoped PhantomSU soft restart: module state and services only. Android,
+     * zygote, system_server and the root session are not restarted. */
+    val softState = snapshot.softRestartState()
+    var confirmSoftRestart by remember { mutableStateOf(false) }
+    SectionCard(stringResource(R.string.mgr_provider_soft_restart)) {
+        InfoRow(
+            stringResource(R.string.mgr_diag_state),
+            softRestartStatusText(snapshot),
+            if (softState == SoftRestartState.FAILED) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            stringResource(R.string.mgr_soft_restart_help),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(
+            onClick = { confirmSoftRestart = true },
+            enabled = !state.busy && !snapshot.serviceDown &&
+                softState in setOf(
+                    SoftRestartState.READY,
+                    SoftRestartState.COMPLETE,
+                    SoftRestartState.FAILED,
+                ),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.mgr_soft_restart_action)) }
+    }
+    if (confirmSoftRestart) {
+        AlertDialog(
+            onDismissRequest = { confirmSoftRestart = false },
+            title = { Text(stringResource(R.string.mgr_soft_restart_confirm_title)) },
+            text = { Text(stringResource(R.string.mgr_soft_restart_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSoftRestart = false
+                    controller.softRestart()
+                }) { Text(stringResource(R.string.mgr_soft_restart_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmSoftRestart = false }) {
+                    Text(stringResource(R.string.mgr_action_cancel))
+                }
+            },
+        )
     }
     Spacer(Modifier.height(12.dp))
     /* Jailbreak mode follows what srmd measured: zygote readability, the
@@ -1303,6 +1360,27 @@ private fun AuthorizedApp(
 // ------------------------------------------------------------------ Modules
 
 private data class LocalPendingPackage(val uri: Uri, val review: PackageReview)
+
+private data class ModuleUpdateTarget(
+    val module: ModuleInfo,
+    val detail: ModuleDetail?,
+    val update: ModuleUpdateInfo,
+)
+
+private data class UpdatePendingPackage(
+    val target: ModuleUpdateTarget,
+    val file: File,
+    val review: PackageReview,
+)
+
+private fun decodeModuleIcon(raw: String?): ImageBitmap? {
+    if (raw.isNullOrBlank() || raw.length > 800_000) return null
+    return runCatching {
+        val bytes = Base64.decode(raw, Base64.DEFAULT)
+        if (bytes.isEmpty() || bytes.size > 512 * 1024) return@runCatching null
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }.getOrNull()
+}
 private data class LocalSelection(val uri: Uri, val ordinal: Int)
 
 @Composable
@@ -1344,6 +1422,12 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
     var localPreparing by remember { mutableStateOf(false) }
     var localReview by remember { mutableStateOf<LocalPendingPackage?>(null) }
     var localNotice by remember { mutableStateOf<String?>(null) }
+    val updateClient = remember { ModuleUpdateClient() }
+    val updateScope = rememberCoroutineScope()
+    var updateTarget by remember { mutableStateOf<ModuleUpdateTarget?>(null) }
+    var updateReview by remember { mutableStateOf<UpdatePendingPackage?>(null) }
+    var updateBusy by remember { mutableStateOf(false) }
+    var updateNotice by remember { mutableStateOf<String?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -1413,6 +1497,31 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
             val module = row.module
             val detail = row.detail
             val title = row.title
+            val updateJson = detail?.updateJson.orEmpty()
+            val availableUpdate by produceState<ModuleUpdateInfo?>(
+                initialValue = null,
+                key1 = updateJson,
+                key2 = detail?.versionCode,
+                key3 = module.enabled && !module.removePending,
+            ) {
+                value = if (updateJson.isBlank() || !module.enabled || module.removePending) null else try {
+                    withContext(Dispatchers.IO) {
+                        updateClient.check(updateJson, detail?.versionCode ?: 0)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            val actionIcon by produceState<ImageBitmap?>(null, detail?.actionIcon, module.id, sessionId) {
+                value = if (detail?.actionIcon.isNullOrBlank()) null
+                else decodeModuleIcon(controller.moduleIconBase64(module.id, webui = false))
+            }
+            val webuiIcon by produceState<ImageBitmap?>(null, detail?.webuiIcon, module.id, sessionId) {
+                value = if (detail?.webuiIcon.isNullOrBlank()) null
+                else decodeModuleIcon(controller.moduleIconBase64(module.id, webui = true))
+            }
             val actionsEnabled = canEdit && module.enabled && !module.removePending
             val enableDescription = stringResource(R.string.mgr_modules_enable_switch_desc, module.id)
             val runActionDescription = stringResource(R.string.mgr_modules_run_action_desc, module.id)
@@ -1478,6 +1587,13 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        availableUpdate?.let { update ->
+                            Text(
+                                stringResource(R.string.mgr_modules_update_available, update.version),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                         if (module.metamodule) {
                             Text(stringResource(R.string.mgr_modules_metamodule_script), color = MaterialTheme.colorScheme.primary)
                         }
@@ -1507,10 +1623,18 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                             onClick = { controller.runModuleAction(module.id) },
                             enabled = actionsEnabled,
                         ) {
-                            Icon(
-                                Icons.Outlined.Terminal,
-                                contentDescription = runActionDescription,
-                            )
+                            if (actionIcon != null) {
+                                Image(
+                                    bitmap = actionIcon!!,
+                                    contentDescription = runActionDescription,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Outlined.Terminal,
+                                    contentDescription = runActionDescription,
+                                )
+                            }
                         }
                     }
                     if (module.hasWebroot) {
@@ -1518,10 +1642,18 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                             onClick = { controller.openModuleWebUI(module.id) },
                             enabled = actionsEnabled,
                         ) {
-                            Icon(
-                                Icons.AutoMirrored.Outlined.Wysiwyg,
-                                contentDescription = openWebUiDescription,
-                            )
+                            if (webuiIcon != null) {
+                                Image(
+                                    bitmap = webuiIcon!!,
+                                    contentDescription = openWebUiDescription,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            } else {
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.Wysiwyg,
+                                    contentDescription = openWebUiDescription,
+                                )
+                            }
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.mgr_modules_webui))
                         }
@@ -1531,6 +1663,15 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                             onClick = { shortcutModule = module },
                             enabled = actionsEnabled,
                         ) { Text(stringResource(R.string.mgr_modules_shortcut)) }
+                    }
+                    availableUpdate?.let { update ->
+                        Button(
+                            onClick = {
+                                updateNotice = null
+                                updateTarget = ModuleUpdateTarget(module, detail, update)
+                            },
+                            enabled = actionsEnabled,
+                        ) { Text(stringResource(R.string.mgr_modules_update_action)) }
                     }
                     if (module.removePending) {
                         OutlinedButton(
@@ -1573,6 +1714,13 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                 notice,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        updateNotice?.let { notice ->
+            Text(
+                notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -1649,6 +1797,53 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
             module = module,
             actorUid = snapshot.actorUid.takeIf { it >= 0 },
             onDismiss = { shortcutModule = null },
+            loadIcon = { kind -> controller.moduleIconBase64(module.id, webui = kind == ShortcutKind.WEBUI) },
+        )
+    }
+    updateTarget?.let { target ->
+        ModuleUpdateDialog(
+            target = target,
+            client = updateClient,
+            busy = updateBusy,
+            onDismiss = { if (!updateBusy) updateTarget = null },
+            onConfirm = {
+                if (!updateBusy) {
+                    updateBusy = true
+                    updateNotice = null
+                    updateScope.launch {
+                        try {
+                            val cacheDir = File(context.cacheDir, "module-updates")
+                            val file = updateClient.download(target.update, cacheDir)
+                            val review = withContext(Dispatchers.IO) {
+                                reviewModulePackage(
+                                    file = file,
+                                    provenance = PackageProvenance(
+                                        kind = PackageProvenanceKind.LOCAL_FILE,
+                                        label = target.module.id,
+                                        sourceUrl = target.update.zipUrl,
+                                        expectedModuleId = target.module.id,
+                                    ),
+                                    installed = controller.state.value.snapshot.modules,
+                                )
+                            }
+                            updateReview = UpdatePendingPackage(target, file, review)
+                            updateTarget = null
+                        } catch (cancelled: CancellationException) {
+                            updateTarget = null
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            updateNotice = resources.getString(
+                                R.string.mgr_modules_update_failed,
+                                failure.message?.takeIf { it.isNotBlank() }
+                                    ?: resources.getString(R.string.mgr_modules_update_failed_unknown),
+                            )
+                            updateTarget = null
+                        } finally {
+                            updateBusy = false
+                        }
+                    }
+                }
+            },
         )
     }
     state.shortcutRequest?.let { ShortcutReviewDialog(state, controller) }
@@ -1666,6 +1861,104 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
             },
         )
     }
+    updateReview?.let { pending ->
+        PackageReviewDialog(
+            review = pending.review,
+            busy = state.busy,
+            onCancel = {
+                updateReview = null
+                pending.file.delete()
+            },
+            onConfirm = {
+                val file = pending.file
+                val label = pending.target.detail?.name?.takeIf { it.isNotBlank() }
+                    ?: pending.target.module.id
+                updateReview = null
+                controller.installRepositoryModule(
+                    openStream = { file.inputStream() },
+                    cleanup = { file.delete() },
+                    label = label,
+                    onFinished = { _, message -> controller.inform(message) },
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun ModuleUpdateDialog(
+    target: ModuleUpdateTarget,
+    client: ModuleUpdateClient,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val info = target.update
+    val notes by produceState<Result<String>?>(initialValue = null, key1 = info) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { client.changelog(info) }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(stringResource(R.string.mgr_modules_update_title, target.module.id)) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    stringResource(
+                        R.string.mgr_modules_update_version,
+                        target.detail?.version?.takeIf { it.isNotBlank() } ?: target.module.version,
+                        info.version,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    stringResource(R.string.mgr_modules_update_notes_title),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                val current = notes
+                when {
+                    current == null -> Text(
+                        stringResource(R.string.mgr_modules_update_notes_loading),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    current.isFailure -> Text(
+                        stringResource(R.string.mgr_modules_update_notes_failed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    current.getOrNull().isNullOrBlank() -> Text(
+                        stringResource(R.string.mgr_modules_update_notes_none),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    else -> Text(
+                        current.getOrNull()!!,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (busy) {
+                    Text(
+                        stringResource(R.string.mgr_modules_update_downloading),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = !busy, onClick = onConfirm) {
+                Text(stringResource(R.string.mgr_modules_update_action))
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) {
+                Text(stringResource(R.string.mgr_common_cancel))
+            }
+        },
+    )
 }
 
 /**
@@ -1685,6 +1978,13 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
     val downloadUnsupported = stringResource(R.string.mgr_webui_download_unsupported)
     val sessionRequiredMessage = stringResource(R.string.mgr_msg_session_required)
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var webBridge by remember { mutableStateOf<ModuleWebUiBridge?>(null) }
+    DisposableEffect(id) {
+        onDispose {
+            webBridge?.destroy()
+            webBridge = null
+        }
+    }
     var pendingFiles by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         pendingFiles?.onReceiveValue(uris.toTypedArray())
@@ -1769,22 +2069,22 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
                             settings.allowFileAccessFromFileURLs = false
                             settings.allowUniversalAccessFromFileURLs = false
                             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                            addJavascriptInterface(
-                                ModuleWebUiBridge(
-                                    context = ctx,
-                                    webView = this,
-                                    controller = controller,
-                                    moduleId = id,
-                                    fallback = snapshot.modules.find { it.id == id },
-                                    onFullScreen = { enabled ->
-                                        activity?.window?.let { setSystemBarsHidden(it, enabled) }
-                                    },
-                                    onInsets = { enabled -> controller.setModuleWebUiInsets(enabled) },
-                                    debugLogging = appearance.webUiDebugLogging,
-                                    sessionRequiredMessage = sessionRequiredMessage,
-                                ),
-                                "ksu",
+                            val bridge = ModuleWebUiBridge(
+                                context = ctx,
+                                webView = this,
+                                controller = controller,
+                                moduleId = id,
+                                fallback = snapshot.modules.find { it.id == id },
+                                actorUid = snapshot.actorUid.takeIf { it >= 0 },
+                                onFullScreen = { enabled ->
+                                    activity?.window?.let { setSystemBarsHidden(it, enabled) }
+                                },
+                                onInsets = { enabled -> controller.setModuleWebUiInsets(enabled) },
+                                debugLogging = appearance.webUiDebugLogging,
+                                sessionRequiredMessage = sessionRequiredMessage,
                             )
+                            webBridge = bridge
+                            addJavascriptInterface(bridge, "ksu")
                             setDownloadListener { _, _, _, _, _ ->
                                 Toast.makeText(ctx, downloadUnsupported, Toast.LENGTH_LONG).show()
                             }

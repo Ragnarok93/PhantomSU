@@ -137,11 +137,45 @@ static void test_module_meta(void) {
     CHECK(!strcmp(bad.version_code, "7"), "versionCode kept as text");
 }
 
+static void test_module_props_extra(void) {
+    int pid = (int)getpid();
+    char root[128], cmd[1024], out[SRM_PATH_MAX];
+    snprintf(root, sizeof(root), "/tmp/srm-prop-extra-%d", pid);
+    snprintf(cmd, sizeof(cmd),
+             "rm -rf %s && mkdir -p %s/icon && "
+             "printf 'id=extrameta\\nname=Extra Meta\\nversion=1.0\\nversionCode=2\\n"
+             "author=A\\ndescription=D\\nwebuiIcon=icon/webui.png\\n"
+             "actionIcon=icon/action.png\\nupdateJson=https://example.org/update.json\\n' "
+             "> %s/module.prop && printf 'w' > %s/icon/webui.png && "
+             "printf 'a' > %s/icon/action.png && ln -s icon/action.png %s/icon/link.png",
+             root, root, root, root, root, root);
+    if (system(cmd) != 0) { CHECK(0, "icon fixture setup"); return; }
+    struct srm_module_prop p;
+    CHECK(srm_module_prop_read(root, &p) == 0, "prop with icons parses");
+    CHECK(!strcmp(p.webui_icon, "icon/webui.png"), "webuiIcon parsed");
+    CHECK(!strcmp(p.action_icon, "icon/action.png"), "actionIcon parsed");
+    CHECK(!strcmp(p.update_json, "https://example.org/update.json"), "updateJson parsed");
+    CHECK(srm_module_webui_icon_path(root, p.webui_icon, out, sizeof(out)) == 0 &&
+              strstr(out, "/icon/webui.png") != NULL,
+          "webuiIcon resolves inside module dir");
+    CHECK(srm_module_webui_icon_path(root, p.action_icon, out, sizeof(out)) == 0 &&
+              strstr(out, "/icon/action.png") != NULL,
+          "actionIcon resolves inside module dir");
+    CHECK(srm_module_webui_icon_path(root, "../module.prop", out, sizeof(out)) == -1,
+          "icon traversal refused");
+    CHECK(srm_module_webui_icon_path(root, "/etc/passwd", out, sizeof(out)) == -1,
+          "absolute icon refused");
+    CHECK(srm_module_webui_icon_path(root, "icon/link.png", out, sizeof(out)) == -1,
+          "symlink icon refused");
+    snprintf(cmd, sizeof(cmd), "rm -rf %s", root);
+    if (system(cmd) != 0) { /* cleanup is best effort */ }
+}
+
 static void test_module_lifecycle(void) {
     char root[256], src[256];
     snprintf(root, sizeof(root), "/tmp/srm-mods-%d", (int)getpid());
     snprintf(src, sizeof(src), "/tmp/srm-src-%d", (int)getpid());
-    char cmd[512];
+    char cmd[1024];
     snprintf(cmd, sizeof(cmd), "rm -rf %s %s && mkdir -p %s/system/bin %s", root, src, src, root);
     if (system(cmd) != 0) { CHECK(0, "fixture setup"); return; }
     char prop_path[512];
@@ -526,15 +560,118 @@ static void test_module_install_parity(void) {
     if (system(cmd) != 0) { /* cleanup is best effort */ }
 }
 
+static void write_fixture_file(const char *path, const char *text) {
+    FILE *f = fopen(path, "w");
+    if (f) {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
+static void test_module_metamodule_hooks(void) {
+    int pid = (int)getpid();
+    char root[128], cfg[128], meta_src[128], reg_src[128];
+    char meta_marker[128], reg_marker[128], cmd[1024], err[128] = {0};
+    char path[512], script[512];
+    snprintf(root, sizeof(root), "/tmp/srm-meta-root-%d", pid);
+    snprintf(cfg, sizeof(cfg), "/tmp/srm-meta-cfg-%d", pid);
+    snprintf(meta_src, sizeof(meta_src), "/tmp/srm-meta-src-%d", pid);
+    snprintf(reg_src, sizeof(reg_src), "/tmp/srm-reg-src-%d", pid);
+    snprintf(meta_marker, sizeof(meta_marker), "/tmp/srm-meta-hook-%d", pid);
+    snprintf(reg_marker, sizeof(reg_marker), "/tmp/srm-reg-uninst-%d", pid);
+    snprintf(cmd, sizeof(cmd),
+             "rm -rf %s %s %s %s %s %s && mkdir -p %s/metaone %s %s %s/regtwo/persist",
+             root, cfg, meta_src, reg_src, meta_marker, reg_marker,
+             root, meta_src, reg_src, cfg);
+    if (system(cmd) != 0) { CHECK(0, "metamodule fixture setup"); return; }
+    snprintf(path, sizeof(path), "%s/metaone/module.prop", root);
+    write_fixture_file(path, "id=metaone\nname=Meta One\nversion=1.0\nversionCode=1\nmetamodule=1\n");
+    snprintf(script, sizeof(script),
+             "#!/bin/sh\nprintf '%%s:%%s\\n' \"$KSU_MODULE\" \"$MODULE_ID\" >> %s\n", meta_marker);
+    snprintf(path, sizeof(path), "%s/metaone/metauninstall.sh", root);
+    write_fixture_file(path, script);
+    snprintf(path, sizeof(path), "%s/module.prop", meta_src);
+    write_fixture_file(path, "id=metathree\nname=Meta Three\nversion=1.0\nversionCode=1\nmetamodule=1\n");
+    snprintf(path, sizeof(path), "%s/module.prop", reg_src);
+    write_fixture_file(path, "id=regtwo\nname=Reg Two\nversion=1.0\nversionCode=1\n");
+    snprintf(script, sizeof(script), "#!/bin/sh\ntouch %s\n", reg_marker);
+    snprintf(path, sizeof(path), "%s/uninstall.sh", reg_src);
+    write_fixture_file(path, script);
+    snprintf(path, sizeof(path), "%s/regtwo/persist/key1", cfg);
+    write_fixture_file(path, "v");
+    setenv("SRM_MODULE_CONFIG_DIR", cfg, 1);
+
+    char found[SRM_ID_MAX] = {0};
+    CHECK(srm_module_find_metamodule(root, found, sizeof(found)) == 0 &&
+              !strcmp(found, "metaone"),
+          "find active metamodule");
+    CHECK(srm_module_is_metamodule((snprintf(cmd, sizeof(cmd), "%s/metaone", root), cmd)) == 1,
+          "module.prop metamodule=1 marks a metamodule");
+
+    err[0] = 0;
+    CHECK(srm_module_install(root, meta_src, "uid=2000", err, sizeof(err)) == -1,
+          "second metamodule install refused");
+    CHECK(strstr(err, "metamodule") != NULL, "second metamodule reason names metamodule");
+    CHECK(access("/tmp/srm-meta-nope", F_OK) != 0, "sanity");
+    snprintf(cmd, sizeof(cmd), "%s/metaone/metauninstall.sh", root);
+    char meta_script[SRM_PATH_MAX] = {0}, meta_id[SRM_ID_MAX] = {0};
+    CHECK(srm_module_removal_hook(root, "regtwo", meta_id, sizeof(meta_id),
+                                  meta_script, sizeof(meta_script)) == 1,
+          "removal hook resolves while regular module is absent");
+
+    /* Regular module installs next to the metamodule and its removal runs the
+     * metamodule's metauninstall.sh with KSU_MODULE/MODULE_ID before uninstall. */
+    err[0] = 0;
+    CHECK(srm_module_install(root, reg_src, "uid=2000", err, sizeof(err)) == 0,
+          "regular module installs with metamodule present");
+    CHECK(srm_module_removal_hook(root, "regtwo", meta_id, sizeof(meta_id),
+                                  meta_script, sizeof(meta_script)) == 1 &&
+              !strcmp(meta_id, "metaone") &&
+              !strcmp(meta_script, (snprintf(cmd, sizeof(cmd), "%s/metaone/metauninstall.sh", root), cmd)),
+          "removal hook resolves active metamodule script");
+    CHECK(srm_module_remove(root, "regtwo", 1, err, sizeof(err)) == 0,
+          "regular module removal succeeds");
+    char buf[256] = {0};
+    FILE *mf = fopen(meta_marker, "r");
+    if (mf) {
+        if (!fgets(buf, sizeof(buf), mf)) buf[0] = 0;
+        fclose(mf);
+    }
+    CHECK(!strcmp(buf, "metaone:regtwo\n"), "metauninstall.sh got KSU_MODULE and MODULE_ID");
+    CHECK(access(reg_marker, F_OK) == 0, "module uninstall.sh still runs after metauninstall");
+    snprintf(cmd, sizeof(cmd), "%s/regtwo", cfg);
+    CHECK(access(cmd, F_OK) != 0, "module configs cleared on removal");
+
+    /* Removing the metamodule itself does not run its metauninstall.sh. */
+    CHECK(srm_module_remove(root, "metaone", 1, err, sizeof(err)) == 0,
+          "metamodule removal succeeds");
+    memset(buf, 0, sizeof(buf));
+    mf = fopen(meta_marker, "r");
+    if (mf) {
+        if (!fgets(buf, sizeof(buf), mf)) buf[0] = 0;
+        fclose(mf);
+    }
+    CHECK(!strcmp(buf, "metaone:regtwo\n"), "metauninstall.sh not run for the metamodule itself");
+    CHECK(srm_module_install(root, meta_src, "uid=2000", err, sizeof(err)) == 0,
+          "first metamodule installs after the old one is removed");
+
+    unsetenv("SRM_MODULE_CONFIG_DIR");
+    snprintf(cmd, sizeof(cmd), "rm -rf %s %s %s %s %s %s", root, cfg, meta_src, reg_src,
+             meta_marker, reg_marker);
+    if (system(cmd) != 0) { /* cleanup is best effort */ }
+}
+
 int main(void) {
     test_token();
     test_policy();
     test_peer_identity();
     test_tcp_peer_uid();
     test_module_meta();
+    test_module_props_extra();
     test_module_lifecycle();
     test_module_metrics();
     test_module_install_parity();
+    test_module_metamodule_hooks();
     test_proto();
     printf("%s: %d checks, %d failures\n", failures ? "test_srm FAILED" : "test_srm ok",
            checks, failures);

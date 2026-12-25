@@ -61,6 +61,8 @@ data class ManagerSnapshot(
     val jailbreak: JailbreakState = JailbreakState(),
     /** Real Zygisk provider/injection state, probed through srmd and `srm su`. */
     val zygisk: ZygiskState = ZygiskState(),
+    /** Scoped PhantomSU soft-restart job status from `srm soft-reboot status`. */
+    val softRestart: SoftRestartStatus = SoftRestartStatus(),
     val bpfDiag: BpfDiagState = BpfDiagState(),
     val kernel: KernelInventory = KernelInventory(),
     val actorUid: Int = -1,
@@ -375,6 +377,21 @@ private fun ZygiskStatus.mergeFrom(jailbreak: JailbreakState): ZygiskStatus {
         modulesCount = modulesCount.ifBlank { jailbreak.modulesCount },
         rootImplementation = rootImplementation.ifBlank { jailbreak.rootImplementation },
     )
+}
+
+/** `srm soft-reboot status`: module/services-only restart job state. */
+data class SoftRestartStatus(
+    val available: Boolean = false,
+    val job: String = "",
+    val state: String = "idle",
+    val step: String = "",
+    val ok: Boolean = false,
+    val error: String = "",
+    val detail: String = "",
+) {
+    val running: Boolean get() = state == "running"
+    val failed: Boolean get() = state == "failed"
+    val complete: Boolean get() = state == "complete"
 }
 
 /** `srm bpf-diag status`: read-only tracepoint + perf ring diagnostic. */

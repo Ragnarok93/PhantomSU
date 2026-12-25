@@ -12,7 +12,7 @@ PhantomSU 是面向特定 Samsung 设备的内核 root 管理器。当前版本�
 
 ## 当前状态
 
-**仅限内部测试。** 最近一次真机记录来自一台 Galaxy S20+（SM-G986U1，Android 13，用户 0），安装的是构建 45。第 31 轮在主机上验证了管理器锁的生命周期。第 32 轮调整了诊断信息的分享方式。这两轮均未在该手机上安装新版本。
+**仅限内部测试。** 真机仍是 Galaxy S20+（SM-G986U1，Android 13，用户 0）上的构建 74，签名与本机调试密钥不同，不能原地升级。第 36 轮在主机上加入模块安装风险检测和 `ksud module risk` 开关；未在手机上安装或部署新构建。下表记录较早的验证结果。
 
 | 项目 | 验证范围 |
 | --- | --- |
@@ -41,7 +41,17 @@ PhantomSU 是面向特定 Samsung 设备的内核 root 管理器。当前版本�
   仅接受唯一且带 SHA-256 摘要的 `PhantomSU-arm64-v8a-release.apk`，校验摘要、包名、版本号和签名证书后，
   经用户明确确认才打开 Android 安装器。
 - 模块与重启：模块大小排序、已测量/未知计数（不把未知当 0）；构建 45 已在测试设备上显示实际大小；
-  KernelSU-Next 软重启显示独立的不可用原因，不用完整重启替代。
+  KernelSU-Next 软重启仅作用于 PhantomSU 模块和模块服务：管理器 → 诊断提供确认与状态，
+  `srm soft-reboot [status|dry-run]` 和 `ksud soft-reboot [--dry-run|--status]` 使用同一任务；
+  清理钩子使用保护桩，只停止跟踪 cgroup 中的进程，应用待处理移除并重新加载模块阶段，
+  不重启 Android、zygote、`system_server` 或 root 会话，也不用完整重启替代。
+  已通过主机测试和隔离假目录设备探针验证；真实模块未重启，生产管理器按钮未在设备上点击。
+- 模块安装风险检测（第 36 轮）：`srmd` 对 Manager 和 `ksud module install` 的 ZIP 安装使用 KernelSU-Next 内置规则目录（6 条规则、11 个模式）扫描；High/Extreme 直接阻止，Low/Medium 暂停 5 秒等待音量下键确认，超时则停止。`ksud module risk enable|disable|status` 在编译版和 `/data/adb/ksud` 包装脚本中可用，默认启用。限制：仅 ASCII 匹配（不做 Unicode NFKC）、仅内置目录（不刷新远程 `risk.json`）、ZIP64/加密/不支持的压缩/条目或扫描大小超限按失败关闭处理、目录安装不扫描；输出不流式传输，暂停提示在安装调用返回后才显示。主机测试通过，未做真机验证。剩余差距中，风险规则引擎和管理器屏幕快捷方式可在用户态关闭；profile、sepolicy、feature 和 Android 多用户 1+ 需要内核或多用户后端支持。
+- KernelSU-Next 模块兼容：`module.prop` 的 `webuiIcon`/`actionIcon` 在模块目录内解析，用于模块卡片、快捷方式和 WebUI `moduleInfo()`；
+  `updateJson` 检查更新、显示更新说明，并经统一安装包审核后下载安装；同一时间仅允许一个元模块，移除普通模块前运行活动元模块的
+  `metauninstall.sh`，Zygisk 安装保留 `module.prop.orig`；`ksud module config` 支持持久/临时值、`--stdin`、`--internal`
+  以及条数和大小限制；32 位 Zygisk preload 使用 armv7 `libexecshim32.so`；模块 WebUI JS 新增 `createShortcut()` 与
+  `fileOutputStream()`。主机测试通过，新的管理器界面未在设备上安装或点击。
 - 首次运行说明、Manager 锁 `FLAG_SECURE` 与提示取消、WebUI 调试日志开关、状态栏主题颜色、
   Home 会话状态一致性、并发输出读取、超时和取消处理。
 

@@ -165,6 +165,12 @@
     <string name="mgr_soft_installation_incomplete">Unavailable: installation or provider metadata is incomplete</string>
     <string name="mgr_soft_session_ended">Unavailable: root session ended</string>
     <string name="mgr_soft_unsupported_profile">Unavailable: unsupported profile or provider</string>
+    <string name="mgr_soft_ready">Ready</string>
+    <string name="mgr_soft_running">Running</string>
+    <string name="mgr_soft_complete">Complete</string>
+    <string name="mgr_soft_failed">Failed</string>
+    <string name="mgr_soft_running_detail">Running · step %1$s</string>
+    <string name="mgr_soft_failed_detail">Failed: %1$s</string>
     <string name="mgr_soft_not_implemented">Unavailable: this provider does not expose KernelSU-Next soft restart</string>
 
     <string name="mgr_provider_unavailable">Unavailable</string>
@@ -217,6 +223,7 @@
     <string name="mgr_op_jb_adb_off">ADB root off</string>
     <string name="mgr_op_zygisk_start">Start Zygisk</string>
     <string name="mgr_op_zygisk_stop">Stop Zygisk</string>
+    <string name="mgr_op_soft_restart">Soft restart PhantomSU</string>
     <string name="mgr_op_umount">Umount modules for %1$s</string>
     <string name="mgr_op_mount">Mount modules for %1$s</string>
     <string name="mgr_op_enable">Enable %1$s</string>

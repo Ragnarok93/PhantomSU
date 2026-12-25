@@ -84,7 +84,11 @@ The trampoline shim rewrites `readlink` and `realpath` for `/proc/self/exe`
 to the module binary path (`JB_EXEC_REAL`) with an inode guard. Zygisk Next
 resolves its module directory through `realpath("/proc/self/exe")`; without
 this rewrite it opened `/system/machikado`, failed, and marked itself
-corrupted.
+corrupted. Zygisk Next also ships `bin/zygiskd32` and `lib/` for 32-bit Zygote.
+When the shim execs a 32-bit ELF, it switches the libexecshim entry in
+`LD_PRELOAD` to the armv7 `libexecshim32.so` so the 32-bit loader does not
+reject the 64-bit shim and `/proc/self/exe` still resolves to the real module
+path.
 
 Zygisk Next sends its payload fd from the shell domain to `init`. The stock
 Samsung policy has no `allow init shell fd use` rule, so the remote `recvmsg`
@@ -142,6 +146,22 @@ provider-reported injected state. It attempts provider re-arm through the
 `post-mount` stage when Zygote restarts. If the root session disappears, Zygisk
 stops being reported active and state becomes `DEGRADED`. A state file from a
 different `boot_id` resets to `UNAVAILABLE`.
+
+## Scoped soft restart
+
+PhantomSU's scoped soft restart keeps Zygote alive. Zygisk Next's
+`emulated-soft-reboot.sh` runs `zygiskd exit`, which is meant for a full
+userspace soft reboot that also restarts Zygote and runs `post-fs-data`. The
+soft restart engine therefore skips that module hook, and `boot_hook.sh` skips
+it when `SRM_SOFT_REBOOT_SKIP_EMULATED` names the module. After the emulated
+stage and again after the reload stages, the engine clears a stale
+`/data/adb/zygisksu/.abort_msg` and `.injecting` marker and restores
+`module.prop` from `module.prop.orig` when the marker was present. `srmd` then
+checks the daemon through the normal adapter probe and starts it through the
+normal adapter path only if it is not running. The live daemon and existing
+Zygote injection stay intact. Host tests cover the skipped hook plan, the skip
+environment, and abort-marker present/absent/failure cases; a real-device
+retest after the fix is still pending.
 
 ## Per-app unmount
 

@@ -41,6 +41,14 @@
 
 #define SHIM_TRAMPOLINE "/system/bin/logcat"
 
+#if defined(__aarch64__)
+#define SHIM_SELF_BITS 64
+#elif defined(__arm__)
+#define SHIM_SELF_BITS 32
+#else
+#error "libexecshim supports arm and arm64 only"
+#endif
+
 extern char **environ;
 
 /* Modules that expect KernelSU's kernel interface (for example NyaZygisk's
@@ -97,8 +105,25 @@ static long shim_raw_syscall(long n, long a0, long a1, long a2, long a3, long a4
         return -1;
     }
     return x0;
+#elif defined(__arm__)
+    register long r0 __asm__("r0") = a0;
+    register long r1 __asm__("r1") = a1;
+    register long r2 __asm__("r2") = a2;
+    register long r3 __asm__("r3") = a3;
+    register long r4 __asm__("r4") = a4;
+    register long r5 __asm__("r5") = a5;
+    register long r7 __asm__("r7") = n;
+    __asm__ volatile("svc #0"
+                     : "+r"(r0)
+                     : "r"(r1), "r"(r2), "r"(r3), "r"(r4), "r"(r5), "r"(r7)
+                     : "memory", "cc");
+    if ((unsigned long)r0 >= (unsigned long)-4095L) {
+        errno = (int)(-r0);
+        return -1;
+    }
+    return r0;
 #else
-#error "libexecshim syscall forwarding is implemented for aarch64 only"
+#error "libexecshim syscall forwarding is implemented for arm and arm64 only"
 #endif
 }
 
@@ -386,6 +411,17 @@ static int shim_ensure_ns(void) {
 
 __attribute__((constructor)) static void shim_ctor(void) { (void)shim_ensure_ns(); }
 
+/* Give the exec'ing process its own copy of the mount table before replacing
+ * the trampoline mount. The process tree shares one private mount namespace,
+ * so mounting over /system/bin/logcat in place races with every other process
+ * (a busybox pipeline can exec /proc/self/exe in several children at once). */
+static int shim_unshare_exec_ns(void) {
+    if (syscall(SYS_unshare, CLONE_NEWNS) != 0) return -1;
+    if (syscall(SYS_mount, NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) != 0)
+        return -1;
+    return 0;
+}
+
 /* Module ELF helpers locate their module directory from /proc/self/exe (for
  * example NyaZygisk derives $MODDIR from .../bin/zygisk-ptrace64). The
  * trampoline runs the real file through /system/bin/logcat, so without this
@@ -484,52 +520,163 @@ int setns(int fd, int nstype) {
     return shim_setns_preserve(fd, nstype);
 }
 
-/* Copies envp, replacing any JB_EXEC_REAL with `real` (or removing it when
- * real is NULL). Returns the original array when no change is needed. */
-static char **shim_env_with_real(char *const envp[], const char *real, char **entry_out) {
+static int shim_elf_bits(const char *path) {
+    unsigned char hdr[5];
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, hdr, sizeof(hdr));
+    close(fd);
+    if (n != (ssize_t)sizeof(hdr) || memcmp(hdr, "\x7f" "ELF", 4) != 0) return 0;
+    if (hdr[4] == 1) return 32;
+    if (hdr[4] == 2) return 64;
+    return 0;
+}
+
+/* srmd exports both shim paths; keep the deployed default for direct use. */
+static const char *shim_preload_path(int bits) {
+    const char *env = bits == 32 ? getenv("SRM_EXECSHIM32") : getenv("SRM_EXECSHIM");
+    if (env && *env) return env;
+    return bits == 32 ? "/data/local/tmp/srm/libexecshim32.so"
+                      : "/data/local/tmp/srm/libexecshim.so";
+}
+
+struct shim_env_owned {
+    char *items[8];
+    int count;
+};
+
+static char *shim_owned_alloc(struct shim_env_owned *owned, size_t n) {
+    if (owned->count >= 8) return NULL;
+    char *p = malloc(n);
+    if (p) owned->items[owned->count++] = p;
+    return p;
+}
+
+static void shim_owned_free(struct shim_env_owned *owned) {
+    for (int i = 0; i < owned->count; i++) free(owned->items[i]);
+    owned->count = 0;
+}
+
+/* Returns the ELF class a libexecshim preload name belongs to, or 0. */
+static int shim_preload_bits(const char *s, size_t len) {
+    const char *base = s;
+    for (size_t i = 0; i < len; i++)
+        if (s[i] == '/') base = s + i + 1;
+    size_t blen = (size_t)(s + len - base);
+    if (blen == sizeof("libexecshim32.so") - 1 &&
+        memcmp(base, "libexecshim32.so", blen) == 0)
+        return 32;
+    if (blen == sizeof("libexecshim.so") - 1 &&
+        memcmp(base, "libexecshim.so", blen) == 0)
+        return 64;
+    return 0;
+}
+
+static int shim_preload_append(char *out, size_t cap, size_t *off,
+                               const char *s, size_t len) {
+    size_t sep = *off ? 1 : 0;
+    if (*off + sep + len + 1 > cap) return -1;
+    if (sep) out[(*off)++] = ':';
+    memcpy(out + *off, s, len);
+    *off += len;
+    return 0;
+}
+
+/* Rewrites only libexecshim entries whose ELF class differs from `bits`.
+ * A mismatched entry becomes `replacement` (or is removed when replacement is
+ * NULL). Other preload entries, such as libjailbreak.so, are kept. */
+static int shim_rewrite_preload(const char *val, int bits, const char *replacement,
+                                char *out, size_t cap, int *changed) {
+    *changed = 0;
+    size_t o = 0;
+    const char *p = val;
+    while (*p) {
+        while (*p == ':' || *p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        const char *start = p;
+        while (*p && *p != ':' && *p != ' ' && *p != '\t') p++;
+        size_t len = (size_t)(p - start);
+        int entry_bits = shim_preload_bits(start, len);
+        if (entry_bits && entry_bits != bits) {
+            *changed = 1;
+            if (replacement &&
+                shim_preload_append(out, cap, &o, replacement, strlen(replacement)) != 0)
+                return -1;
+        } else if (shim_preload_append(out, cap, &o, start, len) != 0) {
+            return -1;
+        }
+    }
+    out[o] = 0;
+    return 0;
+}
+
+/* Copies envp, replacing JB_EXEC_REAL with `real` (or removing it when real
+ * is NULL) and fixing any LD_PRELOAD shim that does not match `bits`. */
+static char **shim_env_build(char *const envp[], const char *real, int bits,
+                             struct shim_env_owned *owned) {
+    int fix_preload = bits == 32 || bits == 64;
+    const char *preload = NULL;
+    if (fix_preload) {
+        preload = shim_preload_path(bits);
+        if (access(preload, R_OK) != 0) preload = NULL;
+    }
     int count = 0, has_real = 0;
-    *entry_out = NULL;
     for (; envp && envp[count]; count++) {
         if (strncmp(envp[count], "JB_EXEC_REAL=", 13) == 0) has_real = 1;
     }
-    if (!real && !has_real) return (char **)envp;
+    if (!fix_preload && !real && !has_real) return (char **)envp;
     char **out = calloc((size_t)count + 2, sizeof(char *));
     if (!out) return NULL;
     int j = 0;
     for (int i = 0; i < count; i++) {
         if (strncmp(envp[i], "JB_EXEC_REAL=", 13) == 0) continue;
+        if (fix_preload && strncmp(envp[i], "LD_PRELOAD=", 11) == 0) {
+            char buf[PATH_MAX];
+            int changed = 0;
+            if (shim_rewrite_preload(envp[i] + 11, bits, preload, buf, sizeof(buf), &changed) != 0) {
+                free(out);
+                return NULL;
+            }
+            if (changed) {
+                if (buf[0]) {
+                    size_t n = 11 + strlen(buf) + 1;
+                    char *entry = shim_owned_alloc(owned, n);
+                    if (!entry) { free(out); return NULL; }
+                    snprintf(entry, n, "LD_PRELOAD=%s", buf);
+                    out[j++] = entry;
+                }
+                continue;
+            }
+        }
         out[j++] = envp[i];
     }
     if (real) {
         size_t n = 13 + strlen(real) + 1;
-        char *entry = malloc(n);
-        if (!entry) {
-            free(out);
-            return NULL;
-        }
+        char *entry = shim_owned_alloc(owned, n);
+        if (!entry) { free(out); return NULL; }
         snprintf(entry, n, "JB_EXEC_REAL=%s", real);
         out[j++] = entry;
-        *entry_out = entry;
     }
     out[j] = NULL;
     return out;
 }
 
 static int shim_exec_env(const char *path, char *const argv[], char *const envp[],
-                         const char *real) {
+                         const char *real, int bits) {
     extern char **environ;
-    char *entry = NULL;
+    struct shim_env_owned owned = {0};
     char **orig = envp ? (char **)envp : environ;
-    char **env = shim_env_with_real(orig, real, &entry);
+    char **env = shim_env_build(orig, real, bits, &owned);
     if (!env) {
+        shim_owned_free(&owned);
         errno = ENOMEM;
         return -1;
     }
     syscall(SYS_execve, path, argv, env);
     int saved = errno;
     if (env != orig) {
-        free(entry);
         free(env);
+        shim_owned_free(&owned);
     }
     errno = saved;
     return -1;
@@ -580,9 +727,25 @@ static long shim_exec(const char *path, char *const argv[], char *const envp[]) 
     const char *on = getenv("JB_EXEC_SHIM");
     if (!on || !*on || strcmp(on, "0") == 0) return -1;
 
+    /* BusyBox ash standalone re-execs /proc/self/exe for every applet child.
+     * When the trampoline path already is this executable's file (the common
+     * case after the first trampoline exec), exec the allowlisted trampoline
+     * path directly instead of unmounting and remounting it in every child. */
+    if (shim_is_self_exe(path)) {
+        struct stat self, tramp;
+        if (stat("/proc/self/exe", &self) == 0 &&
+            stat(SHIM_TRAMPOLINE, &tramp) == 0 &&
+            self.st_dev == tramp.st_dev && self.st_ino == tramp.st_ino) {
+            const char *real = getenv("JB_EXEC_REAL");
+            shim_exec_env(SHIM_TRAMPOLINE, argv, envp,
+                          (real && *real) ? real : NULL, SHIM_SELF_BITS);
+            return -1;
+        }
+    }
+
     /* Allowlisted executables run as they are; drop any stale module path. */
     if (is_defex_allowed(path)) {
-        shim_exec_env(path, argv, envp, NULL);
+        shim_exec_env(path, argv, envp, NULL, shim_elf_bits(path));
         return -1;
     }
 
@@ -590,17 +753,17 @@ static long shim_exec(const char *path, char *const argv[], char *const envp[]) 
     if (is_script(path)) {
         char **sargv = script_argv(path, argv);
         if (sargv) {
-            shim_exec_env("/system/bin/sh", sargv, envp, NULL);
+            shim_exec_env("/system/bin/sh", sargv, envp, NULL,
+                          shim_elf_bits("/system/bin/sh"));
             free(sargv);
             return -1;
         }
     }
 
-    /* An ELF needs a bind mount; never do that unless the namespace is verified
-     * private, or the mount propagates into init's namespace. */
-    if (shim_ensure_ns() != 0) return -1;
-    const char *ns_done = getenv("JB_EXEC_NS");
-    if (!ns_done || strcmp(ns_done, "1") != 0) return -1;
+    /* An ELF needs a bind mount in a mount namespace private to this exec, so
+     * the trampoline mount never propagates into init's namespace and never
+     * races with another process's trampoline mount. */
+    if (shim_unshare_exec_ns() != 0) return -1;
 
     char abs[4096];
     if (path[0] == '/') {
@@ -620,13 +783,14 @@ static long shim_exec(const char *path, char *const argv[], char *const envp[]) 
     if (syscall(SYS_mount, abs, SHIM_TRAMPOLINE, NULL, MS_BIND, NULL) != 0)
         return -1;
 
+    int target_bits = shim_elf_bits(abs);
     char **eargv = NULL;
     if (!argv || !argv[0]) {
         eargv = calloc(2, sizeof(char *));
         if (!eargv) return -1;
         eargv[0] = (char *)abs;
     }
-    shim_exec_env(SHIM_TRAMPOLINE, eargv ? eargv : argv, envp, abs);
+    shim_exec_env(SHIM_TRAMPOLINE, eargv ? eargv : argv, envp, abs, target_bits);
     free(eargv);
     return -1;
 }

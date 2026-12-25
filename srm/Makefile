@@ -16,7 +16,7 @@ CFLAGS  ?= -O2 -std=c11 -Wall -Wextra -Wno-unused-parameter
 CFLAGS  += -D_GNU_SOURCE -pthread
 LDFLAGS ?= -pthread
 
-LIB_SRC = src/policy.c src/module.c src/proto.c src/peer.c src/zygisk.c
+LIB_SRC = src/policy.c src/module.c src/proto.c src/peer.c src/zygisk.c src/soft_reboot.c
 POLICY_SRC = src/jailbreak_policy.c
 POLICY_HDR = src/jailbreak_policy.h
 # Module sepolicy.rule merging uses libsepol internals (avtab, policydb index,
@@ -35,19 +35,21 @@ test_selinux_stage = test_selinux_stage
 test_jailbreak_policy = test_jailbreak_policy
 test_bpf_diag = test_bpf_diag
 test_zygisk = test_zygisk
+test_soft_reboot = test_soft_reboot
+test_risk = test_risk
 STAGE_HDR = tests/support/selinux_stage.h
 
 all: $(BINS)
 
-srmd: src/srmd.c $(LIB_SRC) src/srm.h
-	$(CC) $(CFLAGS) -o $@ src/srmd.c $(LIB_SRC) $(LDFLAGS)
+srmd: src/srmd.c $(LIB_SRC) src/srm.h src/soft_reboot.h src/risk.c src/risk.h
+	$(CC) $(CFLAGS) -o $@ src/srmd.c $(LIB_SRC) src/risk.c $(LDFLAGS) -lz
 
 srm: src/srm.c $(LIB_SRC) src/srm.h
 	$(CC) $(CFLAGS) -o $@ src/srm.c $(LIB_SRC) $(LDFLAGS)
 
 # KernelSU-compatible command surface: translates ksud verbs into srm calls.
-ksud: src/ksud.c src/ksud.h
-	$(CC) $(CFLAGS) -o $@ src/ksud.c $(LDFLAGS) -lz
+ksud: src/ksud.c src/ksud.h src/risk.c src/risk.h
+	$(CC) $(CFLAGS) -o $@ src/ksud.c src/risk.c $(LDFLAGS) -lz
 
 # App-facing su client installed into the zygote overlay as /system/bin/su.
 su: src/su.c src/proto.c src/srm.h
@@ -59,8 +61,11 @@ bpf_diag: src/bpf_diag.c src/bpf_diag.h
 $(TESTBIN): tests/test_srm.c $(LIB_SRC) src/srm.h
 	$(CC) $(CFLAGS) -Isrc -o $@ tests/test_srm.c $(LIB_SRC) $(LDFLAGS)
 
-$(test_ksud): tests/test_ksud.c src/ksud.c src/ksud.h
-	$(CC) $(CFLAGS) -DKSUD_NO_MAIN -Isrc -o $@ tests/test_ksud.c src/ksud.c $(LDFLAGS) -lz
+$(test_ksud): tests/test_ksud.c src/ksud.c src/ksud.h src/risk.c src/risk.h
+	$(CC) $(CFLAGS) -DKSUD_NO_MAIN -Isrc -o $@ tests/test_ksud.c src/ksud.c src/risk.c $(LDFLAGS) -lz
+
+$(test_risk): tests/test_risk.c src/risk.c src/risk.h
+	$(CC) $(CFLAGS) -Isrc -o $@ tests/test_risk.c src/risk.c $(LDFLAGS) -lz
 
 $(test_selinux_stage): tests/test_selinux_stage.c $(STAGE_HDR)
 	$(CC) $(CFLAGS) -Itests/support -o $@ tests/test_selinux_stage.c tests/support/kdp_target.c
@@ -73,6 +78,9 @@ $(test_bpf_diag): tests/test_bpf_diag.c src/bpf_diag.c src/bpf_diag.h
 
 $(test_zygisk): tests/test_zygisk.c $(LIB_SRC) src/zygisk.h src/srm.h
 	$(CC) $(CFLAGS) -Isrc -o $@ tests/test_zygisk.c $(LIB_SRC) $(LDFLAGS)
+
+$(test_soft_reboot): tests/test_soft_reboot.c src/soft_reboot.c src/soft_reboot.h $(LIB_SRC) src/srm.h
+	$(CC) $(CFLAGS) -Isrc -o $@ tests/test_soft_reboot.c $(LIB_SRC) $(LDFLAGS)
 
 # Host tests for the manager app's pure Kotlin layer (parsers, service state,
 # settings persistence). Needs a JDK and an Android SDK; it does not touch a
@@ -93,25 +101,29 @@ manager-test:
 	  exit 2; }
 	cd manager && ANDROID_HOME=$(ANDROID_HOME) $(SHELL) ./gradlew --console=plain :app:testDebugUnitTest
 
-test: $(TESTBIN) $(test_jailbreak_policy) $(test_ksud) $(test_selinux_stage) $(test_bpf_diag) $(test_zygisk) $(BINS)
+test: $(TESTBIN) $(test_jailbreak_policy) $(test_ksud) $(test_risk) $(test_selinux_stage) $(test_bpf_diag) $(test_zygisk) $(test_soft_reboot) $(BINS)
 	./$(TESTBIN)
 	./$(test_jailbreak_policy)
 	./$(test_ksud)
+	./$(test_risk)
 	./$(test_selinux_stage)
 	./$(test_bpf_diag)
 	./$(test_zygisk)
+	./$(test_soft_reboot)
 	bash tests/module_install_test.sh
 	bash tests/integration.sh ./srmd ./srm
 	$(MAKE) manager-test
 
 # C-only subset: no Android SDK needed.
-test-c: $(TESTBIN) $(test_jailbreak_policy) $(test_ksud) $(test_selinux_stage) $(test_bpf_diag) $(test_zygisk) $(BINS)
+test-c: $(TESTBIN) $(test_jailbreak_policy) $(test_ksud) $(test_risk) $(test_selinux_stage) $(test_bpf_diag) $(test_zygisk) $(test_soft_reboot) $(BINS)
 	./$(TESTBIN)
 	./$(test_jailbreak_policy)
 	./$(test_ksud)
+	./$(test_risk)
 	./$(test_selinux_stage)
 	./$(test_bpf_diag)
 	./$(test_zygisk)
+	./$(test_soft_reboot)
 	bash tests/module_install_test.sh
 	bash tests/integration.sh ./srmd ./srm
 
@@ -119,6 +131,7 @@ test-c: $(TESTBIN) $(test_jailbreak_policy) $(test_ksud) $(test_selinux_stage) $
 NDK_ROOT ?=
 TOOLCHAIN := $(NDK_ROOT)/toolchains/llvm/prebuilt/linux-x86_64/bin
 CC_ANDROID = $(TOOLCHAIN)/aarch64-linux-android29-clang
+CC_ANDROID32 = $(TOOLCHAIN)/armv7a-linux-androideabi29-clang
 
 ANDROID_OUT = out/android
 LIBSEPOL_ANDROID = $(ANDROID_OUT)/libsepol.a
@@ -129,16 +142,17 @@ android:
 	mkdir -p $(ANDROID_OUT)
 	NDK_ROOT="$(NDK_ROOT)" bash tools/build_libsepol_android.sh
 	NDK_ROOT="$(NDK_ROOT)" bash tools/build_busybox_android.sh
-	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/srmd src/srmd.c $(LIB_SRC)
+	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/srmd src/srmd.c $(LIB_SRC) src/risk.c -lz
 	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/srm src/srm.c $(LIB_SRC)
-	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/ksud src/ksud.c -lz
+	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/ksud src/ksud.c src/risk.c -lz
 	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/su src/su.c src/proto.c
 	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/bpf_diag src/bpf_diag.c
 	$(CC_ANDROID) -O2 -std=gnu11 -Wall -Wextra -fPIC -D_GNU_SOURCE -I$(LIBSEPOL_ANDROID_INC) -ffunction-sections -fdata-sections -shared -Wl,--gc-sections -o $(ANDROID_OUT)/libjailbreak.so src/jailbreak_helper.c $(POLICY_SRC) $(LIBSEPOL_ANDROID)
 	$(CC_ANDROID) -O2 -std=gnu11 -Wall -Wextra -fPIC -D_GNU_SOURCE -shared -o $(ANDROID_OUT)/libexecshim.so src/exec_shim.c -ldl
-	@echo "built $(ANDROID_OUT)/srmd $(ANDROID_OUT)/srm $(ANDROID_OUT)/su $(ANDROID_OUT)/bpf_diag $(ANDROID_OUT)/libjailbreak.so $(ANDROID_OUT)/libexecshim.so $(ANDROID_OUT)/busybox"; file $(ANDROID_OUT)/srmd | cut -c1-100
+	$(CC_ANDROID32) -O2 -std=gnu11 -Wall -Wextra -fomit-frame-pointer -fPIC -D_GNU_SOURCE -shared -o $(ANDROID_OUT)/libexecshim32.so src/exec_shim.c -ldl
+	@echo "built $(ANDROID_OUT)/srmd $(ANDROID_OUT)/srm $(ANDROID_OUT)/su $(ANDROID_OUT)/bpf_diag $(ANDROID_OUT)/libjailbreak.so $(ANDROID_OUT)/libexecshim.so $(ANDROID_OUT)/libexecshim32.so $(ANDROID_OUT)/busybox"; file $(ANDROID_OUT)/srmd | cut -c1-100
 
 clean:
-	rm -f $(BINS) $(TESTBIN) $(test_ksud) $(test_selinux_stage) $(test_jailbreak_policy) $(test_bpf_diag) $(test_zygisk)
+	rm -f $(BINS) $(TESTBIN) $(test_ksud) $(test_risk) $(test_selinux_stage) $(test_jailbreak_policy) $(test_bpf_diag) $(test_zygisk) $(test_soft_reboot)
 
 .PHONY: all test test-c android manager-test clean
