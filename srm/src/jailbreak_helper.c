@@ -24,17 +24,34 @@
 #endif
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
+#include <limits.h>
+#include <linux/capability.h>
+#include <pwd.h>
+#include <sched.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/mount.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#ifndef PR_CAP_AMBIENT
+#define PR_CAP_AMBIENT 47
+#define PR_CAP_AMBIENT_RAISE 2
+#define PR_CAP_AMBIENT_CLEAR_ALL 4
+#endif
+#ifndef PR_SET_NO_NEW_PRIVS
+#define PR_SET_NO_NEW_PRIVS 38
+#define PR_GET_NO_NEW_PRIVS 39
+#endif
 
 #include "jailbreak_policy.h"
 
@@ -245,8 +262,392 @@ static int op_prop_set(const char *key, const char *val) {
     return ok ? 0 : 1;
 }
 
+static int su_env_dec(const char *name, long min, long max, long *out) {
+    const char *s = getenv(name);
+    if (!s || !*s) return -1;
+    char *end = NULL;
+    errno = 0;
+    long v = strtol(s, &end, 10);
+    if (errno || !end || *end || v < min || v > max) return -1;
+    *out = v;
+    return 0;
+}
+
+static int su_env_hex(const char *name, uint64_t *out) {
+    const char *s = getenv(name);
+    if (!s || !*s) return -1;
+    char *end = NULL;
+    errno = 0;
+    unsigned long long v = strtoull(s, &end, 16);
+    if (errno || !end || *end) return -1;
+    *out = (uint64_t)v;
+    return 0;
+}
+
+static int su_env_ctx_valid(const char *ctx) {
+    if (!ctx || !*ctx || strlen(ctx) >= 64) return 0;
+    int parts = 1, len = 0;
+    for (const char *p = ctx; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (c == ':') {
+            if (len == 0) return 0;
+            parts++;
+            len = 0;
+            continue;
+        }
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-'))
+            return 0;
+        len++;
+    }
+    if (len == 0) return 0;
+    return parts == 3 || parts == 4;
+}
+
+static int su_env_groups(gid_t *groups, int *count) {
+    *count = 0;
+    const char *s = getenv("JB_SU_GROUPS");
+    if (!s || !*s || !strcmp(s, "-")) return 0;
+    char buf[1024];
+    if (strlen(s) >= sizeof(buf)) return -1;
+    snprintf(buf, sizeof(buf), "%s", s);
+    char *save = NULL;
+    for (char *t = strtok_r(buf, ",", &save); t; t = strtok_r(NULL, ",", &save)) {
+        if (*count >= 32) return -1;
+        char *end = NULL;
+        errno = 0;
+        long g = strtol(t, &end, 10);
+        if (errno || !end || *end || g < 0 || g > 99999) return -1;
+        groups[(*count)++] = (gid_t)g;
+    }
+    if (strstr(s, ",,") || s[0] == ',' || s[strlen(s) - 1] == ',') return -1;
+    return 0;
+}
+
+/* Reads the app-facing su process environment before namespace/credential
+ * switches. The uid-0 helper cannot inherit it through the delegated root
+ * executor, which starts with its own service environment. */
+static char *su_read_caller_environ(long pid, size_t *len_out) {
+    if (len_out) *len_out = 0;
+    if (pid <= 0) return NULL;
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%ld/environ", pid);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return NULL;
+    size_t cap = 262144;
+    char *buf = malloc(cap);
+    if (!buf) { close(fd); return NULL; }
+    size_t len = 0;
+    while (len + 1 < cap) {
+        ssize_t n = read(fd, buf + len, cap - len - 1);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        len += (size_t)n;
+    }
+    close(fd);
+    if (len == 0) { free(buf); return NULL; }
+    buf[len] = 0;
+    if (len_out) *len_out = len;
+    return buf;
+}
+
+static void su_strip_internal_env(void) {
+    static const char *keys[] = {
+        "JB_SU_UID", "JB_SU_GID", "JB_SU_GROUPS", "JB_SU_CAPS",
+        "JB_SU_CONTEXT", "JB_SU_NS", "JB_SU_FLAGS", "JB_SU_SHELL",
+        "JB_SU_LOGIN", "JB_SU_PRESERVE", "JB_SU_CALLER_PID",
+        "JB_QUIET", "JB_OP", "JB_CMD",
+    };
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
+        unsetenv(keys[i]);
+}
+
+/* Replaces the helper environment with the caller environment blob. Internal
+ * PhantomSU variables are skipped; the wrapper re-exports its shim variables
+ * after the profile shell starts. */
+static void su_import_environ(char *buf, size_t len) {
+    clearenv();
+    size_t pos = 0;
+    while (pos < len) {
+        char *entry = buf + pos;
+        size_t elen = strnlen(entry, len - pos);
+        if (elen == 0) { pos++; continue; }
+        char *eq = memchr(entry, '=', elen);
+        if (eq && eq > entry) {
+            *eq = 0;
+            const char *k = entry;
+            int skip = !strncmp(k, "JB_", 3) ||
+                       !strcmp(k, "SRM_EXECSHIM") ||
+                       !strcmp(k, "SRM_EXECSHIM32");
+            if (!skip) setenv(k, eq + 1, 1);
+        }
+        pos += elen + 1;
+    }
+}
+
+static int su_last_cap(void) {
+    int last = 40;
+    FILE *f = fopen("/proc/sys/kernel/cap_last_cap", "re");
+    if (f) {
+        int v = -1;
+        if (fscanf(f, "%d", &v) == 1 && v >= 0 && v < 64) last = v;
+        fclose(f);
+    }
+    return last;
+}
+
+static int su_set_ctx(const char *target) {
+    if (set_ctx(target) == 0) return 0;
+    int first = errno;
+    /* The stock permissive map allows the two-step shell->adbd->su route for
+     * the default root domain. A custom domain must transition directly. */
+    if (!strcmp(target, "u:r:su:s0") && set_ctx("u:r:adbd:s0") == 0) {
+        if (set_ctx(target) == 0) return 0;
+        return errno ? errno : first;
+    }
+    return first ? first : EPERM;
+}
+
+static int op_su_exec_profile(const char *cmd) {
+    long uid = 0, gid = 0, ns = 0, login = 0, preserve = 0, caller_pid = 0;
+    uint64_t caps = 0, flags = 0;
+    if (su_env_dec("JB_SU_UID", 0, 99999, &uid) != 0 ||
+        su_env_dec("JB_SU_GID", 0, 99999, &gid) != 0 ||
+        su_env_dec("JB_SU_NS", 0, 2, &ns) != 0 ||
+        su_env_dec("JB_SU_LOGIN", 0, 1, &login) != 0 ||
+        su_env_dec("JB_SU_PRESERVE", 0, 1, &preserve) != 0 ||
+        su_env_dec("JB_SU_CALLER_PID", 0, 10000000, &caller_pid) != 0 ||
+        su_env_hex("JB_SU_CAPS", &caps) != 0 ||
+        su_env_hex("JB_SU_FLAGS", &flags) != 0) {
+        fprintf(stderr, "JB_SU_EXEC result=failed error=bad-profile-env\n");
+        return 2;
+    }
+    const char *ctx_env = getenv("JB_SU_CONTEXT");
+    const char *shell_env = getenv("JB_SU_SHELL");
+    if (!su_env_ctx_valid(ctx_env) || !shell_env || shell_env[0] != '/' ||
+        strlen(shell_env) >= 512) {
+        fprintf(stderr, "JB_SU_EXEC result=failed error=bad-context-or-shell\n");
+        return 2;
+    }
+    char ctx_buf[128], shell_buf[512];
+    snprintf(ctx_buf, sizeof(ctx_buf), "%s", ctx_env);
+    snprintf(shell_buf, sizeof(shell_buf), "%s", shell_env);
+    const char *ctx = ctx_buf;
+    const char *shell = shell_buf;
+    for (const char *p = shell; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (c <= 0x20 || c == 0x7f) {
+            fprintf(stderr, "JB_SU_EXEC result=failed error=bad-shell\n");
+            return 2;
+        }
+    }
+    gid_t groups[32];
+    int groups_count = 0;
+    if (su_env_groups(groups, &groups_count) != 0) {
+        fprintf(stderr, "JB_SU_EXEC result=failed error=bad-groups\n");
+        return 2;
+    }
+    int last = su_last_cap();
+    uint64_t full = last >= 63 ? ~(uint64_t)0 : (((uint64_t)1 << (last + 1)) - 1);
+    caps &= full;
+
+    /* Capture caller environment while still root in the delegated domain. */
+    size_t caller_env_len = 0;
+    char *caller_env = su_read_caller_environ(caller_pid, &caller_env_len);
+
+    /* Resolve caller cwd and the target mount namespace before switching. */
+    char caller_cwd[PATH_MAX] = {0};
+    char daemon_cwd[PATH_MAX] = {0};
+    if (!getcwd(daemon_cwd, sizeof(daemon_cwd))) daemon_cwd[0] = 0;
+    if (caller_pid > 0) {
+        char lnk[64];
+        snprintf(lnk, sizeof(lnk), "/proc/%ld/cwd", caller_pid);
+        ssize_t n = readlink(lnk, caller_cwd, sizeof(caller_cwd) - 1);
+        if (n > 0) caller_cwd[n] = 0;
+    }
+    char nspath[64] = {0};
+    if (ns == 1) {
+        snprintf(nspath, sizeof(nspath), "/proc/1/ns/mnt");
+    } else if (caller_pid > 0) {
+        snprintf(nspath, sizeof(nspath), "/proc/%ld/ns/mnt", caller_pid);
+    }
+    if (nspath[0]) {
+        int nsfd = open(nspath, O_RDONLY | O_CLOEXEC);
+        if (nsfd < 0) {
+            int e = errno;
+            fprintf(stderr, "JB_SU_EXEC result=failed error=open-ns path=%s errno=%d (%s)\n",
+                    nspath, e, strerror(e));
+            return 4;
+        }
+        if (setns(nsfd, CLONE_NEWNS) != 0) {
+            int e = errno;
+            close(nsfd);
+            fprintf(stderr, "JB_SU_EXEC result=failed error=setns path=%s errno=%d (%s)\n",
+                    nspath, e, strerror(e));
+            return 4;
+        }
+        close(nsfd);
+    }
+    if (ns == 2) {
+        if (unshare(CLONE_NEWNS) != 0) {
+            int e = errno;
+            fprintf(stderr, "JB_SU_EXEC result=failed error=unshare errno=%d (%s)\n",
+                    e, strerror(e));
+            return 4;
+        }
+        if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) != 0)
+            fprintf(stderr, "JB_SU_EXEC warn=make-private errno=%d (%s)\n",
+                    errno, strerror(errno));
+    }
+    if (caller_cwd[0] && chdir(caller_cwd) != 0) {
+        if (daemon_cwd[0]) (void)chdir(daemon_cwd);
+    } else if (!caller_cwd[0] && daemon_cwd[0]) {
+        (void)chdir(daemon_cwd);
+    }
+
+    char before[128], now[128];
+    read_ctx(before, sizeof(before));
+    int ctx_err = su_set_ctx(ctx);
+    read_ctx(now, sizeof(now));
+    if (ctx_err != 0 || strcmp(now, ctx) != 0) {
+        fprintf(stderr,
+                "JB_SU_EXEC result=failed error=setcon target=%s errno=%d (%s) start=%s now=%s\n",
+                ctx, ctx_err, strerror(ctx_err), before, now);
+        return 3;
+    }
+
+    /* Passwd lookup and .ksurc presence are checked before dropping uid 0. */
+    char pw_name[128] = {0}, pw_dir[512] = {0};
+    int have_pw = 0;
+    struct passwd *pw = getpwuid((uid_t)uid);
+    if (pw) {
+        have_pw = 1;
+        snprintf(pw_name, sizeof(pw_name), "%s", pw->pw_name ? pw->pw_name : "");
+        snprintf(pw_dir, sizeof(pw_dir), "%s", pw->pw_dir ? pw->pw_dir : "");
+    }
+    int have_ksurc = access("/data/adb/ksu/.ksurc", F_OK) == 0;
+
+    /* Limit the bounding set to the profile caps while CAP_SETPCAP is held. */
+    for (int cap = 0; cap <= last; cap++) {
+        if (caps & ((uint64_t)1 << cap)) continue;
+        if (prctl(PR_CAPBSET_DROP, (unsigned long)cap, 0, 0, 0) != 0 && errno != EINVAL) {
+            int e = errno;
+            fprintf(stderr, "JB_SU_EXEC result=failed error=capbset cap=%d errno=%d (%s)\n",
+                    cap, e, strerror(e));
+            return 5;
+        }
+    }
+    if (uid != 0 && prctl(PR_SET_KEEPCAPS, 1, 0, 0, 0) != 0) {
+        int e = errno;
+        fprintf(stderr, "JB_SU_EXEC result=failed error=keepcaps errno=%d (%s)\n",
+                e, strerror(e));
+        return 5;
+    }
+    if (setgroups(groups_count, groups) != 0) {
+        int e = errno;
+        fprintf(stderr, "JB_SU_EXEC result=failed error=setgroups errno=%d (%s)\n",
+                e, strerror(e));
+        return 5;
+    }
+    if (setresgid((gid_t)gid, (gid_t)gid, (gid_t)gid) != 0 ||
+        setresuid((uid_t)uid, (uid_t)uid, (uid_t)uid) != 0) {
+        int e = errno;
+        fprintf(stderr, "JB_SU_EXEC result=failed error=setresuid errno=%d (%s)\n",
+                e, strerror(e));
+        return 5;
+    }
+    struct __user_cap_header_struct hdr;
+    struct __user_cap_data_struct data[2];
+    memset(&hdr, 0, sizeof(hdr));
+    memset(data, 0, sizeof(data));
+    hdr.version = _LINUX_CAPABILITY_VERSION_3;
+    uint64_t eff = caps, perm = caps, inh = uid != 0 ? caps : 0;
+    data[0].effective = (uint32_t)(eff & 0xffffffffu);
+    data[0].permitted = (uint32_t)(perm & 0xffffffffu);
+    data[0].inheritable = (uint32_t)(inh & 0xffffffffu);
+    data[1].effective = (uint32_t)(eff >> 32);
+    data[1].permitted = (uint32_t)(perm >> 32);
+    data[1].inheritable = (uint32_t)(inh >> 32);
+    if (syscall(SYS_capset, &hdr, data) != 0) {
+        int e = errno;
+        fprintf(stderr, "JB_SU_EXEC result=failed error=capset errno=%d (%s)\n",
+                e, strerror(e));
+        return 5;
+    }
+    if (uid != 0) (void)prctl(PR_SET_KEEPCAPS, 0, 0, 0, 0);
+    if (uid != 0) {
+        if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) != 0) {
+            int e = errno;
+            fprintf(stderr, "JB_SU_EXEC result=failed error=ambient-clear errno=%d (%s)\n",
+                    e, strerror(e));
+            return 5;
+        }
+        for (int cap = 0; cap <= last; cap++) {
+            if (!(caps & ((uint64_t)1 << cap))) continue;
+            if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_RAISE,
+                      (unsigned long)cap, 0, 0) != 0) {
+                int e = errno;
+                fprintf(stderr,
+                        "JB_SU_EXEC result=failed error=ambient-raise cap=%d errno=%d (%s)\n",
+                        cap, e, strerror(e));
+                return 5;
+            }
+        }
+    }
+
+    if (caller_env) {
+        su_import_environ(caller_env, caller_env_len);
+        free(caller_env);
+        caller_env = NULL;
+    } else {
+        su_strip_internal_env();
+    }
+    if (!preserve && have_pw) {
+        if (pw_dir[0]) setenv("HOME", pw_dir, 1);
+        if (pw_name[0]) {
+            setenv("USER", pw_name, 1);
+            setenv("LOGNAME", pw_name, 1);
+        }
+        setenv("SHELL", shell, 1);
+    }
+    const char *oldpath = getenv("PATH");
+    size_t need = (oldpath ? strlen(oldpath) : 0) + 32;
+    char *newpath = malloc(need);
+    if (newpath) {
+        if (oldpath && *oldpath)
+            snprintf(newpath, need, "%s:/data/adb/ksu/bin", oldpath);
+        else
+            snprintf(newpath, need, "/data/adb/ksu/bin");
+        setenv("PATH", newpath, 1);
+        free(newpath);
+    }
+    if (have_ksurc && !getenv("ENV"))
+        setenv("ENV", "/data/adb/ksu/.ksurc", 1);
+    if (flags & 1) {
+        setenv("KSU_NO_NEW_PRIVS", "1", 1);
+        setenv("SRM_NO_NEW_PRIVS", "1", 1);
+        if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0)
+            fprintf(stderr, "JB_SU_EXEC warn=no-new-privs errno=%d (%s)\n",
+                    errno, strerror(errno));
+    }
+    umask(022);
+    /* Tell the exec shim to keep the namespace chosen above (it still makes a
+     * private copy before any module trampoline bind mount). */
+    setenv("JB_EXEC_KEEP_NS", "1", 1);
+
+    const char *argv0 = login ? "-" : shell;
+    if (cmd && *cmd)
+        execl(shell, argv0, "-c", cmd, (char *)NULL);
+    else
+        execl(shell, argv0, (char *)NULL);
+    fprintf(stderr, "JB_SU_EXEC result=failed error=exec shell=%s errno=%d (%s)\n",
+            shell, errno, strerror(errno));
+    return 127;
+}
+
 static int op_su_exec(void) {
     const char *cmd = getenv("JB_CMD");
+    if (getenv("JB_SU_UID")) return op_su_exec_profile(cmd ? cmd : "");
     if (!cmd || !*cmd) {
         fprintf(stderr, "JB_SU_EXEC result=failed error=missing-command\n");
         return 2;

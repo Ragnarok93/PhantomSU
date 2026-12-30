@@ -441,7 +441,8 @@ internal fun TemplateSettingsScreen() {
                     Text(stringResource(R.string.mgr_tpl_preview_rules, templateSummary(template, resources)))
                     Text(supportedFieldsSummary(), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val comparison = compareTemplateState(template, template)
+                    // Templates are local drafts and no effective device profile is claimed.
+                    val comparison = compareTemplateState(template, null)
                     Text(
                         stringResource(
                             R.string.mgr_tpl_preview_intended,

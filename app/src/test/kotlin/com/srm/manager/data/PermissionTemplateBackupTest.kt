@@ -36,6 +36,25 @@ class PermissionTemplateBackupTest {
     }
 
     @Test
+    fun templateRejectsDenyCombinedWithAnyAllowMode() {
+        val base = PermissionTemplate(id = "conflict", name = "Conflict", deny = true)
+        assertNull(PermissionTemplateCodec.validate(base))
+        for (template in listOf(
+            base.copy(allowOnce = true),
+            base.copy(allowTimedSeconds = 60),
+            base.copy(allowPermanent = true),
+        )) {
+            assertEquals(
+                "A template cannot allow and deny at the same time.",
+                PermissionTemplateCodec.validate(template),
+            )
+            assertThrows(IllegalArgumentException::class.java) {
+                PermissionTemplateCodec.encode(listOf(template))
+            }
+        }
+    }
+
+    @Test
     fun templateRejectsMalformedUnknownAndDuplicateIds() {
         assertThrows(IllegalArgumentException::class.java) {
             PermissionTemplateCodec.decode("""{"schema":2,"templates":[]}""")
@@ -110,6 +129,14 @@ class PermissionTemplateBackupTest {
         assertTrue(!text.contains("com.example.secret"))
         assertTrue(!text.contains("0123456789abcdef0123456789abcdef"))
         assertTrue(text.contains("sessionInactive=true"))
+        assertTrue(text.contains("[Feature availability]"))
+        assertTrue(text.contains("root_grant=supported"))
+        assertTrue(text.contains("module_service_reload=supported state=idle"))
+        assertTrue(text.contains("kernel_profiles=unsupported"))
+        assertTrue(text.contains("live_selinux_policy=unsupported"))
+        assertTrue(text.contains("kernel_features=unsupported"))
+        assertTrue(text.contains("secondary_users=unsupported"))
+        assertTrue(!text.contains("soft_restart"))
     }
 
     @Test
@@ -145,6 +172,38 @@ class PermissionTemplateBackupTest {
         assertTrue(compareTemplateState(sampleTemplate, sampleTemplate).equivalent)
         assertTrue(supportedTemplateFieldSummary().contains("Unsupported fields are rejected"))
         assertTrue(compareTemplateState(local, local).equivalent)
+        val unapplied = compareTemplateState(sampleTemplate, null)
+        assertTrue(!unapplied.equivalent)
+        assertEquals("No effective template", unapplied.effectiveSummary)
+        assertTrue(unapplied.changes.isNotEmpty())
+    }
+
+    @Test
+    fun backupReportsExcludedSectionsForPreviewNotice() {
+        assertEquals(
+            listOf(BackupDocument.Section.AUTHORIZATIONS, BackupDocument.Section.MODULES),
+            sampleBackup.excludedRestoreSections(),
+        )
+        assertEquals(
+            listOf(BackupDocument.Section.AUTHORIZATIONS),
+            sampleBackup.copy(modules = emptyList()).excludedRestoreSections(),
+        )
+        assertEquals(
+            listOf(BackupDocument.Section.MODULES),
+            sampleBackup.copy(authorizations = emptyList()).excludedRestoreSections(),
+        )
+        assertTrue(
+            sampleBackup.copy(authorizations = emptyList(), modules = emptyList())
+                .excludedRestoreSections().isEmpty(),
+        )
+    }
+
+    @Test
+    fun backupPreviewOmitsSectionsThatAreNeverRestored() {
+        val current = sampleBackup.copy(authorizations = emptyList(), modules = emptyList())
+        val diff = sampleBackup.previewDiff(current)
+        assertTrue(diff.none { it.contains("Authorization") || it.contains("Module inventory") })
+        assertTrue(sampleBackup.previewDiff(sampleBackup.copy(settings = emptyMap())).any { it.contains("Settings") })
     }
 
     @Test

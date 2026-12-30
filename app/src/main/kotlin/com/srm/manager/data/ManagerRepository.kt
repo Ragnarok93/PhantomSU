@@ -104,6 +104,12 @@ class ManagerRepository(
         val policy = SrmFormat.parsePolicy(
             gateway.shell("cat $db/policy.conf 2>/dev/null").stdout,
         )
+        val profileReply = gateway.srm(null, "profile", "list")
+        val profiles = if (profileReply.exit == 0) {
+            SrmFormat.parseProfiles(profileReply.stdout)
+        } else {
+            emptyList()
+        }
         val audit = SrmFormat.parseAudit(
             gateway.shell("tail -n $AUDIT_TAIL_LIMIT $db/audit.log 2>/dev/null").stdout,
         )
@@ -160,6 +166,7 @@ class ManagerRepository(
             modules = modules,
             moduleError = moduleError,
             policy = policy,
+            profiles = profiles,
             audit = audit,
             requests = requests,
             diag = diag,
@@ -261,6 +268,14 @@ class ManagerRepository(
         } else {
             gateway.srm(null, "revoke", uid.toString())
         }
+
+    /** Writes a default or per-package root profile enforced by the userspace su helper. */
+    suspend fun setProfile(key: String, profile: RootProfile): CommandResult =
+        gateway.srm(null, "profile", "set", key, profile.toSpec())
+
+    /** Removes a custom profile so the key falls back to the built-in default. */
+    suspend fun resetProfile(key: String): CommandResult =
+        gateway.srm(null, "profile", "reset", key)
 
     suspend fun openSession(pkg: String): Pair<Long?, CommandResult> {
         val result = gateway.srm(null, "open", pkg)
@@ -374,6 +389,14 @@ class ManagerRepository(
     /** Undoes a deferred removal marker (KernelSU-Next `module restore`). */
     suspend fun restoreModule(session: Long, id: String): CommandResult =
         gateway.srm(session, "restore", id)
+
+    /**
+     * Reads the installed risk-scanner switch through the existing compiled
+     * `ksud module risk status` command. This reports protection status only and
+     * never marks a package as scanned or safe.
+     */
+    suspend fun riskProtectionStatus(): CommandResult =
+        gateway.shell("SRM_DB=" + quoteShell(db) + " /data/local/tmp/srm/ksud module risk status 2>/dev/null")
 
     /** Runs the module's action.sh on demand as uid 0; the reply includes its log path. */
     suspend fun runModuleAction(session: Long, id: String): CommandResult =

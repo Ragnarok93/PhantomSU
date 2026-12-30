@@ -397,7 +397,8 @@ static int cancel_session_shell(uint32_t sid, int wait_ms, char *detail, size_t 
     return gone ? 0 : -1;
 }
 
-static void build_child_cmd(const char *command, int as_su, char *out, size_t cap);
+static void build_child_cmd(const char *command, int as_su,
+                            const struct srm_su_exec *su, char *out, size_t cap);
 
 /* Every session command carries this marker in its argv. The chain's root
  * service forks the uid-0 shell itself, so its pid is not something the daemon
@@ -444,7 +445,7 @@ static int tag_alive(const char *needle) {
  * The watchdog also exits when its shell is gone, so a finished command leaves
  * nothing behind. */
 static void build_watched_cmd(const char *command, uint32_t sid, int as_su,
-                              char *out, size_t cap) {
+                              const struct srm_su_exec *su, char *out, size_t cap) {
     char body[SRM_MAX_LINE * 2], tag[32];
     char cancel[SRM_PATH_MAX], live[SRM_PATH_MAX];
     session_tag(sid, tag, sizeof(tag));
@@ -466,7 +467,7 @@ static void build_watched_cmd(const char *command, uint32_t sid, int as_su,
              ">/dev/null 2>&1 & "
              "%s",
              tag, live, cancel, command);
-    build_child_cmd(body, as_su, out, cap);
+    build_child_cmd(body, as_su, su, out, cap);
 }
 
 /* Ends one session: stops its root work, forgets it, deletes its module view and
@@ -904,7 +905,65 @@ static int append_lit(char *dst, size_t cap, size_t *off, const char *s) {
     return 0;
 }
 
-static void build_child_cmd(const char *command, int as_su, char *out, size_t cap) {
+static int append_env_pair(char *dst, size_t cap, size_t *off, const char *name,
+                           const char *val) {
+    if (append_lit(dst, cap, off, " ") != 0 ||
+        append_lit(dst, cap, off, name) != 0 ||
+        append_lit(dst, cap, off, "=") != 0 ||
+        append_sq(dst, cap, off, val) != 0)
+        return -1;
+    return 0;
+}
+
+/* Wrapper that carries the resolved profile and explicit su options to the
+ * uid-0 helper. All values are shell-quoted; the helper reads them with getenv
+ * after LD_PRELOAD loads it into /system/bin/true. */
+static int build_su_profile_wrapper(const char *cmd, const struct srm_su_exec *su,
+                                    const char *helper, char *out, size_t cap) {
+    char groups[SRM_MAX_GROUPS * 8] = "-";
+    if (su->groups_count > 0) {
+        size_t go = 0;
+        groups[0] = 0;
+        for (int i = 0; i < su->groups_count && go + 8 < sizeof(groups); i++) {
+            int n = snprintf(groups + go, sizeof(groups) - go, "%s%d",
+                             i ? "," : "", su->groups[i]);
+            if (n < 0) return -1;
+            go += (size_t)n;
+        }
+    }
+    char uid[24], gid[24], caps[24], ns[24], flags[24], login[4], preserve[4], cpid[24];
+    snprintf(uid, sizeof(uid), "%d", su->uid);
+    snprintf(gid, sizeof(gid), "%d", su->gid);
+    snprintf(caps, sizeof(caps), "%llx", (unsigned long long)su->caps);
+    snprintf(ns, sizeof(ns), "%d", su->namespaces);
+    snprintf(flags, sizeof(flags), "%llx", (unsigned long long)su->flags);
+    snprintf(login, sizeof(login), "%d", su->login ? 1 : 0);
+    snprintf(preserve, sizeof(preserve), "%d", su->preserve_env ? 1 : 0);
+    snprintf(cpid, sizeof(cpid), "%d", (int)su->caller_pid);
+    size_t o = 0;
+    out[0] = 0;
+    if (append_lit(out, cap, &o, "JB_QUIET=1 JB_OP=su_exec JB_CMD=") != 0 ||
+        append_sq(out, cap, &o, cmd) != 0 ||
+        append_env_pair(out, cap, &o, "JB_SU_UID", uid) != 0 ||
+        append_env_pair(out, cap, &o, "JB_SU_GID", gid) != 0 ||
+        append_env_pair(out, cap, &o, "JB_SU_GROUPS", groups) != 0 ||
+        append_env_pair(out, cap, &o, "JB_SU_CAPS", caps) != 0 ||
+        append_env_pair(out, cap, &o, "JB_SU_CONTEXT", su->context) != 0 ||
+        append_env_pair(out, cap, &o, "JB_SU_NS", ns) != 0 ||
+        append_env_pair(out, cap, &o, "JB_SU_FLAGS", flags) != 0 ||
+        append_env_pair(out, cap, &o, "JB_SU_SHELL", su->shell) != 0 ||
+        append_env_pair(out, cap, &o, "JB_SU_LOGIN", login) != 0 ||
+        append_env_pair(out, cap, &o, "JB_SU_PRESERVE", preserve) != 0 ||
+        append_env_pair(out, cap, &o, "JB_SU_CALLER_PID", cpid) != 0 ||
+        append_lit(out, cap, &o, " LD_PRELOAD=") != 0 ||
+        append_sq(out, cap, &o, helper) != 0 ||
+        append_lit(out, cap, &o, " /system/bin/true") != 0)
+        return -1;
+    return 0;
+}
+
+static void build_child_cmd(const char *command, int as_su,
+                            const struct srm_su_exec *su, char *out, size_t cap) {
     const char *cmd = (command && *command) ? command : "id";
     if (!g_root_exec) { snprintf(out, cap, "%s", cmd); return; }
     /* Load libexecshim.so into the root shell so module scripts and session
@@ -929,7 +988,17 @@ static void build_child_cmd(const char *command, int as_su, char *out, size_t ca
         if (ok)
             ok = append_lit(wrapped, sizeof(wrapped), &wo, "; export LD_PRELOAD=") == 0 &&
                  append_sq(wrapped, sizeof(wrapped), &wo, shim) == 0 &&
-                 append_lit(wrapped, sizeof(wrapped), &wo, "; exec /system/bin/sh -c ") == 0 &&
+                 append_lit(wrapped, sizeof(wrapped), &wo, "; exec ") == 0;
+        if (ok && su && su->login)
+            ok = append_lit(wrapped, sizeof(wrapped), &wo, "-a - ") == 0;
+        if (ok) {
+            if (su && su->shell[0])
+                ok = append_sq(wrapped, sizeof(wrapped), &wo, su->shell) == 0;
+            else
+                ok = append_lit(wrapped, sizeof(wrapped), &wo, "/system/bin/sh") == 0;
+        }
+        if (ok)
+            ok = append_lit(wrapped, sizeof(wrapped), &wo, " -c ") == 0 &&
                  append_sq(wrapped, sizeof(wrapped), &wo, cmd) == 0;
         if (ok) cmd = wrapped;
     }
@@ -943,14 +1012,20 @@ static void build_child_cmd(const char *command, int as_su, char *out, size_t ca
         if (jb_helper_path(helper, sizeof(helper)) != 0)
             snprintf(helper, sizeof(helper), "/data/local/tmp/srm/libjailbreak.so");
         if (access(helper, R_OK) == 0) {
-            size_t so = (size_t)snprintf(su_wrapped, sizeof(su_wrapped),
-                                         "JB_QUIET=1 JB_OP=su_exec JB_CMD=");
-            if (so < sizeof(su_wrapped) &&
-                append_sq(su_wrapped, sizeof(su_wrapped), &so, cmd) == 0 &&
-                append_lit(su_wrapped, sizeof(su_wrapped), &so, " LD_PRELOAD=") == 0 &&
-                append_sq(su_wrapped, sizeof(su_wrapped), &so, helper) == 0 &&
-                append_lit(su_wrapped, sizeof(su_wrapped), &so, " /system/bin/true") == 0)
-                cmd = su_wrapped;
+            if (su) {
+                if (build_su_profile_wrapper(cmd, su, helper, su_wrapped,
+                                             sizeof(su_wrapped)) == 0)
+                    cmd = su_wrapped;
+            } else {
+                size_t so = (size_t)snprintf(su_wrapped, sizeof(su_wrapped),
+                                             "JB_QUIET=1 JB_OP=su_exec JB_CMD=");
+                if (so < sizeof(su_wrapped) &&
+                    append_sq(su_wrapped, sizeof(su_wrapped), &so, cmd) == 0 &&
+                    append_lit(su_wrapped, sizeof(su_wrapped), &so, " LD_PRELOAD=") == 0 &&
+                    append_sq(su_wrapped, sizeof(su_wrapped), &so, helper) == 0 &&
+                    append_lit(su_wrapped, sizeof(su_wrapped), &so, " /system/bin/true") == 0)
+                    cmd = su_wrapped;
+            }
         }
     }
     char *q = malloc(SRM_MAX_LINE * 8);
@@ -980,7 +1055,7 @@ static void child_credentials(int escalate) {
  * close/revoke/eviction/TTL reported tree=none and left the command running.
  * Only stdio differs: the caller's fds are inherited instead of captured. */
 static int spawn_with_fds(int fds[3], const char *command, uid_t peer, uint32_t sid,
-                          int as_su) {
+                          int as_su, const struct srm_su_exec *su) {
     pid_t pid = fork();
     if (pid < 0) return -1;
     if (pid == 0) {
@@ -997,7 +1072,7 @@ static int spawn_with_fds(int fds[3], const char *command, uid_t peer, uint32_t 
         child_module_mounts();
         /* Name the session so the wrapper's own tag/cancel paths are this one's. */
         char child_cmd[SRM_MAX_LINE * 4];
-        build_watched_cmd(command, sid, as_su, child_cmd, sizeof(child_cmd));
+        build_watched_cmd(command, sid, as_su, su, child_cmd, sizeof(child_cmd));
         execl("/system/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         execl("/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         _exit(127);
@@ -1021,7 +1096,8 @@ struct shell_end {
  * with it: the wrapper is cancelled, given a short grace, and the result records
  * whether the session shell and its process group were verified gone. */
 static int spawn_capture_watch(const char *command, char *out, size_t cap, int cfd,
-                               uint32_t sid, int as_su, struct shell_end *end) {
+                               uint32_t sid, int as_su, const struct srm_su_exec *su,
+                               struct shell_end *end) {
     memset(end, 0, sizeof(*end));
     int p[2];
     if (pipe(p) != 0) return -1;
@@ -1040,7 +1116,7 @@ static int spawn_capture_watch(const char *command, char *out, size_t cap, int c
         child_credentials(g_root_exec == NULL && !g_unpriv_test);
         child_module_mounts();
         char child_cmd[SRM_MAX_LINE * 4];
-        build_watched_cmd(command, sid, as_su, child_cmd, sizeof(child_cmd));
+        build_watched_cmd(command, sid, as_su, su, child_cmd, sizeof(child_cmd));
         execl("/system/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         execl("/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         _exit(127);
@@ -1136,7 +1212,7 @@ static int spawn_capture_ex(const char *command, char *out, size_t cap, int as_s
         /* No child_module_mounts() here: mounts belong to session shells, and
          * this path is also used to run the privileged mount attempt itself. */
         char child_cmd[SRM_MAX_LINE * 4];
-        build_child_cmd(command, as_su, child_cmd, sizeof(child_cmd));
+        build_child_cmd(command, as_su, NULL, child_cmd, sizeof(child_cmd));
         execl("/system/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         execl("/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         _exit(127);
@@ -4267,6 +4343,23 @@ static void *zygisk_supervisor_main(void *arg) {
     return NULL;
 }
 
+static void append_profile_entry(char *entries, size_t cap, size_t *eo, int *count,
+                                 const char *key, const struct srm_root_profile *root,
+                                 int custom, int *truncated) {
+    char line[1024];
+    if (srm_profile_line(key, root, custom, line, sizeof(line)) != 0) return;
+    size_t ll = strlen(line);
+    size_t need = ll + (*count > 0 ? 1 : 0) + 1;
+    if (*eo + need > cap) {
+        *truncated = 1;
+        return;
+    }
+    if (*count > 0) entries[(*eo)++] = '|';
+    memcpy(entries + *eo, line, ll + 1);
+    *eo += ll;
+    (*count)++;
+}
+
 static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
     struct peer_id pr = peer_of(fd);
     int app_peer = 0;
@@ -5077,6 +5170,112 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
             reply(fd, "OK", "%s", result[0] ? result : "ok");
         return;
     }
+    if (!strcmp(req->op, "profile-list") || !strcmp(req->op, "profile-get") ||
+        !strcmp(req->op, "profile-set") || !strcmp(req->op, "profile-reset")) {
+        if (app_peer && !consent_ui) {
+            (void)srm_audit(g_paths.audit, peer, pr.pid, req->op, "deny", "manager_only");
+            reply(fd, "ERR", "root profiles are managed by the manager app or an administrative shell");
+            return;
+        }
+        char ppath[SRM_PATH_MAX];
+        snprintf(ppath, sizeof(ppath), "%s/profiles.conf", g_paths.db);
+        struct srm_profiles profs;
+        srm_profiles_init(&profs);
+        char perr[192] = {0};
+        if (srm_profiles_load(&profs, ppath, perr, sizeof(perr)) != 0) {
+            srm_profiles_free(&profs);
+            (void)srm_audit(g_paths.audit, peer, pr.pid, req->op, "deny", "bad_profile_store");
+            reply(fd, "ERR", "root profile store is invalid: %s",
+                  perr[0] ? perr : "parse error");
+            return;
+        }
+        if (!strcmp(req->op, "profile-list")) {
+            char entries[SRM_MAX_LINE - 32] = {0};
+            size_t eo = 0;
+            int count = 0, truncated = 0;
+            struct srm_root_profile defroot;
+            srm_profiles_resolve(&profs, "default", &defroot);
+            int defcustom = srm_profiles_find(&profs, "default") != NULL;
+            append_profile_entry(entries, sizeof(entries), &eo, &count, "default",
+                                 &defroot, defcustom, &truncated);
+            for (size_t i = 0; i < profs.count; i++) {
+                if (!strcmp(profs.items[i].key, "default")) continue;
+                append_profile_entry(entries, sizeof(entries), &eo, &count,
+                                     profs.items[i].key, &profs.items[i].root, 1,
+                                     &truncated);
+            }
+            srm_profiles_free(&profs);
+            (void)srm_audit(g_paths.audit, peer, pr.pid, "profile-list", "allow", "read");
+            reply(fd, "OK", "count=%d truncated=%d %s", count, truncated, entries);
+            return;
+        }
+        if (!srm_profile_key_valid(req->arg1)) {
+            srm_profiles_free(&profs);
+            reply(fd, "ERR", "invalid profile key (use 'default' or a package name)");
+            return;
+        }
+        const char *key = req->arg1;
+        if (!strcmp(req->op, "profile-get")) {
+            struct srm_root_profile root;
+            srm_profiles_resolve(&profs, key, &root);
+            int custom = srm_profiles_find(&profs, key) != NULL;
+            srm_profiles_free(&profs);
+            char line[1024];
+            if (srm_profile_line(key, &root, custom, line, sizeof(line)) != 0) {
+                reply(fd, "ERR", "cannot format profile");
+                return;
+            }
+            (void)srm_audit(g_paths.audit, peer, pr.pid, "profile-get", "allow", key);
+            reply(fd, "OK", "%s", line);
+            return;
+        }
+        if (!strcmp(req->op, "profile-set")) {
+            if (!req->cmd[0]) {
+                srm_profiles_free(&profs);
+                reply(fd, "ERR", "missing profile specification");
+                return;
+            }
+            struct srm_root_profile root;
+            char ierr[160] = {0};
+            if (srm_root_profile_parse(&root, req->cmd, ierr, sizeof(ierr)) != 0) {
+                srm_profiles_free(&profs);
+                (void)srm_audit(g_paths.audit, peer, pr.pid, "profile-set", "deny",
+                                ierr[0] ? ierr : "invalid profile");
+                reply(fd, "ERR", "invalid profile: %s", ierr[0] ? ierr : "bad value");
+                return;
+            }
+            if (srm_profiles_set(&profs, key, &root) != 0 ||
+                srm_profiles_save(&profs, ppath) != 0) {
+                srm_profiles_free(&profs);
+                (void)srm_audit(g_paths.audit, peer, pr.pid, "profile-set", "deny", "save_failed");
+                reply(fd, "ERR", "cannot save root profile store");
+                return;
+            }
+            srm_profiles_free(&profs);
+            char line[1024];
+            if (srm_profile_line(key, &root, 1, line, sizeof(line)) != 0) {
+                reply(fd, "ERR", "cannot format profile");
+                return;
+            }
+            (void)srm_audit(g_paths.audit, peer, pr.pid, "profile-set", "allow", key);
+            reply(fd, "OK", "%s", line);
+            return;
+        }
+        /* profile-reset */
+        int removed = srm_profiles_remove(&profs, key);
+        if (removed && srm_profiles_save(&profs, ppath) != 0) {
+            srm_profiles_free(&profs);
+            (void)srm_audit(g_paths.audit, peer, pr.pid, "profile-reset", "deny", "save_failed");
+            reply(fd, "ERR", "cannot save root profile store");
+            return;
+        }
+        srm_profiles_free(&profs);
+        char det[SRM_PKG_MAX + 16];
+        snprintf(det, sizeof(det), "%s removed=%d", key, removed);
+        (void)srm_audit(g_paths.audit, peer, pr.pid, "profile-reset", "allow", det);
+        reply(fd, "OK", "reset key=%s removed=%d", key, removed);
+        return;
+    }
     if (!strcmp(req->op, "shell")) {
         uint32_t id = (uint32_t)strtoul(req->arg1, NULL, 10);
         const char *command = req->cmd[0] ? req->cmd : req->arg2;
@@ -5089,6 +5288,17 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
             }
             command = decoded_cmd;
         }
+        struct srm_su_opts su_opts;
+        const char *su_cmd = command;
+        int spp = srm_su_decode_payload(command, &su_opts, &su_cmd);
+        if (spp < 0) {
+            (void)srm_audit(g_paths.audit, peer, pr.pid, "shell", "deny", "bad_su_options");
+            reply(fd, "ERR", "bad su options");
+            return;
+        }
+        if (spp == 0) srm_su_opts_init(&su_opts);
+        command = su_cmd;
+        pid_t caller_pid = pr.pid > 0 ? pr.pid : req->pid;
         lock_state();
         struct srm_session *s = session_find(id);
         if (!s || s->uid != actor) {
@@ -5099,7 +5309,24 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
         }
         s->last_used = time(NULL);
         s->pid = pr.pid;
+        char session_pkg[SRM_PKG_MAX];
+        snprintf(session_pkg, sizeof(session_pkg), "%s", s->pkg[0] ? s->pkg : peer_pkg);
         unlock_state();
+        char ppath[SRM_PATH_MAX];
+        snprintf(ppath, sizeof(ppath), "%s/profiles.conf", g_paths.db);
+        struct srm_profiles profs;
+        srm_profiles_init(&profs);
+        char perr[192] = {0};
+        if (srm_profiles_load(&profs, ppath, perr, sizeof(perr)) != 0) {
+            srm_profiles_free(&profs);
+            (void)srm_audit(g_paths.audit, peer, pr.pid, "shell", "deny", "bad_profile_store");
+            reply(fd, "ERR", "root profile store is invalid: %s",
+                  perr[0] ? perr : "parse error");
+            return;
+        }
+        struct srm_su_exec su_exec;
+        srm_su_resolve(&profs, session_pkg, &su_opts, caller_pid, &su_exec);
+        srm_profiles_free(&profs);
         char viewdir[SRM_PATH_MAX];
         char why[160];
         int view = prepare_module_view(id, viewdir, sizeof(viewdir), why, sizeof(why));
@@ -5153,7 +5380,8 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
              * Per-connection buffer: workers run concurrently. */
             char outbuf[8192] = {0};
             struct shell_end end;
-            code = spawn_capture_watch(command, outbuf, sizeof(outbuf), fd, id, app_peer, &end);
+            code = spawn_capture_watch(command, outbuf, sizeof(outbuf), fd, id, 1,
+                                       &su_exec, &end);
             if (end.client_gone) {
                 /* The client that owns this session was killed: end the session
                  * and its root work rather than keep a grant nobody holds. The
@@ -5177,7 +5405,7 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
                   killed ? 1 : 0, esc);
             return;
         }
-        code = spawn_with_fds(fds, command, peer, id, app_peer);
+        code = spawn_with_fds(fds, command, peer, id, 1, &su_exec);
         (void)srm_audit(g_paths.audit, peer, 0, "shell", "allow", command);
         int killed = code < 0 && session_terminate(id, "shell child killed");
         reply(fd, "OK", "exit=%d session=%u terminated=%d", code, id, killed ? 1 : 0);

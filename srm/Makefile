@@ -16,7 +16,7 @@ CFLAGS  ?= -O2 -std=c11 -Wall -Wextra -Wno-unused-parameter
 CFLAGS  += -D_GNU_SOURCE -pthread
 LDFLAGS ?= -pthread
 
-LIB_SRC = src/policy.c src/module.c src/proto.c src/peer.c src/zygisk.c src/soft_reboot.c
+LIB_SRC = src/policy.c src/module.c src/proto.c src/peer.c src/zygisk.c src/soft_reboot.c src/profile.c
 POLICY_SRC = src/jailbreak_policy.c
 POLICY_HDR = src/jailbreak_policy.h
 # Module sepolicy.rule merging uses libsepol internals (avtab, policydb index,
@@ -52,8 +52,8 @@ ksud: src/ksud.c src/ksud.h src/risk.c src/risk.h
 	$(CC) $(CFLAGS) -o $@ src/ksud.c src/risk.c $(LDFLAGS) -lz
 
 # App-facing su client installed into the zygote overlay as /system/bin/su.
-su: src/su.c src/proto.c src/srm.h
-	$(CC) $(CFLAGS) -o $@ src/su.c src/proto.c $(LDFLAGS)
+su: src/su.c src/proto.c src/profile.c src/peer.c src/srm.h
+	$(CC) $(CFLAGS) -o $@ src/su.c src/proto.c src/profile.c src/peer.c $(LDFLAGS)
 
 bpf_diag: src/bpf_diag.c src/bpf_diag.h
 	$(CC) $(CFLAGS) -o $@ src/bpf_diag.c $(LDFLAGS)
@@ -145,7 +145,7 @@ android:
 	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/srmd src/srmd.c $(LIB_SRC) src/risk.c -lz
 	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/srm src/srm.c $(LIB_SRC)
 	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/ksud src/ksud.c src/risk.c -lz
-	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/su src/su.c src/proto.c
+	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/su src/su.c src/proto.c src/profile.c src/peer.c
 	$(CC_ANDROID) $(CFLAGS) -static-libgcc -o $(ANDROID_OUT)/bpf_diag src/bpf_diag.c
 	$(CC_ANDROID) -O2 -std=gnu11 -Wall -Wextra -fPIC -D_GNU_SOURCE -I$(LIBSEPOL_ANDROID_INC) -ffunction-sections -fdata-sections -shared -Wl,--gc-sections -o $(ANDROID_OUT)/libjailbreak.so src/jailbreak_helper.c $(POLICY_SRC) $(LIBSEPOL_ANDROID)
 	$(CC_ANDROID) -O2 -std=gnu11 -Wall -Wextra -fPIC -D_GNU_SOURCE -shared -o $(ANDROID_OUT)/libexecshim.so src/exec_shim.c -ldl

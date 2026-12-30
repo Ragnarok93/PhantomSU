@@ -12,7 +12,7 @@ PhantomSU 是面向特定 Samsung 设备的内核 root 管理器。当前版本�
 
 ## 当前状态
 
-**仅限内部测试。** 真机仍是 Galaxy S20+（SM-G986U1，Android 13，用户 0）上的构建 74，签名与本机调试密钥不同，不能原地升级。第 36 轮在主机上加入模块安装风险检测和 `ksud module risk` 开关；未在手机上安装或部署新构建。下表记录较早的验证结果。
+**仅限内部测试。** 真机仍是 Galaxy S20+（SM-G986U1，Android 13，用户 0）上的构建 74，签名与本机调试密钥不同，不能原地升级。当前代码加入模块安装风险检测、KernelSU-Next 模块兼容、管理器改进以及第 51 轮 `su`/root 配置。主机测试和隔离设备检查通过；未在手机上安装新 APK，也未向生产树部署重建的 harness。下表记录较早的验证结果。
 
 | 项目 | 验证范围 |
 | --- | --- |
@@ -46,12 +46,13 @@ PhantomSU 是面向特定 Samsung 设备的内核 root 管理器。当前版本�
   清理钩子使用保护桩，只停止跟踪 cgroup 中的进程，应用待处理移除并重新加载模块阶段，
   不重启 Android、zygote、`system_server` 或 root 会话，也不用完整重启替代。
   已通过主机测试和隔离假目录设备探针验证；真实模块未重启，生产管理器按钮未在设备上点击。
-- 模块安装风险检测（第 36 轮）：`srmd` 对 Manager 和 `ksud module install` 的 ZIP 安装使用 KernelSU-Next 内置规则目录（6 条规则、11 个模式）扫描；High/Extreme 直接阻止，Low/Medium 暂停 5 秒等待音量下键确认，超时则停止。`ksud module risk enable|disable|status` 在编译版和 `/data/adb/ksud` 包装脚本中可用，默认启用。限制：仅 ASCII 匹配（不做 Unicode NFKC）、仅内置目录（不刷新远程 `risk.json`）、ZIP64/加密/不支持的压缩/条目或扫描大小超限按失败关闭处理、目录安装不扫描；输出不流式传输，暂停提示在安装调用返回后才显示。主机测试通过，未做真机验证。剩余差距中，风险规则引擎和管理器屏幕快捷方式可在用户态关闭；profile、sepolicy、feature 和 Android 多用户 1+ 需要内核或多用户后端支持。
+- 模块安装风险检测（第 36 轮）：`srmd` 对 Manager 和 `ksud module install` 的 ZIP 安装使用 KernelSU-Next 内置规则目录（6 条规则、11 个模式）扫描；High/Extreme 直接阻止，Low/Medium 暂停 5 秒等待音量下键确认，超时则停止。`ksud module risk enable|disable|status` 在编译版和 `/data/adb/ksud` 包装脚本中可用，默认启用。限制：仅 ASCII 匹配（不做 Unicode NFKC）、仅内置目录（不刷新远程 `risk.json`）、ZIP64/加密/不支持的压缩/条目或扫描大小超限按失败关闭处理、目录安装不扫描；输出不流式传输，暂停提示在安装调用返回后才显示。主机测试通过，未做真机验证。剩余差距中，管理器屏幕快捷方式和 `su` root 配置（第 51 轮）可在用户态关闭；内核强制的 `ksud profile`、实时 `ksud sepolicy`、`ksud feature` 和 Android 多用户 1+ 仍需要内核或多用户后端支持。
 - KernelSU-Next 模块兼容：`module.prop` 的 `webuiIcon`/`actionIcon` 在模块目录内解析，用于模块卡片、快捷方式和 WebUI `moduleInfo()`；
   `updateJson` 检查更新、显示更新说明，并经统一安装包审核后下载安装；同一时间仅允许一个元模块，移除普通模块前运行活动元模块的
   `metauninstall.sh`，Zygisk 安装保留 `module.prop.orig`；`ksud module config` 支持持久/临时值、`--stdin`、`--internal`
   以及条数和大小限制；32 位 Zygisk preload 使用 armv7 `libexecshim32.so`；模块 WebUI JS 新增 `createShortcut()` 与
   `fileOutputStream()`。主机测试通过，新的管理器界面未在设备上安装或点击。
+- KernelSU-Next `su` 兼容（第 51 轮）：应用侧 `su` 支持目标用户、`-g`/`-G`、`-Z`/`--context`、`-M`/`-mm`/`--mount-master`、`-l`/`-`/`--login`、`-p`/`--preserve-environment`、`-s`/`--shell`、`-W`/`--no-wrapper`、长选项和 `--ksu-no-new-privs`。root shell 默认保留调用方的挂载命名空间，因此可以看到模块叠加层；`-M`/`-mm` 选择全局命名空间。root 辅助程序读取调用方环境，除非使用 `-p` 否则按目标账户设置 `HOME`/`USER`/`LOGNAME`/`SHELL`，把 `/data/adb/ksu/bin` 追加到 `PATH`，使用 umask 022，仅在 `/data/adb/ksu/.ksurc` 存在时设置 `ENV`。默认和按应用 root 配置保存在 `<db>/profiles.conf`（权限 0600），可设置 UID、GID、附加组、能力、SELinux 上下文、挂载命名空间模式和 no-new-privs。管理器新增默认和按应用配置编辑器；诊断页面把用户态 root 配置列为支持，内核配置仍为不支持。第 51 轮通过主机 C 测试（`test_srm` 247 项）、相关 JVM 测试和隔离设备检查；预编译二进制与 `SHA256SUMS` 已更新。限制：内核强制配置仍不支持；能力过少的配置（例如 `caps=ff`，缺少 `CAP_SYS_ADMIN`）在运行外部 ELF 时会被杀死，因为 DEFEX shim 需要 bind mount；完整能力配置可用。管理器配置编辑器未在设备上安装或点击。详见[功能对照表](docs/PARITY_MATRIX.md)。
 - 首次运行说明、Manager 锁 `FLAG_SECURE` 与提示取消、WebUI 调试日志开关、状态栏主题颜色、
   Home 会话状态一致性、并发输出读取、超时和取消处理。
 

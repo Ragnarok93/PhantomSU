@@ -10,7 +10,9 @@ import unittest
 import xml.etree.ElementTree as ET
 
 CHECKER = Path(__file__).resolve().parents[1] / "PhantomSU-Report-Check.py"
-REQUIRED = runpy.run_path(str(CHECKER))["REQUIRED_SUITES"]
+CHECKER_MODULE = runpy.run_path(str(CHECKER))
+REQUIRED = CHECKER_MODULE["REQUIRED_SUITES"]
+PASS34 = CHECKER_MODULE["PASS34_SUITES"]
 SMOKE = "com.srm.manager.ui.HostSmokeComposeTest"
 RETRY = "com.srm.manager.ui.ShortcutRetryComposeTest"
 DELAYED = "delayedCallbackArmsSecondRetry"
@@ -29,11 +31,18 @@ class ReportCheckTest(unittest.TestCase):
         self.output = self.root / "reports" / "summary.json"
         for name, cases in REQUIRED.items():
             self.write_suite(name, cases)
-        # Exactly 403 cases in 62 suites, 56 required by class and method.
-        for i in range(54):
-            self.write_suite(f"Suite{i}", [f"test{j}" for j in range(7 if i < 23 else 6)])
+        # Exactly 538 cases in 81 suites: required methods plus filler suites.
+        required_cases = sum(len(cases) for cases in REQUIRED.values())
+        filler_suites = 81 - len(REQUIRED)
+        remaining_tests = 538 - required_cases
+        self.assertGreater(filler_suites, 0)
+        base, extra = divmod(remaining_tests, filler_suites)
+        self.assertGreater(base, 0)
+        for i in range(filler_suites):
+            size = base + (1 if i < extra else 0)
+            self.write_suite(f"Suite{i}", [f"test{j}" for j in range(size)])
         issues = ET.Element("issues", format="6")
-        for severity in ["Warning"] * 69 + ["Hint"] * 9:
+        for severity in ["Warning"] * 70 + ["Hint"] * 9:
             ET.SubElement(issues, "issue", id=severity + "Id", severity=severity)
         ET.ElementTree(issues).write(self.lint)
 
@@ -61,13 +70,39 @@ class ReportCheckTest(unittest.TestCase):
 
     def test_baseline(self):
         result = self.check_report("PASS")
-        self.assertEqual(result["junit"]["tests"], 403)
-        self.assertEqual(result["junit"]["suites"], 62)
-        self.assertEqual(result["lint"]["warnings"], 69)
+        self.assertEqual(result["junit"]["tests"], 538)
+        self.assertEqual(result["junit"]["suites"], 81)
+        self.assertEqual(len(result["junit"]["required_methods"]), sum(map(len, REQUIRED.values())))
+        self.assertEqual(result["lint"]["warnings"], 70)
         self.assertEqual(result["lint"]["hints"], 9)
 
+    def test_pass34_archive_profile_is_retained(self):
+        report = self.check_report("PASS", "--profile", "pass34")
+        self.assertEqual(len(report["junit"]["required_methods"]), 56)
+        self.assertEqual(sum(map(len, REQUIRED.values())), 111)
+
+    def test_archive_profile_accepts_synthetic_403_62_56_report_and_current_rejects_it(self):
+        for file in self.junit.iterdir():
+            file.unlink()
+        for name, cases in PASS34.items():
+            self.write_suite(name, cases)
+        required_cases = sum(map(len, PASS34.values()))
+        self.assertEqual(required_cases, 56)
+        remaining_tests = 403 - required_cases
+        remaining_suites = 62 - len(PASS34)
+        base, extra = divmod(remaining_tests, remaining_suites)
+        for i in range(remaining_suites):
+            count = base + (1 if i < extra else 0)
+            self.write_suite(f"ArchiveSuite{i}", [f"test{j}" for j in range(count)])
+
+        archived = self.check_report("PASS", "--profile", "pass34")
+        self.assertEqual(archived["junit"]["tests"], 403)
+        self.assertEqual(archived["junit"]["suites"], 62)
+        self.assertEqual(len(archived["junit"]["required_methods"]), 56)
+        current = self.check_report("FAIL")
+        self.assertIn("once, found 0", current["reason"])
+
     def test_new_cases_are_required_even_when_counts_match(self):
-        self.assertEqual(sum(map(len, REQUIRED.values())), 56)
         for cls, name in [
             (RETRY, "iconRowExposesSwitchStateAndAnnouncesPinFeedback"),
             ("com.srm.manager.ui.BackupScreenTest", "managerRecoveryNoticesMatchBackupScreen"),
@@ -75,6 +110,37 @@ class ReportCheckTest(unittest.TestCase):
             ("com.srm.manager.data.BackupStorageTest", "corruptJournalSurvivesRecoveryAndNewImport"),
             ("com.ghostlock.app.ui.ManagerLockGateTest", "relockElapsedBoundariesMatchSupportedChoices"),
             ("com.ghostlock.app.ui.ManagerLockGateLifecycleTest", "rotationRequiresAuthenticationAgainAndKeepsProtectedContentAbsent"),
+            ("com.srm.manager.ui.AuditExportTest", "textAndJsonSaveAndShareMatchFilteredEvents"),
+            ("com.srm.manager.data.ModuleUpdateTest", "checkResultDistinguishesUpToDateMalformedTransportAndMetadata"),
+            ("com.srm.manager.data.ModuleUpdateTest", "interruptedOrCancelledDownloadRemovesPartialFile"),
+            ("com.srm.manager.data.PackageReviewTest", "misleadingVersionNamesNeverTurnEqualOrOlderArchivesIntoUpgrades"),
+            ("com.srm.manager.data.RiskFeedbackTest", "classifiesBlockedExpiredFailedAndCompleteOutcomes"),
+            ("com.ghostlock.app.ui.LauncherNavigationTest", "staticShortcutActionsMatchUpstreamAndSelectOnlyPages"),
+            ("com.srm.manager.ui.DynamicShortcutPlanTest", "launcherCapacityReservesStaticShortcutsAndRetiresStaleManagedEntries"),
+            ("com.srm.manager.data.RiskPromptTrackerTest", "confirmationBoundaryAccepts4999AndClosesWindowAt5000And5001"),
+            ("com.srm.manager.data.RiskPromptTrackerTest", "renderGraceSimulationCapsExtensionAndNeverAppliesWithoutFrame"),
+            ("com.srm.manager.ui.RiskStatusPromptComposeTest", "firstFrameAt1200ShowsAtMost3800ThenClosedWindowAndFinalExpiry"),
+            ("com.srm.manager.ui.RiskStatusPromptComposeTest", "blockedItemShowsItemAndReasonWithoutConfirmationControl"),
+            ("com.srm.manager.ui.RiskPromptLifecycleTest", "backgroundingStopsReadsAndUpdatesThenReturnUsesOriginalDeadlineWithoutReplay"),
+            ("com.srm.manager.ui.RiskPromptLifecycleTest", "rotationRecreationAndProcessRestartKeepOriginalDeadlineWithoutReplay"),
+            ("com.srm.manager.ui.ModuleUpdateReviewTest", "doubleTapConfirmHandsOffOnceAndCleansArchive"),
+            ("com.srm.manager.ui.ModuleUpdateReviewTest", "cancelledDownloadLeavesNoReviewHandoffOrTemporaryArchive"),
+            ("com.srm.manager.ui.DynamicShortcutServiceTest", "unavailableLauncherServiceIsANoOpAndDoesNotRetireEntries"),
+            ("com.ghostlock.app.ui.MainActivityLauncherTest", "allThreeStaticDestinationsUnlockToExactPageWithNoProtectedContentBeforeUnlock"),
+            ("com.srm.manager.data.PermissionTemplateBackupTest", "templateRejectsDenyCombinedWithAnyAllowMode"),
+            ("com.srm.manager.data.PermissionTemplateBackupTest", "backupPreviewOmitsSectionsThatAreNeverRestored"),
+            ("com.srm.manager.data.ModuleUpdateTest", "downloadReportsByteProgressForKnownAndUnknownSizes"),
+            ("com.srm.manager.data.RepositoryInstallTest", "downloadReportsIndeterminateProgressWhenSizeIsUnknown"),
+            ("com.srm.manager.ui.ManagerPresentationTest", "lifecycleFilterSeparatesStatesAndCombinesWithSearch"),
+            ("com.srm.manager.ui.WebUiHistoryTest", "backStepsThroughVisitedPagesThenClosesAtRoot"),
+            ("com.srm.manager.ui.WebUiHistoryTest", "duplicateReloadAndBranchingKeepBrowserHistorySemantics"),
+            ("com.srm.manager.ui.ManagerRecoveryProviderUiTest", "providerStatusShowsDisconnectedStaleAndUnavailableValuesFromFakeSnapshots"),
+            ("com.srm.manager.data.WebUiDownloadTest", "policyAcceptsOnlyTrustedLocalOrigin"),
+            ("com.srm.manager.data.WebUiDownloadTest", "validateFilenameRejectsEmptyLongUnsafeAndReservedNames"),
+            ("com.srm.manager.ui.WebUiDownloadDialogTest", "confirmationValidatesNameBeforeAndroidPicker"),
+            ("com.srm.manager.ui.ModuleViewStoreTest", "statusFilterPersistsInPrivateModuleViewPreferences"),
+            ("com.srm.manager.data.FeatureAvailabilityTest", "classifiesSupportedAndUnsupportedCapabilitiesExplicitly"),
+            ("com.srm.manager.ui.LocalizationTest", "restartTerminologyDoesNotSaySoftRestartOrKernelSuNext"),
         ]:
             with self.subTest(name=name):
                 self.write_suite(cls, ["other" if case == name else case for case in REQUIRED[cls]])
@@ -105,6 +171,14 @@ class ReportCheckTest(unittest.TestCase):
             if not cls.endswith((
                 "BackupScreenTest", "BackupScreenLifecycleTest",
                 "ManagerLockGateTest", "ManagerLockGateLifecycleTest",
+                "AuditExportTest", "ModuleUpdateTest", "PackageReviewTest",
+                "RiskFeedbackTest", "LauncherNavigationTest", "DynamicShortcutPlanTest",
+                "RiskPromptTrackerTest", "RiskStatusPromptComposeTest", "RiskPromptLifecycleTest",
+                "ModuleUpdateReviewTest", "DynamicShortcutServiceTest", "MainActivityLauncherTest",
+                "PermissionTemplateBackupTest", "RepositoryInstallTest", "ManagerPresentationTest",
+                "WebUiHistoryTest", "ManagerRecoveryProviderUiTest",
+                "WebUiDownloadTest", "WebUiDownloadDialogTest", "ModuleViewStoreTest",
+                "FeatureAvailabilityTest", "LocalizationTest",
             )):
                 continue
             for name in cases:
@@ -190,8 +264,8 @@ class ReportCheckTest(unittest.TestCase):
                 self.check_report("FAIL")
 
     def test_floors(self):
-        self.check_report("FAIL", "--min-suites", "63")
-        self.check_report("FAIL", "--min-tests", "404")
+        self.check_report("FAIL", "--min-suites", "82")
+        self.check_report("FAIL", "--min-tests", "539")
 
     def test_location_delta_with_missing_attributes(self):
         baseline = self.root / "baseline.xml"

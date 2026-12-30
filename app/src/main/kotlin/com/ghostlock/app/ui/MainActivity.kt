@@ -3,6 +3,7 @@ package com.ghostlock.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.ShortcutManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -49,6 +51,8 @@ class MainActivity : ComponentActivity() {
 
     private var pendingDocumentRequest: DocumentRequest? = null
     private var pendingShortcut by mutableStateOf<ShortcutRequest?>(null)
+    private var pendingPage by mutableStateOf<PhantomPage?>(null)
+    private var navigationToken by mutableIntStateOf(0)
     /** `available` is checked per call, so a Shizuku server that starts after
      * this controller was built is picked up without restarting the app. */
     private val managerController: ManagerController by lazy {
@@ -96,11 +100,28 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         viewModel.initialize()
-        if (savedInstanceState == null) pendingShortcut = parseShortcutIntent(intent)
-        setContent {
-            PhantomSuRoute(viewModel, managerController, ::handleEffect, pendingShortcut) {
-                pendingShortcut = null
+        if (savedInstanceState == null) {
+            pendingShortcut = parseShortcutIntent(intent)
+            staticShortcutPage(intent.action)?.let { target ->
+                pendingPage = target
+                navigationToken += 1
             }
+        } else {
+            pendingPage = savedInstanceState.getString(STATE_PENDING_PAGE)
+                ?.let { name -> PhantomPage.entries.firstOrNull { it.name == name } }
+            navigationToken = savedInstanceState.getInt(STATE_NAVIGATION_TOKEN, navigationToken)
+        }
+        setContent {
+            PhantomSuRoute(
+                viewModel = viewModel,
+                managerController = managerController,
+                onEffect = ::handleEffect,
+                shortcut = pendingShortcut,
+                onShortcutConsumed = { pendingShortcut = null },
+                pendingPage = pendingPage,
+                navigationToken = navigationToken,
+                onPageConsumed = { pendingPage = null },
+            )
         }
         // System bar colors and icon appearance are applied by PhantomSuTheme so
         // they follow the selected light, dark, AMOLED and dynamic palette.
@@ -120,10 +141,21 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_RUN_NOW, false) == true) viewModel.onAutostartRun()
     }
 
-    override fun onNewIntent(intent: Intent) {
+    // Public only so tests can deliver a new intent to the live activity.
+    public override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         parseShortcutIntent(intent)?.let { pendingShortcut = it }
+        staticShortcutPage(intent.action)?.let { target ->
+            pendingPage = target
+            navigationToken += 1
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingPage?.let { outState.putString(STATE_PENDING_PAGE, it.name) }
+        outState.putInt(STATE_NAVIGATION_TOKEN, navigationToken)
     }
 
     /** Only explicit launcher shortcuts are parsed. No action runs here. */
@@ -134,11 +166,17 @@ class MainActivity : ComponentActivity() {
         } else {
             null
         }
-        return ShortcutContract.parse(
+        val request = ShortcutContract.parse(
             intent.getStringExtra(ShortcutContract.EXTRA_KIND),
             intent.getStringExtra(ShortcutContract.EXTRA_MODULE_ID),
             actorUid,
-        )
+        ) ?: return null
+        // Report launcher shortcut usage only; navigation still runs no action here.
+        runCatching {
+            getSystemService(ShortcutManager::class.java)
+                ?.reportShortcutUsed(ShortcutContract.shortcutId(request))
+        }
+        return request
     }
 
     override fun onResume() {
@@ -222,6 +260,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Boolean extra: start a run on launch, without UI navigation. */
         const val EXTRA_RUN_NOW = "com.phantomsu.app.extra.RUN_NOW"
+        private const val STATE_PENDING_PAGE = "pending_page"
+        private const val STATE_NAVIGATION_TOKEN = "pending_navigation_token"
         private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     }
 }
@@ -233,6 +273,9 @@ private fun PhantomSuRoute(
     onEffect: (GhostlockEffect) -> Unit,
     shortcut: ShortcutRequest?,
     onShortcutConsumed: () -> Unit,
+    pendingPage: PhantomPage?,
+    navigationToken: Int,
+    onPageConsumed: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val managerState by managerController.state.collectAsStateWithLifecycle()
@@ -333,6 +376,9 @@ private fun PhantomSuRoute(
                 state = state,
                 actions = actions,
                 managerController = managerController,
+                pendingPage = pendingPage,
+                navigationToken = navigationToken,
+                onPendingPageConsumed = onPageConsumed,
                 manager = {
                     ManagerTheme { ManagerApp(managerController, embedded = true) }
                 },

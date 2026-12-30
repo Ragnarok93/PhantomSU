@@ -195,12 +195,16 @@ class RepositoryInstallTest {
             },
         )
         try {
-            downloader.downloadUrl("https://example.org/mod.zip", dest)
+            val progress = mutableListOf<DownloadProgress>()
+            downloader.downloadUrl("https://example.org/mod.zip", dest) { progress += it }
             assertEquals("PKabc", dest.readText())
             assertEquals(
                 listOf("https://example.org/mod.zip", "https://cdn.example.org/mod.zip"),
                 calls,
             )
+            assertEquals(DownloadProgress(0, 5), progress.first())
+            assertEquals(DownloadProgress(5, 5), progress.last())
+            assertEquals(1f, progress.last().fraction ?: 0f)
         } finally {
             dest.delete()
             directory.delete()
@@ -230,6 +234,28 @@ class RepositoryInstallTest {
             assertEquals("validation must resolve once", 1, lookups)
             assertEquals(listOf(publicAddress), connected)
             assertEquals("PKabc", dest.readText())
+        } finally {
+            dest.delete()
+            directory.delete()
+        }
+    }
+
+    @Test
+    fun downloadReportsIndeterminateProgressWhenSizeIsUnknown(): Unit = runBlocking {
+        val directory = Files.createTempDirectory("repo-download-test").toFile()
+        val dest = File(directory, "mod.zip")
+        try {
+            val downloader = RepositoryDownloader(
+                resolveHost = publicResolver,
+                openResponse = { _, _ ->
+                    DownloadResponse(200, contentLength = -1, body = "PK".byteInputStream())
+                },
+            )
+            val progress = mutableListOf<DownloadProgress>()
+            downloader.downloadUrl("https://example.org/mod.zip", dest) { progress += it }
+            assertEquals(DownloadProgress(0, -1), progress.first())
+            assertEquals(DownloadProgress(2, -1), progress.last())
+            assertNull(progress.last().fraction)
         } finally {
             dest.delete()
             directory.delete()

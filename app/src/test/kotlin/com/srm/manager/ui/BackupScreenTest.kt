@@ -31,8 +31,10 @@ import androidx.core.app.ActivityOptionsCompat
 import com.ghostlock.app.R
 import com.ghostlock.app.data.AppearancePreferences
 import com.ghostlock.app.ui.PhantomSuTheme
+import com.srm.manager.data.BackupAuthorization
 import com.srm.manager.data.BackupCodec
 import com.srm.manager.data.BackupDocument
+import com.srm.manager.data.BackupModule
 import com.srm.manager.data.BackupJournal
 import com.srm.manager.data.BackupJournalCodec
 import com.srm.manager.data.BackupRecoveryOutcome
@@ -305,6 +307,25 @@ class BackupScreenTest {
         assertFalse(journal.exists())
         assertEquals(1, ShadowToast.shownToastCount())
         assertEquals(label(R.string.mgr_bak_restored_toast), ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun restorePreviewShowsExcludedSectionsForIncomingBackup() {
+        val registry = FakeActivityResultRegistry()
+        val current = SettingsBackup.current(context)
+        val incoming = current.copy(
+            authorizations = listOf(BackupAuthorization(10001, "com.example.app", true, once = true)),
+            modules = listOf(BackupModule("fixture", enabled = true, removePending = false, version = "1.0")),
+        )
+        val uri = Uri.parse("content://com.srm.manager.test/excluded.json")
+        registerInput(uri, BackupCodec.encode(incoming))
+        setScreen(registry = registry)
+        clickText(label(R.string.mgr_bak_import_settings))
+        registry.deliver(uri)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(label(R.string.mgr_bak_restore_title)).assertExists()
+        val names = label(R.string.mgr_bak_section_authorizations) + ", " + label(R.string.mgr_bak_section_modules)
+        composeRule.onNodeWithText(label(R.string.mgr_bak_excluded_present, names)).assertExists().assertIsDisplayed()
     }
 
     @Test

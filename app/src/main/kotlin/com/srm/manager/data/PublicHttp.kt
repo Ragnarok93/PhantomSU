@@ -11,6 +11,12 @@ import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 private const val CONNECT_TIMEOUT_MS = 10_000
 private const val READ_TIMEOUT_MS = 30_000
@@ -108,7 +114,44 @@ internal class DownloadResponse(
 ) {
     fun openBody(): InputStream = body ?: throw IOException("Response has no body.")
     fun close() {
+        runCatching { body?.close() }
         runCatching { onClose?.invoke() }
+    }
+}
+
+/**
+ * Runs [block] with [response] and closes the response as soon as the calling
+ * coroutine is cancelled. Closing the body unblocks stalled socket reads, so a
+ * cancelled download stops promptly instead of waiting for the read timeout.
+ */
+internal suspend fun <T> withCancellableResponse(
+    response: DownloadResponse,
+    block: suspend () -> T,
+): T {
+    try {
+        currentCoroutineContext().ensureActive()
+        return coroutineScope {
+            val closer = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    response.close()
+                }
+            }
+            try {
+                val value = block()
+                currentCoroutineContext().ensureActive()
+                value
+            } catch (failure: Throwable) {
+                currentCoroutineContext().ensureActive()
+                throw failure
+            } finally {
+                closer.cancel()
+            }
+        }
+    } catch (failure: Throwable) {
+        response.close()
+        throw failure
     }
 }
 

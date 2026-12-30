@@ -1,4 +1,4 @@
-"""Run just the two inert shortcut UI tests on a preinstalled, verified pair."""
+"""Run the prepared inert Manager acceptance UI tests on a preinstalled, verified pair."""
 import json
 import os
 from pathlib import Path
@@ -8,12 +8,26 @@ import sys
 import tempfile
 
 PREFLIGHT = Path(__file__).resolve().parents[1] / "PhantomSU-Device-Preflight.py"
-CLASS = "com.srm.manager.ui.ShortcutDialogInstrumentedTest"
-METHODS = ("freshStateRendersAndSendsNoRequest", "cancelRetryTimeoutIssuesOneAttemptPerTap")
+SHORTCUT_CLASS = "com.srm.manager.ui.ShortcutDialogInstrumentedTest"
+SHORTCUT_METHODS = ("freshStateRendersAndSendsNoRequest", "cancelRetryTimeoutIssuesOneAttemptPerTap")
+ACCEPTANCE_CLASS = "com.srm.manager.ui.ManagerAcceptanceInstrumentedTest"
+ACCEPTANCE_METHODS = (
+    "staticShortcutContractTargetsExactPagesWithoutLaunchingActivity",
+    "lockGateHidesContentAndShowsAccessibleCredentialError",
+    "updateReviewRendersInertLargeFontConfirmAndCancelActions",
+    "blockedUpdateReviewCannotConfirmAndAnnouncesError",
+    "settingsRecoveryRestoresSandboxJournalAndPreservesUnrelatedData",
+)
+TARGETS = tuple((SHORTCUT_CLASS, method) for method in SHORTCUT_METHODS) + tuple(
+    (ACCEPTANCE_CLASS, method) for method in ACCEPTANCE_METHODS
+)
+# Kept for older callers that expect the original shortcut constants.
+CLASS = SHORTCUT_CLASS
+METHODS = SHORTCUT_METHODS
 RUNNER = "com.phantomsu.app.test/androidx.test.runner.AndroidJUnitRunner"
 
 
-def passed(output, method):
+def passed(output, method, cls=CLASS):
     """Require one start and one success for exactly the requested method."""
     fields = {}
     events = []
@@ -25,7 +39,7 @@ def passed(output, method):
                     return False
                 fields[key] = value
         elif line.startswith("INSTRUMENTATION_STATUS_CODE:"):
-            if fields != {"class": CLASS, "test": method, "numtests": "1"}:
+            if fields != {"class": cls, "test": method, "numtests": "1"}:
                 return False
             fields.clear()
             events.append(line)
@@ -82,7 +96,7 @@ def main():
     out = Path(tempfile.mkdtemp(prefix="run-", dir=base))
     print("Report directory under REPORT_DIR:", out.name, flush=True)
     receipts = []
-    for method in METHODS:
+    for cls, method in TARGETS:
         result = subprocess.run(check, env=env_path, capture_output=True, text=True, timeout=180)
         if result.returncode != 0:
             sys.exit("Installed pair preflight failed. No further tests will run.")
@@ -93,14 +107,14 @@ def main():
             print("Pair verified only. No tests executed.")
             return 0
         run = subprocess.run(target + ["shell", "am", "instrument", "--user", "0", "-w", "-r",
-                                       "-e", "class", CLASS + "#" + method, RUNNER],
+                                       "-e", "class", cls + "#" + method, RUNNER],
                              capture_output=True, text=True, timeout=120)
-        ok = run.returncode == 0 and passed(run.stdout, method)
-        receipts.append({"class": CLASS, "method": method, "passed": ok, "adb_exit": run.returncode,
+        ok = run.returncode == 0 and passed(run.stdout, method, cls)
+        receipts.append({"class": cls, "method": method, "passed": ok, "adb_exit": run.returncode,
                          "version": info["manager"]["versionCode"], "host_sha256": info["manager"]["sha256"],
                          "test_sha256": info["test_apk"]["sha256"]})
         (out / "results.json").write_text(json.dumps(receipts, indent=2) + "\n", encoding="utf-8")
-        print(method, "PASS" if ok else "FAIL")
+        print(cls.rsplit(".", 1)[-1] + "." + method, "PASS" if ok else "FAIL")
         if not ok:
             return 1
     return 0

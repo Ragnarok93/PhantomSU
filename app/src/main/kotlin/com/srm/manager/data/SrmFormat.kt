@@ -90,6 +90,51 @@ data class PolicyRule(
     val permanent: Boolean get() = allow && !once && expiresAt == 0L
 }
 
+/** Mount namespace mode for a userspace root profile (`srm profile`). */
+enum class RootProfileNamespace(val wire: String) {
+    INHERITED("inherit"),
+    GLOBAL("global"),
+    INDIVIDUAL("individual");
+
+    companion object {
+        fun fromWire(value: String): RootProfileNamespace? = entries.firstOrNull { it.wire == value }
+    }
+}
+
+/**
+ * One default or per-package root profile. The built-in default matches the
+ * KernelSU-Next default profile: UID 0, GID 0, group 0, full capabilities,
+ * SELinux `u:r:su:s0`, inherited mount namespace and no flags.
+ */
+data class RootProfile(
+    val key: String = "default",
+    val custom: Boolean = false,
+    val uid: Int = 0,
+    val gid: Int = 0,
+    val groups: List<Int> = listOf(0),
+    val caps: Long = ROOT_PROFILE_FULL_CAPS,
+    val context: String = "u:r:su:s0",
+    val namespace: RootProfileNamespace = RootProfileNamespace.INHERITED,
+    val noNewPrivs: Boolean = false,
+) {
+    /** Canonical specification accepted by `srm profile set KEY SPEC`. */
+    fun toSpec(): String = listOf(
+        "uid=$uid",
+        "gid=$gid",
+        "groups=${if (groups.isEmpty()) "-" else groups.joinToString(",")}",
+        "caps=${caps.toString(16)}",
+        "ctx=$context",
+        "ns=${namespace.wire}",
+        "flags=${if (noNewPrivs) "1" else "0"}",
+    ).joinToString(";")
+
+    companion object {
+        const val FULL_CAPS = ROOT_PROFILE_FULL_CAPS
+    }
+}
+
+const val ROOT_PROFILE_FULL_CAPS = 0x3fffffffffL
+
 /** One row of `srm pending`: "1:2000:com.example.app:7s:600s". */
 data class PendingRequest(
     val id: Int,
@@ -250,6 +295,55 @@ object SrmFormat {
         }
         PolicyRule(uid, parts[3], allow, once = once, expiresAt = until)
     }.toList()
+
+    /**
+     * Parses `srm profile list`:
+     * `count=2 truncated=0 default custom=0 ...|com.app custom=1 ...`.
+     * Accepts an optional `OK` prefix from raw daemon replies.
+     */
+    fun parseProfiles(text: String): List<RootProfile> {
+        val raw = text.lineSequence().map { it.trim() }
+            .firstOrNull { it.contains("count=") && it.contains("truncated=") }
+            ?: return emptyList()
+        val marker = Regex("""count=\d+\s+truncated=\d+""").find(raw) ?: return emptyList()
+        val payload = raw.substring(marker.range.last + 1).trim()
+        if (payload.isEmpty()) return emptyList()
+        return payload.split('|').mapNotNull { parseProfileLine(it.trim()) }
+    }
+
+    /** Parses one `KEY custom=N uid=... gid=... groups=... caps=... ctx=... ns=... flags=...` line. */
+    fun parseProfileLine(line: String): RootProfile? {
+        val trimmed = line.trim().removePrefix("OK").trim()
+        val parts = trimmed.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+        if (parts.size < 2) return null
+        val key = parts[0]
+        if (key.contains('=') || key.contains('|')) return null
+        val fields = Regex("""(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=([^\s]+)""")
+            .findAll(trimmed.substringAfter(key))
+            .associate { it.groupValues[1] to it.groupValues[2] }
+        val uid = fields["uid"]?.toIntOrNull() ?: return null
+        val gid = fields["gid"]?.toIntOrNull() ?: return null
+        val groupsRaw = fields["groups"] ?: return null
+        val groups = if (groupsRaw == "-") emptyList() else groupsRaw.split(',').map {
+            it.toIntOrNull() ?: return null
+        }
+        val caps = fields["caps"]?.toLongOrNull(16) ?: return null
+        if (caps < 0L) return null
+        val context = fields["ctx"]?.takeIf { it.isNotEmpty() } ?: return null
+        val namespace = RootProfileNamespace.fromWire(fields["ns"] ?: return null) ?: return null
+        val flags = fields["flags"]?.toLongOrNull(16) ?: 0L
+        return RootProfile(
+            key = key,
+            custom = fields["custom"] == "1",
+            uid = uid,
+            gid = gid,
+            groups = groups,
+            caps = caps,
+            context = context,
+            namespace = namespace,
+            noNewPrivs = (flags and 1L) != 0L,
+        )
+    }
 
     /** `srm pending` -> "count=2 1:2000:com.x:7s:once 4:2000:com.y:3s:600s". */
     fun parsePending(text: String): List<PendingRequest> = payloadAfterCount(text).mapNotNull { token ->

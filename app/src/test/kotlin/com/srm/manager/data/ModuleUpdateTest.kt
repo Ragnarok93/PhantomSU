@@ -4,7 +4,14 @@ import java.io.File
 import java.net.InetAddress
 import java.net.URL
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -191,6 +198,185 @@ class ModuleUpdateTest {
             } finally {
                 directory.deleteRecursively()
             }
+        }
+    }
+
+    @Test
+    fun downloadReportsByteProgressForKnownAndUnknownSizes() {
+        runBlocking {
+            val directory = Files.createTempDirectory("module-update-progress").toFile()
+            val info = ModuleUpdateInfo("1.1", 2, "https://example.org/mod.zip", "")
+            try {
+                val known = mutableListOf<DownloadProgress>()
+                val file = ModuleUpdateClient(downloader("PKupdate")).download(info, directory) { known += it }
+                assertEquals(DownloadProgress(0, 8), known.first())
+                assertEquals(DownloadProgress(8, 8), known.last())
+                assertEquals(1f, known.last().fraction ?: 0f)
+                file.delete()
+
+                val unknown = mutableListOf<DownloadProgress>()
+                val partial = ModuleUpdateClient(downloader("PK", contentLength = -1))
+                    .download(info, directory) { unknown += it }
+                assertEquals(DownloadProgress(0, -1), unknown.first())
+                assertEquals(DownloadProgress(2, -1), unknown.last())
+                assertNull(unknown.last().fraction)
+                partial.delete()
+            } finally {
+                directory.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun checkResultDistinguishesUpToDateMalformedTransportAndMetadata() {
+        runBlocking {
+            val upToDate = ModuleUpdateClient(
+                downloader("""{"version":"1.0","versionCode":1,"zipUrl":"https://example.org/mod.zip"}"""),
+            ).checkResult("https://example.org/update.json", 1)
+            assertEquals(ModuleUpdateCheckResult.UpToDate, upToDate)
+
+            val malformed = ModuleUpdateClient(downloader("not json")).checkResult(
+                "https://example.org/update.json",
+                1,
+            )
+            assertEquals(ModuleUpdateCheckResult.Malformed, malformed)
+
+            val badCode = ModuleUpdateClient(
+                downloader("""{"version":"2.0","versionCode":"abc","zipUrl":"https://example.org/mod.zip"}"""),
+            ).checkResult("https://example.org/update.json", 1)
+            assertEquals(ModuleUpdateCheckResult.Malformed, badCode)
+
+            val transport = ModuleUpdateClient(downloader("", status = 503, contentLength = -1))
+                .checkResult("https://example.org/update.json", 1)
+            assertTrue(transport is ModuleUpdateCheckResult.TransportFailure)
+            assertTrue((transport as ModuleUpdateCheckResult.TransportFailure).detail.contains("HTTP 503"))
+
+            val missing = ModuleUpdateClient(downloader("{}")).checkResult("", 1)
+            assertEquals(ModuleUpdateCheckResult.MetadataUnavailable, missing)
+            val unknownCode = ModuleUpdateClient(downloader("{}")).checkResult(
+                "https://example.org/update.json",
+                null,
+            )
+            assertEquals(ModuleUpdateCheckResult.MetadataUnavailable, unknownCode)
+
+            val available = ModuleUpdateClient(
+                downloader("""{"version":"2.0","versionCode":2,"zipUrl":"https://cdn.example.org/mod.zip"}"""),
+            ).checkResult("https://example.org/update.json", 1)
+            assertTrue(available is ModuleUpdateCheckResult.Available)
+            assertEquals("cdn.example.org", (available as ModuleUpdateCheckResult.Available).info.sourceHost)
+        }
+    }
+
+    @Test
+    fun interruptedOrCancelledDownloadRemovesPartialFile() {
+        runBlocking {
+            val directory = Files.createTempDirectory("module-update-interrupt").toFile()
+            try {
+                val info = ModuleUpdateInfo("2.0", 2, "https://example.org/mod.zip", "")
+                val interruptedBody = object : java.io.InputStream() {
+                    private var sent = 0
+                    override fun read(): Int {
+                        if (sent++ < 4) return 'P'.code
+                        throw java.io.IOException("connection reset")
+                    }
+                }
+                val interrupted = ModuleUpdateClient(
+                    RepositoryDownloader(
+                        resolveHost = publicResolver,
+                        openResponse = { _, _ ->
+                            DownloadResponse(200, contentLength = -1, body = interruptedBody)
+                        },
+                    ),
+                )
+                try {
+                    interrupted.download(info, directory)
+                    throw AssertionError("Expected interrupted download to fail")
+                } catch (failure: java.io.IOException) {
+                    assertTrue(failure.message.orEmpty().contains("reset"))
+                }
+                assertTrue(directory.listFiles().orEmpty().none { it.name.endsWith(".zip") })
+
+                val cancelledBody = object : java.io.InputStream() {
+                    private var sent = 0
+                    override fun read(): Int {
+                        if (sent++ < 2) return 'P'.code
+                        throw kotlinx.coroutines.CancellationException("cancelled")
+                    }
+                }
+                val cancelled = ModuleUpdateClient(
+                    RepositoryDownloader(
+                        resolveHost = publicResolver,
+                        openResponse = { _, _ ->
+                            DownloadResponse(200, contentLength = -1, body = cancelledBody)
+                        },
+                    ),
+                )
+                try {
+                    cancelled.download(info, directory)
+                    throw AssertionError("Expected cancelled download to fail")
+                } catch (_: kotlinx.coroutines.CancellationException) {
+                    // expected
+                }
+                assertTrue(directory.listFiles().orEmpty().none { it.name.endsWith(".zip") })
+            } finally {
+                directory.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun cancelledDownloadClosesStalledResponseAndCleansArchive() = runBlocking {
+        val directory = Files.createTempDirectory("module-update-cancel-stalled").toFile()
+        val started = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val stalledBody = object : java.io.InputStream() {
+            private var first = true
+            override fun read(): Int = error("bulk read expected")
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (first) {
+                    first = false
+                    buffer[offset] = 'P'.code.toByte()
+                    return 1
+                }
+                started.countDown()
+                release.await()
+                throw java.io.IOException("closed")
+            }
+            override fun close() {
+                closed.countDown()
+                release.countDown()
+            }
+        }
+        val info = ModuleUpdateInfo("2.0", 2, "https://example.org/mod.zip", "")
+        val client = ModuleUpdateClient(
+            RepositoryDownloader(
+                resolveHost = publicResolver,
+                openResponse = { _, _ ->
+                    DownloadResponse(200, contentLength = -1, body = stalledBody)
+                },
+            ),
+        )
+        val result = CompletableDeferred<Result<File>>()
+        val job = launch(Dispatchers.Default) {
+            result.complete(runCatching { client.download(info, directory) })
+        }
+        try {
+            assertTrue("Read did not stall", started.await(5, TimeUnit.SECONDS))
+            job.cancel()
+            val finished = withTimeoutOrNull(1_500) {
+                job.join()
+                true
+            } == true
+            assertTrue("Cancel waited for the stalled read", finished)
+            assertTrue("Response body was not closed on cancel", closed.await(1, TimeUnit.SECONDS))
+            val failure = result.await().exceptionOrNull()
+            assertTrue("Expected cancellation, got $failure", failure is CancellationException)
+            assertTrue("Archive left after cancel", directory.listFiles().orEmpty().isEmpty())
+        } finally {
+            release.countDown()
+            withTimeoutOrNull(1_000) { job.join() }
+            directory.deleteRecursively()
         }
     }
 }

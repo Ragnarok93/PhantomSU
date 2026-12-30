@@ -102,6 +102,106 @@ int srm_policy_purge_expired(struct srm_policy *p, time_t now, uid_t *uids,
 /* Parses one policy line. Returns 0 on success, -1 on malformed input. */
 int srm_policy_parse_line(struct srm_policy *p, const char *line);
 
+/* ---- root profiles and su options (KernelSU-Next userspace parity) ------- */
+#define SRM_MAX_GROUPS 32
+#define SRM_SELINUX_DOMAIN 64
+#define SRM_PROFILE_FLAG_NO_NEW_PRIVS (1ULL << 0)
+
+enum srm_namespace_mode {
+    SRM_NS_INHERITED = 0,
+    SRM_NS_GLOBAL = 1,
+    SRM_NS_INDIVIDUAL = 2,
+};
+
+struct srm_root_profile {
+    int uid;
+    int gid;
+    int groups_count;
+    int groups[SRM_MAX_GROUPS];
+    uint64_t caps;
+    char context[SRM_SELINUX_DOMAIN];
+    int namespaces;      /* enum srm_namespace_mode */
+    uint64_t flags;      /* SRM_PROFILE_FLAG_* */
+};
+
+struct srm_profile_entry {
+    char key[SRM_PKG_MAX];
+    struct srm_root_profile root;
+};
+
+struct srm_profiles {
+    struct srm_profile_entry *items;
+    size_t count;
+    size_t cap;
+};
+
+struct srm_su_opts {
+    int identity;        /* any of user / -g / -G was given */
+    int has_uid;
+    int uid;
+    int has_gid;
+    int gid;
+    int groups_count;
+    int groups[SRM_MAX_GROUPS];
+    int has_context;
+    char context[SRM_SELINUX_DOMAIN];
+    int login;
+    int preserve_env;
+    int mount_master;
+    int no_new_privs;
+    char shell[SRM_PATH_MAX];
+};
+
+/* Fully resolved execution description handed to the uid-0 helper. */
+struct srm_su_exec {
+    int uid;
+    int gid;
+    int groups_count;
+    int groups[SRM_MAX_GROUPS];
+    uint64_t caps;
+    char context[SRM_SELINUX_DOMAIN];
+    int namespaces;
+    uint64_t flags;
+    int login;
+    int preserve_env;
+    char shell[SRM_PATH_MAX];
+    pid_t caller_pid;
+};
+
+uint64_t srm_caps_full(void);
+int srm_profile_key_valid(const char *key);
+void srm_root_profile_defaults(struct srm_root_profile *out);
+int srm_selinux_context_valid(const char *ctx);
+int srm_root_profile_validate(const struct srm_root_profile *p, char *err, size_t errlen);
+/* Parses "k=v;k=v..." (semicolons or whitespace separators) over defaults. */
+int srm_root_profile_parse(struct srm_root_profile *p, const char *spec,
+                           char *err, size_t errlen);
+int srm_root_profile_format(const struct srm_root_profile *p, char *out, size_t cap);
+/* "<key> custom=<0|1> uid=... gid=... groups=... caps=... ctx=... ns=... flags=..." */
+int srm_profile_line(const char *key, const struct srm_root_profile *p, int custom,
+                     char *out, size_t cap);
+void srm_profiles_init(struct srm_profiles *ps);
+void srm_profiles_free(struct srm_profiles *ps);
+int srm_profiles_load(struct srm_profiles *ps, const char *path, char *err, size_t errlen);
+int srm_profiles_save(const struct srm_profiles *ps, const char *path);
+int srm_profiles_set(struct srm_profiles *ps, const char *key,
+                     const struct srm_root_profile *root);
+int srm_profiles_remove(struct srm_profiles *ps, const char *key);
+const struct srm_profile_entry *srm_profiles_find(const struct srm_profiles *ps,
+                                                  const char *key);
+void srm_profiles_resolve(const struct srm_profiles *ps, const char *key,
+                          struct srm_root_profile *out);
+void srm_su_opts_init(struct srm_su_opts *o);
+int srm_su_opts_valid(const struct srm_su_opts *o, char *err, size_t errlen);
+int srm_su_encode_payload(const struct srm_su_opts *o, const char *cmd,
+                          char *out, size_t cap);
+/* 1 = su payload decoded, 0 = legacy command, -1 = malformed payload. */
+int srm_su_decode_payload(const char *payload, struct srm_su_opts *o,
+                          const char **cmd_out);
+void srm_su_resolve(const struct srm_profiles *ps, const char *profile_key,
+                    const struct srm_su_opts *o, pid_t caller_pid,
+                    struct srm_su_exec *out);
+
 /* ---- modules (Magisk-compatible metadata, M3) -------------------------- */
 struct srm_module_prop {
     char id[SRM_ID_MAX];

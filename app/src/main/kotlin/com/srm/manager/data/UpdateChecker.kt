@@ -16,6 +16,8 @@ import java.security.cert.CertificateException
 import java.util.concurrent.CancellationException
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 internal data class ReleaseAsset(
@@ -307,7 +309,7 @@ internal object UpdateChecker {
             throw UpdateEndpointException("Update checks only use the public HTTPS update endpoint.")
         }
         val response = openResponse(url, validated.address, "application/vnd.github+json", 12_000)
-        try {
+        return@withContext withCancellableResponse(response) {
             when (response.status) {
                 200 -> Unit
                 403, 429 -> throw UpdateRateLimitException(
@@ -319,10 +321,11 @@ internal object UpdateChecker {
                 else -> throw UpdateServerException(response.status)
             }
             if (response.contentLength > MAX_BYTES) throw IllegalArgumentException("Release reply is too large.")
-            return@withContext response.openBody().use { input ->
+            response.openBody().use { input ->
                 val out = ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) {
+                    currentCoroutineContext().ensureActive()
                     val count = input.read(buffer)
                     if (count < 0) break
                     if (out.size() + count > MAX_BYTES) {
@@ -332,8 +335,6 @@ internal object UpdateChecker {
                 }
                 out.toString("UTF-8")
             }
-        } finally {
-            response.close()
         }
     }
 }

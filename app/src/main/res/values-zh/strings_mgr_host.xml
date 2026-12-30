@@ -15,7 +15,6 @@
     <string name="mgr_host_page_backup">备份与恢复</string>
     <string name="mgr_host_page_templates">权限模板</string>
     <string name="mgr_host_back">返回</string>
-    <string name="mgr_host_cancel">取消</string>
     <string name="mgr_host_repositories_device_only">仓库功能仅适用于 SM-G986U1（内核 4.19.113-27095354）。</string>
 
     <string name="mgr_host_settings_appearance">外观</string>
@@ -112,18 +111,6 @@
     <string name="mgr_host_copy_logs">复制日志</string>
     <string name="mgr_host_auto_scroll">自动滚动</string>
     <string name="mgr_host_logs_placeholder">操作完成后日志会显示在此处。</string>
-
-    <string name="mgr_host_power_menu">电源菜单</string>
-    <string name="mgr_host_power_operation_wait">请等待当前操作完成。</string>
-    <string name="mgr_host_power_userspace_unsupported">不可用：Android 报告此设备不支持用户空间重启。</string>
-    <string name="mgr_host_power_reboot_permission">不可用：Android 用户空间重启需要特权系统应用。PhantomSU 未作为系统应用安装，也未请求 REBOOT 权限。</string>
-    <string name="mgr_host_userspace_reboot">Android 用户空间重启</string>
-    <string name="mgr_host_userspace_reboot_available">可用。重启 Android 用户空间会关闭所有应用并结束当前 root 会话。未保存的工作将丢失。</string>
-    <string name="mgr_host_soft_restart_unavailable">KernelSU-Next 模拟软重启：可在管理器的诊断页面使用。它只重启 PhantomSU 模块和模块服务。不提供完整重启作为替代方案。</string>
-    <string name="mgr_host_restarting">正在重启…</string>
-    <string name="mgr_host_restart_userspace">重启 Android 用户空间</string>
-    <string name="mgr_host_restart_returned">Android 返回但未重启。会话可能仍处于活动状态。</string>
-    <string name="mgr_host_restart_rejected">Android 拒绝了重启。</string>
 
     <string name="mgr_lock_title">PhantomSU 已锁定</string>
     <string name="mgr_lock_unlock_biometric">使用设备凭据或生物识别解锁。</string>

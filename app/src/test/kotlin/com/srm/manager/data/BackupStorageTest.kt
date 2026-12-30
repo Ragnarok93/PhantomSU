@@ -1,9 +1,12 @@
 package com.srm.manager.data
 
+import android.content.Context
+import com.ghostlock.app.data.AppearancePreferences
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,5 +51,91 @@ class BackupStorageTest {
         assertEquals(BackupRestore.UNREADABLE, SettingsBackup.apply(context, changed, selected))
         assertEquals("{invalid", file.readText())
         assertEquals(previous.appearance, SettingsBackup.current(context).appearance)
+    }
+
+    @Test
+    fun pendingJournalRecoveryRestoresAllSectionsAndPreservesUnrelatedData() {
+        val oldSources = defaultSources + CatalogSource("https://example.org/inert-index.json", enabled = true)
+        val oldTemplates = listOf(PermissionTemplate(id = "inert-local", name = "Inert Local", deny = true))
+        val unrelated = context.getSharedPreferences("inert_unrelated_local_only", Context.MODE_PRIVATE)
+        unrelated.edit().clear().putString("local_only", "keep-me").putInt("version", 7).commit()
+        val appearance = AppearancePreferences(context)
+        appearance.themeMode = "dark"
+        appearance.language = "en"
+        appearance.navigationStyle = "standard"
+        appearance.bannersEnabled = false
+        val settingsStore = ManagerSettingsStore(context)
+        settingsStore.settings = ManagerSettings(useDirectGateway = false, autoCloseMinutes = 15, auditRetentionDays = 90)
+        CatalogStore(context).sources = oldSources
+        assertTrue(TemplateStore(context).save(oldTemplates))
+        val previous = SettingsBackup.current(context)
+        assertEquals(oldTemplates, previous.templates)
+        assertEquals(oldSources.map { it.url }, previous.sources)
+
+        // Move every section forward, then leave the durable journal behind as if
+        // the process stopped before the restore finished or cleared the journal.
+        appearance.themeMode = "light"
+        appearance.language = "zh"
+        appearance.navigationStyle = "floating"
+        appearance.bannersEnabled = true
+        settingsStore.settings = ManagerSettings(useDirectGateway = true, autoCloseMinutes = 30, auditRetentionDays = 30)
+        CatalogStore(context).sources = listOf(CatalogSource("https://example.org/changed.json"))
+        assertTrue(TemplateStore(context).save(emptyList()))
+        file.writeText(
+            BackupJournalCodec.encode(
+                BackupJournal(startedAt = "2026-12-27T00:00:00Z", previous = previous),
+            ),
+        )
+
+        assertEquals(BackupRestore.RECOVERED, SettingsBackup.recover(context))
+        assertEquals("dark", appearance.themeMode)
+        assertEquals("en", appearance.language)
+        assertEquals("standard", appearance.navigationStyle)
+        assertFalse(appearance.bannersEnabled)
+        assertEquals(
+            ManagerSettings(useDirectGateway = false, autoCloseMinutes = 15, auditRetentionDays = 90),
+            settingsStore.settings,
+        )
+        assertEquals(oldSources, CatalogStore(context).sources)
+        assertEquals(oldTemplates, TemplateStore(context).load())
+        assertEquals("keep-me", unrelated.getString("local_only", null))
+        assertEquals(7, unrelated.getInt("version", 0))
+        assertFalse(file.exists())
+        assertNull(SettingsBackup.recover(context))
+    }
+
+    @Test
+    fun selectiveRestoreChangesOnlyTheSelectedSectionAndKeepsLocalOnlyData() {
+        val oldSources = defaultSources
+        val oldTemplates = listOf(PermissionTemplate(id = "kept", name = "Kept", deny = true))
+        AppearancePreferences(context).apply {
+            themeMode = "dark"
+            language = "en"
+        }
+        val settingsStore = ManagerSettingsStore(context)
+        settingsStore.settings = ManagerSettings(useDirectGateway = false, autoCloseMinutes = 15, auditRetentionDays = 90)
+        CatalogStore(context).sources = oldSources
+        assertTrue(TemplateStore(context).save(oldTemplates))
+        val unrelated = context.getSharedPreferences("inert_unrelated_selective", Context.MODE_PRIVATE)
+        unrelated.edit().clear().putString("local_only", "keep-me").commit()
+        val reviewed = SettingsBackup.current(context)
+        val incoming = reviewed.copy(
+            settings = SettingsCodec.encode(ManagerSettings(true, 25, 45)),
+            appearance = mapOf("theme_mode" to "light", "language" to "zh"),
+            sources = listOf("https://example.org/ignored.json"),
+            sourceConfig = encodeSources(listOf(CatalogSource("https://example.org/ignored.json"))),
+            templates = emptyList(),
+        )
+        assertNull(SettingsBackup.apply(context, incoming, setOf(BackupDocument.Section.SETTINGS), reviewed))
+        assertEquals(
+            ManagerSettings(useDirectGateway = true, autoCloseMinutes = 25, auditRetentionDays = 45),
+            settingsStore.settings,
+        )
+        assertEquals("dark", AppearancePreferences(context).themeMode)
+        assertEquals("en", AppearancePreferences(context).language)
+        assertEquals(oldSources, CatalogStore(context).sources)
+        assertEquals(oldTemplates, TemplateStore(context).load())
+        assertEquals("keep-me", unrelated.getString("local_only", null))
+        assertFalse(file.exists())
     }
 }

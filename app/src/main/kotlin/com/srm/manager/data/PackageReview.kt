@@ -4,11 +4,12 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.URI
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 internal enum class PackageProvenanceKind {
-    LOCAL_FILE, CATALOG
+    LOCAL_FILE, CATALOG, REMOTE_UPDATE
 }
 
 internal data class PackageProvenance(
@@ -16,7 +17,15 @@ internal data class PackageProvenance(
     val label: String,
     val sourceUrl: String? = null,
     val expectedModuleId: String? = null,
-)
+    val advertisedVersion: String? = null,
+    val advertisedVersionCode: Long? = null,
+) {
+    /** Host shown in the review without trusting any other URL component. */
+    val sourceHost: String?
+        get() = sourceUrl?.let { raw ->
+            runCatching { URI(raw).host }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
+}
 
 internal enum class VersionChange {
     NEW_INSTALL, UPGRADE, DOWNGRADE, SAME_VERSION, UNKNOWN
@@ -28,6 +37,7 @@ internal enum class PackageRisk {
     NO_PUBLISHER_SIGNATURE,
     LOCAL_PROVENANCE,
     CATALOG_PROVENANCE,
+    REMOTE_UPDATE_PROVENANCE,
 }
 
 internal enum class PackageUnknownEvidence {
@@ -36,6 +46,7 @@ internal enum class PackageUnknownEvidence {
     DEVICE_COMPATIBILITY_UNVERIFIED,
     INSTALLED_VERSION_CODE_UNAVAILABLE,
     ARCHIVE_VERSION_CODE_AVAILABLE,
+    ARCHIVE_VERSION_CODE_UNAVAILABLE,
 }
 
 internal sealed interface ModulePropProblem {
@@ -54,6 +65,7 @@ internal sealed interface PackageBlockingReason {
     data class Archive(val problem: ZipValidationProblem) : PackageBlockingReason
     data class ModuleProp(val problem: ModulePropProblem) : PackageBlockingReason
     data object ArchiveUnreadable : PackageBlockingReason
+    data class VersionCodeConflict(val advertised: Long, val archive: Long) : PackageBlockingReason
 }
 
 internal sealed interface PackageWarning {
@@ -70,9 +82,10 @@ enum class LocalPackageError {
 internal class LocalPackageException(val error: LocalPackageError) : IOException(error.name)
 
 /**
- * One review model for local and catalog packages. A structurally valid ZIP is
- * only a precondition for installation; it never implies trust. Reasons are
- * structured so the UI can localize them without changing review decisions.
+ * One review model for local, catalog and remote-update packages. A structurally
+ * valid ZIP is only a precondition for installation; it never implies trust.
+ * Reasons are structured so the UI can localize them without changing review
+ * decisions.
  */
 internal data class PackageReview(
     val provenance: PackageProvenance,
@@ -83,7 +96,8 @@ internal data class PackageReview(
     val moduleId: String? = null,
     val moduleName: String? = null,
     val moduleVersion: String? = null,
-    val moduleVersionCode: Int = 0,
+    /** Parsed archive `versionCode`; null when missing or invalid. */
+    val moduleVersionCode: Int? = null,
     val installedVersion: String? = null,
     val installedVersionCode: Int? = null,
     val versionChange: VersionChange = VersionChange.UNKNOWN,
@@ -190,6 +204,7 @@ internal fun reviewModulePackage(
     risk += when (provenance.kind) {
         PackageProvenanceKind.LOCAL_FILE -> PackageRisk.LOCAL_PROVENANCE
         PackageProvenanceKind.CATALOG -> PackageRisk.CATALOG_PROVENANCE
+        PackageProvenanceKind.REMOTE_UPDATE -> PackageRisk.REMOTE_UPDATE_PROVENANCE
     }
     if (digest.isNotEmpty()) {
         if (expectedDigest.isNullOrBlank()) {
@@ -211,7 +226,7 @@ internal fun reviewModulePackage(
     var moduleId: String? = null
     var moduleName: String? = null
     var moduleVersion: String? = null
-    var moduleVersionCode = 0
+    var moduleVersionCode: Int? = null
     var versionChange = VersionChange.UNKNOWN
 
     if (validationError == null) {
@@ -244,17 +259,26 @@ internal fun reviewModulePackage(
                         ModulePropProblem.CatalogIdMismatch(moduleId, provenance.expectedModuleId),
                     )
                 }
+                val archiveCode = moduleVersionCode?.toLong()
+                val advertisedCode = provenance.advertisedVersionCode
+                if (advertisedCode != null && archiveCode != null && advertisedCode != archiveCode) {
+                    blocking += PackageBlockingReason.VersionCodeConflict(advertisedCode, archiveCode)
+                }
                 val current = moduleId?.let { idValue ->
                     installed.firstOrNull { it.id.equals(idValue, ignoreCase = true) }
                 }
-                if (current != null && moduleId != null) {
+                if (current != null) {
+                    val conflict = advertisedCode != null && archiveCode != null &&
+                        advertisedCode != archiveCode
                     versionChange = when {
-                        installedVersionCode != null && moduleVersionCode > 0 ->
-                            when {
-                                moduleVersionCode > installedVersionCode -> VersionChange.UPGRADE
-                                moduleVersionCode < installedVersionCode -> VersionChange.DOWNGRADE
-                                else -> VersionChange.SAME_VERSION
-                            }
+                        conflict -> VersionChange.UNKNOWN
+                        archiveCode != null && installedVersionCode != null -> when {
+                            archiveCode > installedVersionCode -> VersionChange.UPGRADE
+                            archiveCode < installedVersionCode -> VersionChange.DOWNGRADE
+                            else -> VersionChange.SAME_VERSION
+                        }
+                        provenance.kind == PackageProvenanceKind.REMOTE_UPDATE &&
+                            (archiveCode == null || installedVersionCode == null) -> VersionChange.UNKNOWN
                         moduleVersion.isNullOrBlank() || current.version.isBlank() -> VersionChange.UNKNOWN
                         else -> {
                             val compared = compareVersionNames(moduleVersion, current.version)
@@ -274,12 +298,15 @@ internal fun reviewModulePackage(
                 } else if (moduleId != null) {
                     versionChange = VersionChange.NEW_INSTALL
                 }
+                if (moduleId != null && moduleVersionCode == null) {
+                    unknown += PackageUnknownEvidence.ARCHIVE_VERSION_CODE_UNAVAILABLE
+                }
             }
         }
     }
     unknown += PackageUnknownEvidence.PUBLISHER_IDENTITY_UNAVAILABLE
     unknown += PackageUnknownEvidence.DEVICE_COMPATIBILITY_UNVERIFIED
-    if (moduleVersionCode > 0 && installedVersionCode == null) {
+    if (moduleVersionCode != null && installedVersionCode == null) {
         unknown += PackageUnknownEvidence.ARCHIVE_VERSION_CODE_AVAILABLE
     }
 

@@ -158,6 +158,24 @@ int srm_request_parse(const char *line, struct srm_request *out) {
         out->arg2[n] = 0;
         return 0;
     }
+    if (!strcmp(op, "profile-set")) {
+        /* profile-set: <key> <spec...>. The spec is free-form (semicolon or
+         * whitespace separated key=value pairs), so it occupies the rest of
+         * the line like a shell command. */
+        if (fields < 5) return -1;
+        if (strcmp(a1, "-") != 0) snprintf(out->arg1, sizeof(out->arg1), "%s", a1);
+        const char *rest = line + (consumed > 0 ? consumed : 0);
+        while (*rest == ' ' || *rest == '\t') rest++;
+        size_t n = strlen(rest);
+        while (n && (rest[n - 1] == '\n' || rest[n - 1] == '\r' ||
+                     rest[n - 1] == ' ' || rest[n - 1] == '\t'))
+            n--;
+        if (n >= sizeof(out->cmd)) n = sizeof(out->cmd) - 1;
+        memcpy(out->cmd, rest, n);
+        out->cmd[n] = 0;
+        if (!out->cmd[0]) return -1;
+        return 0;
+    }
     /* "-" is the wire placeholder for "no argument". */
     if (fields >= 5 && strcmp(a1, "-") != 0) snprintf(out->arg1, sizeof(out->arg1), "%s", a1);
     if (consumed > 0) {

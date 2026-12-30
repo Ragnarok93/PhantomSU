@@ -68,6 +68,17 @@ class ManagerPresentationTest {
         assertTrue(empty.measuredBytes == null)
     }
 
+    @Test fun lifecycleFilterSeparatesStatesAndCombinesWithSearch() {
+        fun filtered(status: ModuleStatusFilter, query: String = "") =
+            moduleRows(modules, details, query, ModuleOrder.ORIGINAL, status).map { it.module.id }
+        assertEquals(listOf("b", "z", "a"), filtered(ModuleStatusFilter.ALL))
+        assertEquals(listOf("z"), filtered(ModuleStatusFilter.ENABLED))
+        assertEquals(listOf("b"), filtered(ModuleStatusFilter.DISABLED))
+        assertEquals(listOf("a"), filtered(ModuleStatusFilter.REMOVAL_PENDING))
+        assertEquals(listOf("z"), filtered(ModuleStatusFilter.ALL, "beta"))
+        assertTrue(filtered(ModuleStatusFilter.DISABLED, "beta").isEmpty())
+    }
+
     @Test fun ruleSearchKeepsTheOriginalPackageAndUid() {
         val grant = PolicyRule(10023, "org.one", true)
         val deny = PolicyRule(10025, "org.two", false)

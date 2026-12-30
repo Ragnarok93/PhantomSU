@@ -2,13 +2,16 @@ package com.srm.manager.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -24,12 +27,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ghostlock.app.R
 import kotlinx.coroutines.CancellationException
 import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.ModuleInfo
+import com.srm.manager.data.ModuleViewStore
 import com.srm.manager.data.formatByteSize
 
 @Composable
@@ -39,8 +44,13 @@ internal fun ModuleBrowser(
     lookup: suspend (String) -> ModuleDetail?,
     card: @Composable (ModuleRow) -> Unit,
 ) {
+    val context = LocalContext.current
+    val store = remember(context) { ModuleViewStore(context) }
     var query by rememberSaveable { mutableStateOf("") }
     var order by rememberSaveable { mutableStateOf(ModuleOrder.ORIGINAL) }
+    var statusFilter by rememberSaveable {
+        mutableStateOf(parseModuleStatusFilter(store.statusFilter))
+    }
     var menuOpen by remember { mutableStateOf(false) }
 
     // Keep lookups independent of the visible rows. Reordering or typing must
@@ -63,8 +73,8 @@ internal fun ModuleBrowser(
         }
         result
     }
-    val rows = remember(modules, metadata, query, order) {
-        moduleRows(modules, metadata.orEmpty(), query, order)
+    val rows = remember(modules, metadata, query, order, statusFilter) {
+        moduleRows(modules, metadata.orEmpty(), query, order, statusFilter)
     }
     OutlinedTextField(
         value = query,
@@ -77,6 +87,21 @@ internal fun ModuleBrowser(
             { TextButton(onClick = { query = "" }) { Text(stringResource(R.string.mgr_action_clear)) } }
         },
     )
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ModuleStatusFilter.entries.forEach { option ->
+            FilterChip(
+                selected = statusFilter == option,
+                onClick = {
+                    statusFilter = option
+                    store.statusFilter = option.name
+                },
+                label = { Text(moduleStatusFilterLabel(option)) },
+            )
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -141,3 +166,17 @@ internal fun ModuleBrowser(
     if (metadata != null && rows.isEmpty()) Text(stringResource(R.string.mgr_browser_no_matching))
     rows.forEach { row -> key(row.module.id) { card(row) } }
 }
+
+internal fun parseModuleStatusFilter(raw: String?): ModuleStatusFilter =
+    runCatching { ModuleStatusFilter.valueOf(raw.orEmpty()) }
+        .getOrDefault(ModuleStatusFilter.ALL)
+
+@Composable
+private fun moduleStatusFilterLabel(filter: ModuleStatusFilter): String = stringResource(
+    when (filter) {
+        ModuleStatusFilter.ALL -> R.string.mgr_browser_filter_all
+        ModuleStatusFilter.ENABLED -> R.string.mgr_browser_filter_enabled
+        ModuleStatusFilter.DISABLED -> R.string.mgr_browser_filter_disabled
+        ModuleStatusFilter.REMOVAL_PENDING -> R.string.mgr_browser_filter_removal
+    },
+)

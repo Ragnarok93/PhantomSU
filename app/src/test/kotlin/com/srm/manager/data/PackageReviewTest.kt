@@ -157,4 +157,126 @@ class PackageReviewTest {
         assertEquals(before, dir.listFiles()?.size ?: 0)
         assertTrue(runCatching { prepareLocalPackageReview(ByteArray(0).inputStream(), dir, "empty.zip", emptyList()) }.isFailure)
     }
+
+    @Test
+    fun remoteUpdateUsesOwnProvenanceAndBlocksIdOrCodeConflicts() {
+        val remote = PackageProvenance(
+            kind = PackageProvenanceKind.REMOTE_UPDATE,
+            label = "M3 Probe",
+            sourceUrl = "https://cdn.example.org/updates/m3.zip",
+            expectedModuleId = "m3probe",
+            advertisedVersion = "9.9.9",
+            advertisedVersionCode = 13,
+        )
+        val ok = reviewModulePackage(
+            zipFile("remote-ok.zip", mapOf("module.prop" to prop(version = "9.9.9", code = "13"))),
+            remote,
+            installed,
+            installedVersionCode = 12,
+        )
+        assertTrue(ok.confirmEnabled)
+        assertEquals(VersionChange.UPGRADE, ok.versionChange)
+        assertTrue(ok.riskReasons.contains(PackageRisk.REMOTE_UPDATE_PROVENANCE))
+        assertTrue(ok.riskReasons.none { it == PackageRisk.LOCAL_PROVENANCE || it == PackageRisk.CATALOG_PROVENANCE })
+        assertEquals("cdn.example.org", ok.provenance.sourceHost)
+        assertEquals(13L, ok.provenance.advertisedVersionCode)
+
+        val conflict = reviewModulePackage(
+            zipFile("remote-conflict.zip", mapOf("module.prop" to prop(version = "9.9.9", code = "12"))),
+            remote,
+            installed,
+            installedVersionCode = 12,
+        )
+        assertFalse(conflict.confirmEnabled)
+        assertTrue(conflict.blockingReasons.contains(PackageBlockingReason.VersionCodeConflict(13, 12)))
+        assertEquals(VersionChange.UNKNOWN, conflict.versionChange)
+
+        val idMismatch = reviewModulePackage(
+            zipFile("remote-id.zip", mapOf("module.prop" to prop(id = "other", version = "9.9.9", code = "13"))),
+            remote,
+            installed,
+            installedVersionCode = 12,
+        )
+        assertFalse(idMismatch.confirmEnabled)
+        assertTrue(
+            idMismatch.blockingReasons.contains(
+                PackageBlockingReason.ModuleProp(ModulePropProblem.CatalogIdMismatch("other", "m3probe")),
+            ),
+        )
+    }
+
+    @Test
+    fun misleadingVersionNamesNeverTurnEqualOrOlderArchivesIntoUpgrades() {
+        val remote = PackageProvenance(
+            PackageProvenanceKind.REMOTE_UPDATE,
+            "M3 Probe",
+            sourceUrl = "https://cdn.example.org/m3.zip",
+            expectedModuleId = "m3probe",
+            advertisedVersion = "1.2.0",
+            advertisedVersionCode = 12,
+        )
+        val same = reviewModulePackage(
+            zipFile("same-name.zip", mapOf("module.prop" to prop(version = "99.0.0", code = "12"))),
+            remote,
+            installed,
+            installedVersionCode = 12,
+        )
+        assertEquals(VersionChange.SAME_VERSION, same.versionChange)
+        val sameName = reviewModulePackage(
+            zipFile("same-code.zip", mapOf("module.prop" to prop(version = "1.2.0", code = "12"))),
+            remote,
+            installed,
+            installedVersionCode = 12,
+        )
+        assertFalse(sameName.versionChange == VersionChange.UPGRADE)
+        assertEquals(VersionChange.SAME_VERSION, sameName.versionChange)
+
+        val older = reviewModulePackage(
+            zipFile("older.zip", mapOf("module.prop" to prop(version = "99.0.0", code = "11"))),
+            remote.copy(advertisedVersion = "99.0.0", advertisedVersionCode = 11),
+            installed,
+            installedVersionCode = 12,
+        )
+        assertEquals(VersionChange.DOWNGRADE, older.versionChange)
+        assertTrue(older.warnings.any { it is PackageWarning.Downgrade })
+
+        val newerNameLow = reviewModulePackage(
+            zipFile("newer.zip", mapOf("module.prop" to prop(version = "0.0.1", code = "13"))),
+            remote.copy(advertisedVersion = "0.0.1", advertisedVersionCode = 13),
+            installed,
+            installedVersionCode = 12,
+        )
+        assertEquals(VersionChange.UPGRADE, newerNameLow.versionChange)
+    }
+
+    @Test
+    fun missingNumericCodesStayUnknownForRemoteUpdates() {
+        val remote = PackageProvenance(
+            PackageProvenanceKind.REMOTE_UPDATE,
+            "M3 Probe",
+            sourceUrl = "https://cdn.example.org/m3.zip",
+            expectedModuleId = "m3probe",
+            advertisedVersion = "1.3.0",
+            advertisedVersionCode = 13,
+        )
+        val noArchiveCode = reviewModulePackage(
+            zipFile("nocode.zip", mapOf("module.prop" to prop(version = "2.0.0", code = ""))),
+            remote,
+            installed,
+            installedVersionCode = 12,
+        )
+        assertEquals(null, noArchiveCode.moduleVersionCode)
+        assertEquals(VersionChange.UNKNOWN, noArchiveCode.versionChange)
+        assertTrue(noArchiveCode.unknownEvidence.contains(PackageUnknownEvidence.ARCHIVE_VERSION_CODE_UNAVAILABLE))
+
+        val noInstalledCode = reviewModulePackage(
+            zipFile("noinstalled.zip", mapOf("module.prop" to prop(version = "2.0.0", code = "13"))),
+            remote,
+            installed,
+            installedVersionCode = null,
+        )
+        assertEquals(VersionChange.UNKNOWN, noInstalledCode.versionChange)
+        assertTrue(noInstalledCode.unknownEvidence.contains(PackageUnknownEvidence.INSTALLED_VERSION_CODE_UNAVAILABLE))
+        assertTrue(noInstalledCode.unknownEvidence.contains(PackageUnknownEvidence.ARCHIVE_VERSION_CODE_AVAILABLE))
+    }
 }

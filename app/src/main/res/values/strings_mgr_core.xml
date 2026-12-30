@@ -57,6 +57,54 @@
 
     <string name="mgr_provenance_local">Local file</string>
     <string name="mgr_provenance_catalog">Repository catalog</string>
+    <string name="mgr_provenance_remote_update">Module update</string>
+
+    <string name="mgr_review_risk_remote">Remote module update from %1$s. The module repository and its metadata control the archive; neither is a trust verdict.</string>
+    <string name="mgr_review_block_code_conflict">Version code conflict: archive and advertised codes differ (%1$d vs %2$d).</string>
+    <string name="mgr_unknown_archive_code">Archive versionCode: unavailable; numeric comparison is not possible.</string>
+    <string name="mgr_review_installed_version">Installed: %1$s</string>
+    <string name="mgr_review_advertised_version">Advertised: %1$s</string>
+    <string name="mgr_review_source_host">Source host: %1$s</string>
+    <string name="mgr_review_risk_protection">Risk scanner: %1$s</string>
+    <string name="mgr_risk_protection_enabled">Enabled — flagged packages can be paused for Volume Down within 5 seconds or blocked during install.</string>
+    <string name="mgr_risk_protection_disabled">Disabled — packages are not scanned before install.</string>
+    <string name="mgr_risk_protection_unknown">Unknown — do not assume a package was scanned.</string>
+    <string name="mgr_review_installing_risk_note">Installing… If the scanner flags this package, the prompt and timeout happen inside the backend call; this Manager shows the final outcome only.</string>
+    <string name="mgr_update_check_up_to_date">Up to date</string>
+    <string name="mgr_update_check_unavailable">Update metadata unavailable</string>
+    <string name="mgr_update_check_malformed">Update metadata is malformed</string>
+    <string name="mgr_update_check_transport">Could not check for updates: %1$s</string>
+    <string name="mgr_update_check_retry">Retry</string>
+    <string name="mgr_modules_update_cancel_download">Cancel download</string>
+    <string name="mgr_modules_update_cancelled">Update download cancelled. Partial file removed.</string>
+    <string name="mgr_modules_update_source_host">Source host: %1$s</string>
+    <string name="mgr_modules_update_stale">The selected module changed; the downloaded update was discarded.</string>
+    <string name="mgr_msg_risk_blocked">Installation blocked by the risk scanner: %1$s</string>
+    <string name="mgr_msg_risk_expired">Physical confirmation expired; installation stopped: %1$s</string>
+    <string name="mgr_msg_risk_failed">Risk scan failed; installation stopped: %1$s</string>
+    <string name="mgr_host_risk_status">Risk scanner: %1$s</string>
+    <string name="mgr_risk_prompt_scanning_title">Scanning package</string>
+    <string name="mgr_risk_prompt_scanning_text">Risk scan in progress. Do not assume the package is safe.</string>
+    <string name="mgr_risk_prompt_waiting_title">Physical confirmation required</string>
+    <string name="mgr_risk_prompt_item">Affected item: %1$s</string>
+    <string name="mgr_risk_prompt_severity">Severity: %1$s</string>
+    <string name="mgr_risk_prompt_reason">Reason: %1$s</string>
+    <string name="mgr_risk_prompt_remaining">Time left: %1$s</string>
+    <string name="mgr_risk_prompt_help">Press Volume Down on the device before the 5-second deadline. This screen cannot confirm for you.</string>
+    <string name="mgr_risk_prompt_blocked_title">Installation blocked</string>
+    <string name="mgr_risk_prompt_blocked_text">The risk scanner blocked this package. There is no confirmation action.</string>
+    <string name="mgr_risk_prompt_expired_title">Confirmation expired</string>
+    <string name="mgr_risk_prompt_expired_text">Physical confirmation expired. Installation stopped. Expiry is never approval.</string>
+    <string name="mgr_risk_prompt_window_closed_title">Confirmation window closed</string>
+    <string name="mgr_risk_prompt_window_closed_text">The 5-second confirmation window closed. The final result is not known yet. This is not approval.</string>
+    <string name="mgr_risk_prompt_window_confirmed_title">Confirmation recorded</string>
+    <string name="mgr_risk_prompt_window_confirmed_text">Volume Down was confirmed within the window. The final result is not known yet.</string>
+    <string name="mgr_risk_prompt_cancelled_title">Installation cancelled</string>
+    <string name="mgr_risk_prompt_failed_title">Risk check failed</string>
+    <string name="mgr_risk_prompt_complete_title">Installation complete</string>
+    <string name="mgr_risk_prompt_confirmed_title">Installation confirmed and complete</string>
+    <string name="mgr_risk_prompt_unknown_title">Risk status unavailable</string>
+    <string name="mgr_risk_prompt_unknown_text">Do not assume this package was scanned or safe.</string>
 
     <string name="mgr_local_error_cache_not_dir">Cache path is not a directory.</string>
     <string name="mgr_local_error_storage">Could not create review storage.</string>
@@ -171,7 +219,7 @@
     <string name="mgr_soft_failed">Failed</string>
     <string name="mgr_soft_running_detail">Running · step %1$s</string>
     <string name="mgr_soft_failed_detail">Failed: %1$s</string>
-    <string name="mgr_soft_not_implemented">Unavailable: this provider does not expose KernelSU-Next soft restart</string>
+    <string name="mgr_soft_not_implemented">Unavailable: this provider does not support reloading module services</string>
 
     <string name="mgr_provider_unavailable">Unavailable</string>
     <string name="mgr_provider_unconfirmed">Unconfirmed</string>
@@ -223,7 +271,9 @@
     <string name="mgr_op_jb_adb_off">ADB root off</string>
     <string name="mgr_op_zygisk_start">Start Zygisk</string>
     <string name="mgr_op_zygisk_stop">Stop Zygisk</string>
-    <string name="mgr_op_soft_restart">Soft restart PhantomSU</string>
+    <string name="mgr_op_soft_restart">Reload module services</string>
+    <string name="mgr_op_profile_set">Set root profile: %1$s</string>
+    <string name="mgr_op_profile_reset">Reset root profile: %1$s</string>
     <string name="mgr_op_umount">Umount modules for %1$s</string>
     <string name="mgr_op_mount">Mount modules for %1$s</string>
     <string name="mgr_op_enable">Enable %1$s</string>

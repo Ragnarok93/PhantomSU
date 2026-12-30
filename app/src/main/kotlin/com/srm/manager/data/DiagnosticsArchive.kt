@@ -100,6 +100,9 @@ internal object DiagnosticsArchive {
         appendLine("bpf.running=${snapshot.bpfDiag.running}")
         appendLine("probe.refused=${snapshot.probe?.refused}")
         appendLine()
+        appendLine("[Feature availability]")
+        featureAvailabilityArchiveLines(snapshot.softRestart.state).forEach { appendLine(it) }
+        appendLine()
         appendLine("[Inventory counts]")
         appendLine("sessions=${snapshot.sessions.size}")
         appendLine("modules=${snapshot.modules.size} enabled=${snapshot.modules.count { it.enabled }} " +

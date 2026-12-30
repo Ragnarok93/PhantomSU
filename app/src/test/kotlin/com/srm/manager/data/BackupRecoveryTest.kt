@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.security.MessageDigest
 
 class BackupRecoveryTest {
     private val previous = BackupDocument(
@@ -105,6 +106,34 @@ class BackupRecoveryTest {
             val restarted = BackupJournalStore({ disk }, { disk = it }, { disk = null })
             assertNull(restarted.pending())
             assertFalse(restarted.hasCorruptJournal())
+        }
+    }
+
+    @Test
+    fun repeatedInterruptedRecoveryKeepsSnapshotHashUntilVerifiedCommit() {
+        var disk: String? = null
+        val store = BackupJournalStore({ disk }, { disk = it }, { disk = null })
+        assertTrue(store.record(previous, "2026-12-21T00:00:00Z"))
+        val journalHash = sha256(disk!!)
+        val snapshotHash = sha256(BackupJournalCodec.encode(BackupJournal(startedAt = "2026-12-21T00:00:00Z", previous = previous)))
+        assertEquals(snapshotHash, sha256(BackupJournalCodec.encode(BackupJournal(startedAt = "2026-12-21T00:00:00Z", previous = store.pending()!!))))
+
+        // Three failed clear attempts simulate interrupted/blocked recovery. The journal
+        // bytes and the complete previous snapshot stay unchanged for the next retry.
+        repeat(3) {
+            val blocked = BackupJournalStore({ disk }, { disk = it }, { throw IllegalStateException("disk busy") })
+            assertFalse(blocked.clear())
+            assertEquals(journalHash, sha256(disk!!))
+            assertEquals(snapshotHash, sha256(BackupJournalCodec.encode(BackupJournal(startedAt = "2026-12-21T00:00:00Z", previous = blocked.pending()!!))))
+        }
+
+        // The next attempt commits the verified restore and removes the recovery record.
+        val retry = BackupJournalStore({ disk }, { disk = it }, { disk = null })
+        assertTrue(retry.clear())
+        repeat(2) {
+            val restarted = BackupJournalStore({ disk }, { disk = it }, { disk = null })
+            assertNull(restarted.pending())
+            assertNull(disk)
         }
     }
 
@@ -236,6 +265,10 @@ class BackupRecoveryTest {
         assertEquals(selected.toList(), writes)
         assertNull(disk)
     }
+
+    private fun sha256(text: String): String =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+            .joinToString("") { "%02x".format(it) }
 
     private fun BackupDocument.snapshot(section: BackupDocument.Section): Any = when (section) {
         BackupDocument.Section.SETTINGS -> settings

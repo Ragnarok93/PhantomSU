@@ -15,6 +15,8 @@
     <string name="mgr_repo_connect_session">Connect the manager session first, then try installing again.</string>
     <string name="mgr_repo_no_zip_available">No ZIP download is available for %1$s.</string>
     <string name="mgr_repo_resolving">Resolving download…</string>
+    <string name="mgr_repo_download_progress">Downloading: %1$s of %2$s</string>
+    <string name="mgr_repo_download_progress_unknown">Downloading: %1$s</string>
     <string name="mgr_repo_reviewing">Reviewing package…</string>
     <string name="mgr_repo_review_required">Review required</string>
     <string name="mgr_repo_download_failed">Download failed.</string>
@@ -308,6 +310,9 @@
     <string name="mgr_bak_section_appearance">Appearance (%1$d)</string>
     <string name="mgr_bak_section_sources">Repository sources (%1$d)</string>
     <string name="mgr_bak_section_templates">Permission templates (%1$d)</string>
+    <string name="mgr_bak_section_authorizations">Authorization records</string>
+    <string name="mgr_bak_section_modules">Module inventory</string>
+    <string name="mgr_bak_excluded_present">This backup contains %1$s. These sections are never restored and are ignored.</string>
     <string name="mgr_bak_restore_notice">Authorization records, live sessions, and installed modules are not restored. If a write fails, changes are rolled back to the current settings.</string>
     <string name="mgr_bak_restored_toast">Settings restored.</string>
     <string name="mgr_bak_restored">Settings restored from backup.</string>

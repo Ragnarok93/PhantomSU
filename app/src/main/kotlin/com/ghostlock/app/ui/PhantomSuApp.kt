@@ -1,6 +1,5 @@
 package com.ghostlock.app.ui
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.KeyguardManager
 import android.app.LocaleManager
@@ -25,7 +24,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.rounded.CheckCircleOutline
@@ -65,6 +63,7 @@ import com.srm.manager.data.supportsCatalog
 import com.srm.manager.ui.BackupSettingsScreen
 import com.srm.manager.ui.RepositoryScreen
 import com.srm.manager.ui.TemplateSettingsScreen
+import com.srm.manager.ui.riskProtectionText
 
 // Feature routes, not embedded applications. The host owns navigation and insets.
 internal enum class PhantomPage {
@@ -104,10 +103,13 @@ private val primaryPages = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PhantomSuApp(
+internal fun PhantomSuApp(
     state: GhostlockUiState,
     actions: GhostlockActions,
     managerController: ManagerController,
+    pendingPage: PhantomPage? = null,
+    navigationToken: Int = 0,
+    onPendingPageConsumed: () -> Unit = {},
     manager: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -125,6 +127,7 @@ fun PhantomSuApp(
         )
     }
     val managerState by managerController.state.collectAsState()
+    val riskProtection by managerController.riskProtection.collectAsState()
     val appearanceRevision by AppearancePreferences.revision.collectAsState()
     val managerSessionActive = managerState.snapshot.sessionLive && !managerState.snapshot.serviceDown
     var dynamicColors by remember(appearance, appearanceRevision) { mutableStateOf(appearance.dynamicColors) }
@@ -181,6 +184,14 @@ fun PhantomSuApp(
         LaunchedEffect(managerState.shortcutRequest) {
             if (managerState.shortcutRequest != null) navigate(PhantomPage.Modules)
         }
+        // Static launcher shortcuts are applied only inside the lock gate, after unlock.
+        LaunchedEffect(pendingPage, navigationToken) {
+            if (pendingPage != null) {
+                origin = PhantomPage.Home
+                page = pendingPage
+                onPendingPageConsumed()
+            }
+        }
 
         Box(Modifier.fillMaxSize()) {
             Scaffold(
@@ -196,7 +207,6 @@ fun PhantomSuApp(
                             )
                         },
                         actions = {
-                            if (page == PhantomPage.Home) SoftReboot(state.running)
                             if (hasCatalog && page == PhantomPage.Modules) {
                                 IconButton(onClick = { navigate(PhantomPage.Repositories) }) {
                                     Icon(Icons.Outlined.Storefront, stringResource(R.string.mgr_host_page_repositories))
@@ -367,6 +377,15 @@ fun PhantomSuApp(
                                         }, stringResource(R.string.mgr_host_advanced_profile_summary), enabled = !state.running)
                                     }
                                     if (hasCatalog) PhantomGroup(stringResource(R.string.mgr_host_modules_group)) {
+                                        Text(
+                                            stringResource(
+                                                R.string.mgr_host_risk_status,
+                                                riskProtectionText(riskProtection),
+                                            ),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        HorizontalDivider()
                                         ProfileLink(stringResource(R.string.mgr_host_module_repositories), { navigate(PhantomPage.Repositories) },
                                             stringResource(R.string.mgr_host_module_repositories_summary))
                                         HorizontalDivider()
@@ -943,57 +962,4 @@ private fun RunLogsPage(state: GhostlockUiState, actions: GhostlockActions, modi
             }
         }
     }
-}
-
-@Suppress("DEPRECATION")
-@SuppressLint("MissingPermission") // REBOOT is checked at runtime above; normal installs stay unavailable.
-@Composable
-private fun SoftReboot(running: Boolean) {
-    val context = LocalContext.current
-    var open by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<String?>(null) }
-    var requesting by remember { mutableStateOf(false) }
-    IconButton(enabled = !running, onClick = { failure = null; open = true }) {
-        Icon(Icons.Outlined.PowerSettingsNew, stringResource(R.string.mgr_host_power_menu))
-    }
-    if (!open) return
-    val power = context.getSystemService(android.os.PowerManager::class.java)
-    val supported = power?.isRebootingUserspaceSupported == true
-    val permitted = context.checkSelfPermission(android.Manifest.permission.REBOOT) ==
-        android.content.pm.PackageManager.PERMISSION_GRANTED
-    val unavailable = when {
-        running -> stringResource(R.string.mgr_host_power_operation_wait)
-        !supported -> stringResource(R.string.mgr_host_power_userspace_unsupported)
-        !permitted -> stringResource(R.string.mgr_host_power_reboot_permission)
-        else -> null
-    }
-    val availableText = stringResource(R.string.mgr_host_userspace_reboot_available)
-    val returnedText = stringResource(R.string.mgr_host_restart_returned)
-    val rejectedText = stringResource(R.string.mgr_host_restart_rejected)
-    val close = { if (!requesting) { open = false; failure = null } }
-    AlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.mgr_host_power_menu)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.mgr_host_userspace_reboot), fontWeight = FontWeight.SemiBold)
-                Text(unavailable ?: failure ?: availableText)
-                Text(
-                    stringResource(R.string.mgr_host_soft_restart_unavailable),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        dismissButton = { TextButton(enabled = !requesting, onClick = close) { Text(stringResource(R.string.mgr_host_cancel)) } },
-        confirmButton = {
-            if (unavailable == null && power != null) Button(enabled = !requesting, onClick = {
-                requesting = true
-                try {
-                    power.reboot("userspace")
-                    requesting = false
-                    failure = returnedText
-                } catch (error: RuntimeException) {
-                    requesting = false
-                    failure = error.message ?: rejectedText
-                }
-            }) { Text(stringResource(if (requesting) R.string.mgr_host_restarting else R.string.mgr_host_restart_userspace)) }
-        })
 }

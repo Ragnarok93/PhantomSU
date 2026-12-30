@@ -83,6 +83,51 @@ class LocalizationTest {
         assertTrue(errors.joinToString("\n"), errors.isEmpty())
     }
 
+    private fun rawStrings(dir: File): Map<String, String> {
+        val entries = mutableMapOf<String, String>()
+        dir.listFiles { file -> file.isFile && file.name.startsWith("strings") && file.name.endsWith(".xml") }
+            ?.sortedBy { it.name }
+            .orEmpty()
+            .forEach { file ->
+                val xml = file.readText(Charsets.UTF_8)
+                Regex("""<string\s+name="([^"]+)"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+                    .findAll(xml)
+                    .forEach { entries[it.groupValues[1]] = it.groupValues[2] }
+            }
+        return entries
+    }
+
+    @Test
+    fun restartTerminologyDoesNotSaySoftRestartOrKernelSuNext() {
+        val en = rawStrings(File(moduleDir, "res/values"))
+        val zh = rawStrings(File(moduleDir, "res/values-zh"))
+        val forbidden = listOf("soft restart", "soft-restart", "kernelsu-next", "软重启")
+        for ((locale, entries) in listOf("EN" to en, "ZH" to zh)) {
+            val bad = entries.filter { (name, value) ->
+                name.startsWith("mgr_") && forbidden.any { value.lowercase().contains(it) }
+            }
+            assertTrue("Misleading restart terminology in $locale: $bad", bad.isEmpty())
+        }
+        assertEquals("Reload module services", en["mgr_provider_soft_restart"])
+        assertEquals("Reload module services", en["mgr_soft_restart_action"])
+        assertEquals("Reload module services", en["mgr_op_soft_restart"])
+        assertEquals("重新加载模块服务", zh["mgr_provider_soft_restart"])
+        assertEquals("重新加载模块服务", zh["mgr_soft_restart_action"])
+        assertEquals("重新加载模块服务", zh["mgr_op_soft_restart"])
+        assertTrue(en.getValue("mgr_soft_restart_help").contains("Android does not restart"))
+        assertTrue(zh.getValue("mgr_soft_restart_help").contains("Android 不会重启"))
+        assertFalse(en.containsKey("mgr_webui_download_unsupported"))
+        assertFalse(zh.containsKey("mgr_webui_download_unsupported"))
+        assertTrue(en.getValue("mgr_feature_kernel_profiles_detail").startsWith("Unsupported:"))
+        assertTrue(zh.getValue("mgr_feature_kernel_profiles_detail").startsWith("不支持："))
+        assertTrue(en.getValue("mgr_feature_root_profiles_detail").contains("userspace su"))
+        assertTrue(zh.getValue("mgr_feature_root_profiles_detail").contains("用户态 su"))
+        assertTrue(en.getValue("mgr_feature_live_selinux_detail").startsWith("Unsupported:"))
+        assertTrue(en.getValue("mgr_feature_kernel_controls_detail").startsWith("Unsupported:"))
+        assertTrue(en.getValue("mgr_feature_secondary_users_detail").startsWith("Unsupported:"))
+        assertTrue(en.getValue("mgr_feature_userspace_reboot_detail").startsWith("Unsupported"))
+    }
+
     @Test
     fun noUnlocalizedVisibleLiteralsInManagerUi() {
         val uiDir = File(moduleDir, "kotlin/com/srm/manager/ui")

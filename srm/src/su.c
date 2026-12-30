@@ -14,10 +14,12 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
+#include <pwd.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <sys/un.h>
@@ -218,10 +220,67 @@ static void quote_append(const char *arg, char *out, size_t cap) {
 
 static void usage(FILE *f) {
     fprintf(f,
-            "usage: su [options] [command [args...]]\n"
-            "  -c CMD     run CMD with the root shell\n"
-            "  -s SHELL   use SHELL for interactive/command mode\n"
-            "  -v         show version\n");
+            "usage: su [options] [-] [user [command [args...]]]\n"
+            "  -c, --command CMD        run CMD with the root shell\n"
+            "  -s, --shell SHELL        use SHELL for command/interactive mode\n"
+            "  -g, --group GID          set primary group GID\n"
+            "  -G, --supp-group GID     add supplementary group (comma list or repeated)\n"
+            "  -Z, --context CONTEXT    set the SELinux context\n"
+            "  -M, -mm, --mount-master  use the init mount namespace\n"
+            "  -l, --login, -          login shell\n"
+            "  -p, --preserve-environment  keep HOME/USER/LOGNAME/SHELL\n"
+            "      --ksu-no-new-privs   set no_new_privs for the shell (and children)\n"
+            "  -v, --version            show version\n");
+}
+
+static int parse_su_uint(const char *s, int *out) {
+    if (!s || !*s) return -1;
+    long v = 0;
+    for (const char *p = s; *p; p++) {
+        if (*p < '0' || *p > '9') return -1;
+        v = v * 10 + (*p - '0');
+        if (v > 99999) return -1;
+    }
+    *out = (int)v;
+    return 0;
+}
+
+static int add_supp_groups(struct srm_su_opts *o, const char *arg) {
+    char buf[256];
+    if (!arg || !*arg || strlen(arg) >= sizeof(buf)) return -1;
+    snprintf(buf, sizeof(buf), "%s", arg);
+    char *save = NULL;
+    for (char *t = strtok_r(buf, ",", &save); t; t = strtok_r(NULL, ",", &save)) {
+        if (o->groups_count >= SRM_MAX_GROUPS) return -1;
+        int g = 0;
+        if (parse_su_uint(t, &g) != 0) return -1;
+        o->groups[o->groups_count++] = g;
+    }
+    if (strstr(arg, ",,") || arg[0] == ',' || arg[strlen(arg) - 1] == ',') return -1;
+    return 0;
+}
+
+/* Returns 1 and fills uid when arg names a user, 0 when it is not a user
+ * operand (old PhantomSU treated it as a command), -2 on an invalid numeric. */
+static int resolve_user_arg(const char *arg, int *uid_out) {
+    if (!arg || !*arg) return 0;
+    if (!strcmp(arg, "0") || !strcmp(arg, "root")) {
+        *uid_out = 0;
+        return 1;
+    }
+    if (arg[0] >= '0' && arg[0] <= '9') {
+        int v = 0;
+        if (parse_su_uint(arg, &v) != 0) return -2;
+        *uid_out = v;
+        return 1;
+    }
+    struct passwd *pw = getpwnam(arg);
+    if (pw) {
+        if (pw->pw_uid > 99999) return -2;
+        *uid_out = (int)pw->pw_uid;
+        return 1;
+    }
+    return 0;
 }
 
 /* Waits for a user decision after creating a pending request. Returns 1 when
@@ -242,84 +301,199 @@ static int wait_for_approval(struct su_conn *c, const char *initial_req,
 
 int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
+    const char *nns = getenv("KSU_NO_NEW_PRIVS");
+    if ((nns && *nns && strcmp(nns, "0") != 0) ||
+        prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == 1) {
+        fprintf(stderr, "su: no_new_privs is set; su cannot escalate\n");
+        return 1;
+    }
+    struct srm_su_opts opts;
+    srm_su_opts_init(&opts);
     const char *shell = "/system/bin/sh";
     const char *cmd = NULL;
+    int login = 0, preserve = 0, mount_master = 0, nnp = 0;
+    int identity = 0, has_uid = 0, uid = 0, has_gid = 0, gid = 0;
+    int cmd_extra = -1;
+    const char *freev[128];
+    int nfree = 0;
+    int stop_opts = 0;
     int i = 1;
     while (i < argc) {
         const char *a = argv[i];
-        if (!strcmp(a, "--")) { i++; break; }
-        if (!strcmp(a, "-c")) {
-            if (i + 1 >= argc) { usage(stderr); return 1; }
-            cmd = argv[i + 1];
-            i += 2;
-            break;
-        }
-        if (!strcmp(a, "-s")) {
-            if (i + 1 >= argc) { usage(stderr); return 1; }
-            shell = argv[i + 1];
-            i += 2;
-            continue;
-        }
-        if (!strcmp(a, "-v") || !strcmp(a, "-V") || !strcmp(a, "--version")) {
-            puts(SU_VERSION);
-            return 0;
-        }
-        if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
-            usage(stdout);
-            return 0;
-        }
-        if (!strcmp(a, "-M") || !strcmp(a, "-mm") || !strcmp(a, "-p") ||
-            !strcmp(a, "--preserve-environment") || !strcmp(a, "-")) {
+        if (!stop_opts && !strcmp(a, "--")) { stop_opts = 1; i++; continue; }
+        if (!stop_opts && a[0] == '-' && a[1]) {
+            if (!strcmp(a, "-v") || !strcmp(a, "-V") || !strcmp(a, "--version")) {
+                puts(SU_VERSION);
+                return 0;
+            }
+            if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
+                usage(stdout);
+                return 0;
+            }
+            if (!strcmp(a, "-l") || !strcmp(a, "--login")) { login = 1; i++; continue; }
+            if (!strcmp(a, "-p") || !strcmp(a, "--preserve-environment")) {
+                preserve = 1; i++; continue;
+            }
+            if (!strcmp(a, "-M") || !strcmp(a, "-mm") || !strcmp(a, "-m") ||
+                !strcmp(a, "--mount-master")) {
+                mount_master = 1; i++; continue;
+            }
+            if (!strcmp(a, "--ksu-no-new-privs")) { nnp = 1; i++; continue; }
+            if (!strcmp(a, "-W") || !strcmp(a, "--no-wrapper")) { i++; continue; }
+            char opt = 0;
+            const char *val = NULL;
+            if (a[0] == '-' && a[1] == '-' && a[2]) {
+                static const struct { const char *name; char opt; } longv[] = {
+                    {"--command", 'c'}, {"--shell", 's'}, {"--group", 'g'},
+                    {"--supp-group", 'G'}, {"--context", 'Z'},
+                };
+                for (size_t k = 0; k < sizeof(longv) / sizeof(longv[0]); k++) {
+                    size_t nl = strlen(longv[k].name);
+                    if (!strncmp(a, longv[k].name, nl) && (a[nl] == 0 || a[nl] == '=')) {
+                        opt = longv[k].opt;
+                        if (a[nl] == '=') {
+                            val = a + nl + 1;
+                        } else {
+                            if (i + 1 >= argc) { usage(stderr); return 1; }
+                            val = argv[++i];
+                        }
+                        break;
+                    }
+                }
+            } else if (strchr("csgGZ", a[1])) {
+                opt = a[1];
+                if (a[2]) val = a + 2;
+                else {
+                    if (i + 1 >= argc) { usage(stderr); return 1; }
+                    val = argv[++i];
+                }
+            }
+            if (!opt) {
+                fprintf(stderr, "su: unknown option %s\n", a);
+                return 1;
+            }
+            if (opt == 'c') {
+                cmd = val;
+                cmd_extra = i + 1;
+                i = argc;
+                break;
+            } else if (opt == 's') {
+                shell = val;
+            } else if (opt == 'g') {
+                if (parse_su_uint(val, &gid) != 0) {
+                    fprintf(stderr, "su: invalid group '%s'\n", val);
+                    return 1;
+                }
+                has_gid = 1;
+                identity = 1;
+            } else if (opt == 'G') {
+                if (add_supp_groups(&opts, val) != 0) {
+                    fprintf(stderr, "su: invalid supplementary group '%s'\n", val);
+                    return 1;
+                }
+                identity = 1;
+            } else if (opt == 'Z') {
+                if (!srm_selinux_context_valid(val)) {
+                    fprintf(stderr, "su: invalid SELinux context '%s'\n", val);
+                    return 1;
+                }
+                snprintf(opts.context, sizeof(opts.context), "%s", val);
+                opts.has_context = 1;
+            }
             i++;
             continue;
         }
-        if (a[0] == '-' && a[1]) {
-            fprintf(stderr, "su: unknown option %s\n", a);
+        if (nfree >= (int)(sizeof(freev) / sizeof(freev[0]))) {
+            fprintf(stderr, "su: too many arguments\n");
+            return 2;
+        }
+        freev[nfree++] = a;
+        i++;
+    }
+
+    int uidx = 0;
+    if (uidx < nfree && !strcmp(freev[uidx], "-")) {
+        login = 1;
+        uidx++;
+    }
+    int have_user = 0;
+    if (uidx < nfree) {
+        int u = 0;
+        int ur = resolve_user_arg(freev[uidx], &u);
+        if (ur == -2) {
+            fprintf(stderr, "su: invalid user '%s'\n", freev[uidx]);
             return 1;
         }
-        break;
+        if (ur == 1) {
+            has_uid = 1;
+            uid = u;
+            identity = 1;
+            have_user = 1;
+            uidx++;
+        }
+    }
+    if (cmd && uidx < nfree && !have_user) {
+        fprintf(stderr, "su: unknown user '%s'\n", freev[uidx]);
+        return 1;
+    }
+    if (strlen(shell) >= sizeof(opts.shell)) {
+        fprintf(stderr, "su: shell path too long\n");
+        return 1;
+    }
+    opts.identity = identity;
+    opts.has_uid = has_uid;
+    opts.uid = uid;
+    opts.has_gid = has_gid;
+    opts.gid = gid;
+    opts.login = login;
+    opts.preserve_env = preserve;
+    opts.mount_master = mount_master;
+    opts.no_new_privs = nnp;
+    snprintf(opts.shell, sizeof(opts.shell), "%s", shell);
+    char verr[128] = {0};
+    if (srm_su_opts_valid(&opts, verr, sizeof(verr)) != 0) {
+        fprintf(stderr, "su: invalid option: %s\n", verr[0] ? verr : "bad value");
+        return 1;
     }
 
     char command[SRM_MAX_LINE * 2];
     command[0] = 0;
     if (cmd) {
-        if (strcmp(shell, "/system/bin/sh") != 0) {
-            snprintf(command, sizeof(command), "exec ");
-            quote_append(shell, command, sizeof(command));
-            strncat(command, " -c ", sizeof(command) - strlen(command) - 1);
-            quote_append(cmd, command, sizeof(command));
-        } else {
-            snprintf(command, sizeof(command), "%s", cmd);
+        if (strlen(cmd) + 3 >= sizeof(command)) {
+            fprintf(stderr, "su: command too long\n");
+            return 2;
+        }
+        snprintf(command, sizeof(command), "%s", cmd);
+        for (int j = cmd_extra; j >= 0 && j < argc; j++) {
+            if (strlen(command) + strlen(argv[j]) + 2 >= sizeof(command)) {
+                fprintf(stderr, "su: command too long\n");
+                return 2;
+            }
+            strncat(command, " ", sizeof(command) - strlen(command) - 1);
+            strncat(command, argv[j], sizeof(command) - strlen(command) - 1);
+        }
+    } else if (uidx < nfree) {
+        for (; uidx < nfree; uidx++) {
+            if (strlen(command) + strlen(freev[uidx]) + 4 >= sizeof(command)) {
+                fprintf(stderr, "su: command too long\n");
+                return 2;
+            }
+            if (command[0]) strncat(command, " ", sizeof(command) - strlen(command) - 1);
+            quote_append(freev[uidx], command, sizeof(command));
         }
     } else {
-        if (i < argc && (!strcmp(argv[i], "0") || !strcmp(argv[i], "root"))) i++;
-        else if (i < argc) {
-            char *end = NULL;
-            long uid = strtol(argv[i], &end, 10);
-            if (end && *end == 0 && uid != 0) {
-                fprintf(stderr, "su: only uid 0 is available\n");
-                return 1;
-            }
-        }
-        if (i < argc) {
-            for (; i < argc; i++) {
-                if (strlen(command) + strlen(argv[i]) + 4 >= sizeof(command)) {
-                    fprintf(stderr, "su: command too long\n");
-                    return 2;
-                }
-                if (command[0]) strncat(command, " ", sizeof(command) - strlen(command) - 1);
-                quote_append(argv[i], command, sizeof(command));
-            }
-        } else {
-            snprintf(command, sizeof(command), "exec ");
-            quote_append(shell, command, sizeof(command));
-            strncat(command, " -i", sizeof(command) - strlen(command) - 1);
-        }
+        snprintf(command, sizeof(command), "exec %s", login ? "-a - " : "");
+        quote_append(shell, command, sizeof(command));
+        strncat(command, " -i", sizeof(command) - strlen(command) - 1);
     }
 
+    char payload[SRM_MAX_LINE - 1000];
+    if (srm_su_encode_payload(&opts, command, payload, sizeof(payload)) != 0) {
+        fprintf(stderr, "su: command or options too long\n");
+        return 2;
+    }
     char b64[SRM_MAX_LINE];
-    if (strlen(command) > SRM_MAX_LINE - 96 ||
-        b64_encode((const unsigned char *)command, strlen(command), b64, sizeof(b64)) < 0) {
+    if (b64_encode((const unsigned char *)payload, strlen(payload), b64, sizeof(b64)) < 0) {
         fprintf(stderr, "su: command too long (%zu bytes)\n", strlen(command));
         return 2;
     }

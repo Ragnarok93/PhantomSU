@@ -1,0 +1,65 @@
+--- a/srm/tools/module_install.sh
++++ b/srm/tools/module_install.sh
+@@ -419,9 +419,28 @@
+ 
+ [ -f "$STAGE/module.prop" ] || abort "module.prop missing after install scripts"
+ 
+-rm -rf "$DEST"
+-mv "$STAGE" "$DEST" || abort "activate failed"
++BACKUP=""
++if [ -e "$DEST" ] || [ -L "$DEST" ]; then
++    BACKUP="$MODULES_ROOT/.backup-$MODID-$$"
++    if [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; then
++        abort "activate failed: recovery path already exists: $BACKUP"
++    fi
++    mv "$DEST" "$BACKUP" || abort "activate failed: could not preserve previous module"
++fi
++if ! mv "$STAGE" "$DEST"; then
++    if [ -n "$BACKUP" ] && [ -e "$BACKUP" ]; then
++        if [ ! -e "$DEST" ] && [ ! -L "$DEST" ] && mv "$BACKUP" "$DEST"; then
++            ui_print "! activate failed: previous module restored"
++        else
++            ui_print "! activate failed: previous module remains at $BACKUP"
++        fi
++    fi
++    abort "activate failed"
++fi
+ STAGE=""
++if [ -n "$BACKUP" ]; then
++    rm -rf "$BACKUP" 2>/dev/null
++fi
+ chown :2000 "$DEST" 2>/dev/null
+ chmod 0770 "$DEST" 2>/dev/null
+ if [ "$WAS_DISABLED" = 1 ]; then
+--- a/srm/src/soft_reboot.c
++++ b/srm/src/soft_reboot.c
+@@ -446,10 +446,15 @@
+     int n = snprintf(cmd, sizeof(cmd),
+         "SR_ZN_ABORT=1; RT=%s; MOD=%s; "
+         "if [ -f \"$RT/.abort_msg\" ]; then "
++        "if [ ! -s \"$MOD/module.prop.orig\" ]; then "
++        "echo abort_marker=restore-failed; exit 4; fi; "
++        "TMP=\"$MOD/.module.prop.srm-restore\"; "
++        "if cp -f \"$MOD/module.prop.orig\" \"$TMP\" >/dev/null 2>&1 && "
++        "mv -f \"$TMP\" \"$MOD/module.prop\" >/dev/null 2>&1; then :; "
++        "else rm -f \"$TMP\" >/dev/null 2>&1; "
++        "echo abort_marker=restore-failed; exit 4; fi; "
+         "rm -f \"$RT/.abort_msg\" \"$RT/.injecting\" || "
+         "{ echo abort_marker=clear-failed; exit 3; }; "
+-        "if [ -s \"$MOD/module.prop.orig\" ]; then "
+-        "cp -f \"$MOD/module.prop.orig\" \"$MOD/module.prop\" >/dev/null 2>&1 || true; fi; "
+         "echo abort_marker=cleared; "
+         "else echo abort_marker=absent; fi",
+         qrt, qmod);
+@@ -460,7 +465,10 @@
+     int rc = ops->root_cmd(ops->ctx, cmd, out, outcap);
+     if (rc != 0 || (!strstr(out, "abort_marker=cleared") &&
+                     !strstr(out, "abort_marker=absent"))) {
+-        set_err(err, errlen, "zygisknext abort marker cleanup failed");
++        if (strstr(out, "abort_marker=restore-failed"))
++            set_err(err, errlen, "zygisknext module.prop restore failed; abort marker retained");
++        else
++            set_err(err, errlen, "zygisknext abort marker cleanup failed");
+         return -1;
+     }
+     return 0;

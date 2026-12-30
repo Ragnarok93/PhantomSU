@@ -20,6 +20,20 @@ internal enum class ModuleOrder {
     SIZE_DESC,
 }
 
+internal enum class ModuleStatusFilter {
+    ALL,
+    ENABLED,
+    DISABLED,
+    REMOVAL_PENDING,
+}
+
+internal fun ModuleInfo.matchesStatusFilter(filter: ModuleStatusFilter): Boolean = when (filter) {
+    ModuleStatusFilter.ALL -> true
+    ModuleStatusFilter.ENABLED -> enabled && !removePending
+    ModuleStatusFilter.DISABLED -> !enabled && !removePending
+    ModuleStatusFilter.REMOVAL_PENDING -> removePending
+}
+
 internal data class ModuleRow(val module: ModuleInfo, val detail: ModuleDetail?) {
     val title = detail?.name?.takeIf { it.isNotBlank() } ?: module.id
     val version = detail?.version?.takeIf { it.isNotBlank() } ?: module.version
@@ -30,12 +44,14 @@ internal fun moduleRows(
     details: Map<String, ModuleDetail>,
     query: String,
     order: ModuleOrder,
+    status: ModuleStatusFilter = ModuleStatusFilter.ALL,
 ): List<ModuleRow> {
     val needle = query.trim()
     val rows = modules.map { ModuleRow(it, details[it.id]) }.filter { row ->
-        needle.isEmpty() || listOf(
-            row.module.id, row.title, row.version, row.detail?.author, row.detail?.description,
-        ).any { it?.contains(needle, ignoreCase = true) == true }
+        row.module.matchesStatusFilter(status) &&
+            (needle.isEmpty() || listOf(
+                row.module.id, row.title, row.version, row.detail?.author, row.detail?.description,
+            ).any { it?.contains(needle, ignoreCase = true) == true })
     }
     val byName = compareBy<ModuleRow, String>(String.CASE_INSENSITIVE_ORDER) { it.title }
         .thenBy { it.module.id }
@@ -116,8 +132,8 @@ internal enum class SoftRestartState {
 }
 
 /**
- * Reports KernelSU-Next soft-restart readiness independently of Android userspace
- * or physical reboot. It never maps a missing capability to a full reboot.
+ * Reports module-service reload readiness independently of Android userspace
+ * restart or physical reboot. A missing capability never maps to a full reboot.
  */
 internal fun ManagerSnapshot.softRestartState(): SoftRestartState = when {
     service == ServiceState.SHIZUKU_UNAVAILABLE -> SoftRestartState.SHIZUKU_UNAVAILABLE

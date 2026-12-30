@@ -321,6 +321,58 @@ grep -q "^MODULE_SKIP zygisksu zygisknext-zygote-alive$" "$TMP/bh-skip.log" || b
 grep -q "SCRIPT_BEGIN .*zygisksu/emulated-soft-reboot.sh" "$TMP/bh-skip.log" && bad "case 13 Zygisk Next hook started"
 [ -e "$TMP/zn-hook-ran" ] && bad "case 13 Zygisk Next hook ran"
 
+# Case 14: boot_hook prepare migrates legacy 0737 module dirs to 0770 in an
+# isolated tree and preserves every file and nested permission.
+note "case 14: boot_hook prepare repairs legacy 0737 module directory modes"
+MIG="$TMP/migrate"
+rm -rf "$MIG"
+mkdir -p "$MIG/adb" "$MIG/db" "$MIG/pfd" "$MIG/modules/alpha/nested" "$MIG/modules/beta"
+printf 'id=alpha\nname=Alpha\n' > "$MIG/modules/alpha/module.prop"
+printf 'nested payload\n' > "$MIG/modules/alpha/nested/data.txt"
+printf 'id=beta\nname=Beta\n' > "$MIG/modules/beta/module.prop"
+chmod 0700 "$MIG/modules/alpha/nested"
+chmod 0737 "$MIG/modules/alpha" "$MIG/modules/beta"
+chmod 0755 "$MIG/modules"
+[ "$(stat -c %a "$MIG/modules/alpha")" = "737" ] || bad "case 14 fixture could not set legacy 0737 mode"
+sha256sum "$MIG/modules/alpha/module.prop" "$MIG/modules/alpha/nested/data.txt" \
+    "$MIG/modules/beta/module.prop" > "$MIG/before.sha"
+SRM_ADB_DIR="$MIG/adb" SRM_MODULES="$MIG/modules" SRM_DB="$MIG/db" SRM_PFD_DIR="$MIG/pfd" \
+SRM_HELPER="$MIG/no-helper" SRM_SU="$MIG/no-su" SRM_BUSYBOX="$MIG/no-busybox" \
+    bash "$ROOT/tools/boot_hook.sh" prepare >"$TMP/bh-migrate.log" 2>&1 || bad "case 14 boot_hook prepare failed"
+[ "$(stat -c %a "$MIG/modules/alpha")" = "770" ] || bad "case 14 alpha mode was not repaired to 770"
+[ "$(stat -c %a "$MIG/modules/beta")" = "770" ] || bad "case 14 beta mode was not repaired to 770"
+[ "$(stat -c %a "$MIG/modules/alpha/nested")" = "700" ] || bad "case 14 nested directory mode changed"
+sha256sum -c "$MIG/before.sha" >/dev/null 2>&1 || bad "case 14 migration changed file content"
+grep -q '^STAGE_END stage=prepare rc=0$' "$TMP/bh-migrate.log" || bad "case 14 prepare did not report success"
+
+# Case 15: a failed provider update leaves the installed module, its metadata,
+# its backup prop, its disable flag and its data untouched and removes staging.
+note "case 15: failed provider update keeps installed metadata and data"
+mkdir -p "$TMP/case15/modules"
+run_install "$TMP/case15/modules" "$TMP/zn-v1.zip" "$TMP/case15-v1.log"
+rc=$?
+[ "$rc" -eq 0 ] || bad "case 15 initial install failed (rc=$rc): $(tail -n 3 "$TMP/case15-v1.log")"
+dir="$TMP/case15/modules/zygisksu"
+printf 'provider user data\n' > "$dir/user-data.txt"
+touch "$dir/disable"
+sha256sum "$dir/module.prop" "$dir/module.prop.orig" "$dir/user-data.txt" > "$TMP/case15-before.sha"
+before_tree=$(cd "$dir" && find . -printf '%P %y\n' | sort)
+python3 - "$TMP/fail-update.zip" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("module.prop", "id=zygisksu\nname=Zygisk Next Inert Fixture\nversion=1.5.4-inert-fail\nversionCode=2\n")
+    z.writestr("customize.sh", "SKIPUNZIP=1\nunzip -o \"$ZIPFILE\" \"module.prop\" -d \"$MODPATH\" >&2\nprintf 'partial\\n' > \"$MODPATH/partial-new\"\nabort \"simulated provider update failure\"\n")
+PY
+run_install "$TMP/case15/modules" "$TMP/fail-update.zip" "$TMP/case15-fail.log"
+rc=$?
+[ "$rc" -ne 0 ] || bad "case 15 failed update unexpectedly succeeded"
+grep -q 'simulated provider update failure' "$TMP/case15-fail.log" || bad "case 15 failure message missing"
+[ -d "$dir" ] || bad "case 15 installed provider directory disappeared"
+sha256sum -c "$TMP/case15-before.sha" >/dev/null 2>&1 || bad "case 15 failed update changed installed provider files"
+[ "$(cd "$dir" && find . -printf '%P %y\n' | sort)" = "$before_tree" ] || bad "case 15 failed update changed the installed file tree"
+[ -e "$dir/partial-new" ] && bad "case 15 staged file leaked into installed provider"
+[ -e "$TMP/case15/modules/.staging-zygisksu" ] && bad "case 15 staging directory remained after failure"
+
 if [ "$fail" -eq 0 ]; then
     echo "module_install_test ok"
 else

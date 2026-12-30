@@ -661,6 +661,234 @@ static void test_module_metamodule_hooks(void) {
     if (system(cmd) != 0) { /* cleanup is best effort */ }
 }
 
+static void test_profiles(void) {
+    struct srm_root_profile p;
+    srm_root_profile_defaults(&p);
+    CHECK(p.uid == 0 && p.gid == 0 && p.groups_count == 1 && p.groups[0] == 0,
+          "default profile identity");
+    CHECK(p.caps == srm_caps_full(), "default profile caps");
+    CHECK(!strcmp(p.context, "u:r:su:s0"), "default profile context");
+    CHECK(p.namespaces == SRM_NS_INHERITED && p.flags == 0, "default profile ns/flags");
+    CHECK(srm_profile_key_valid("default") == 1 && srm_profile_key_valid("com.termux") == 1,
+          "profile keys valid");
+    CHECK(srm_profile_key_valid("shell") == 0 && srm_profile_key_valid("") == 0 &&
+              srm_profile_key_valid("a/b") == 0,
+          "invalid profile keys rejected");
+
+    char err[160] = {0};
+    CHECK(srm_root_profile_parse(&p,
+          "uid=2000;gid=2000;groups=3003,2000;caps=ff;ctx=u:r:su:s0;ns=individual;flags=no_new_privs",
+          err, sizeof(err)) == 0, "parse full profile spec");
+    CHECK(p.uid == 2000 && p.gid == 2000 && p.groups_count == 2 &&
+              p.groups[0] == 2000 && p.groups[1] == 3003,
+          "groups sorted");
+    CHECK(p.caps == 0xff && p.namespaces == SRM_NS_INDIVIDUAL &&
+              p.flags == SRM_PROFILE_FLAG_NO_NEW_PRIVS,
+          "profile caps/ns/flags parsed");
+    CHECK(srm_root_profile_parse(&p, "uid=1 gid=2 groups=- ns=global ctx=u:r:su:s0",
+                                 err, sizeof(err)) == 0 &&
+              p.groups_count == 0 && p.namespaces == SRM_NS_GLOBAL,
+          "space-separated spec and empty groups");
+    CHECK(srm_root_profile_parse(&p, "caps=full", err, sizeof(err)) == 0 &&
+              p.caps == srm_caps_full(),
+          "caps=full accepted");
+    CHECK(srm_root_profile_parse(&p, "uid=100000", err, sizeof(err)) != 0,
+          "uid out of range rejected");
+    CHECK(srm_root_profile_parse(&p, "gid=100000", err, sizeof(err)) != 0,
+          "gid out of range rejected");
+    CHECK(srm_root_profile_parse(&p, "groups=1,x", err, sizeof(err)) != 0,
+          "bad group rejected");
+    CHECK(srm_root_profile_parse(&p,
+          "groups=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32",
+          err, sizeof(err)) != 0, "too many groups rejected");
+    CHECK(srm_root_profile_parse(&p, "caps=10000000000000000", err, sizeof(err)) != 0,
+          "caps overflow rejected");
+    CHECK(srm_root_profile_parse(&p, "ctx=u:su", err, sizeof(err)) != 0,
+          "short context rejected");
+    CHECK(srm_root_profile_parse(&p, "ctx=u:r:bad ctx", err, sizeof(err)) != 0,
+          "context with space rejected");
+    CHECK(srm_root_profile_parse(&p, "ns=host", err, sizeof(err)) != 0,
+          "bad namespace rejected");
+    CHECK(srm_root_profile_parse(&p, "flags=2", err, sizeof(err)) != 0,
+          "unknown flag rejected");
+    CHECK(srm_root_profile_parse(&p, "other=1", err, sizeof(err)) != 0,
+          "unknown field rejected");
+
+    CHECK(srm_root_profile_parse(&p,
+          "uid=2000 gid=2000 groups=3003,2000 caps=ff ctx=u:r:su:s0 ns=individual flags=1",
+          err, sizeof(err)) == 0, "profile for line format");
+    char line[512];
+    CHECK(srm_profile_line("com.termux", &p, 1, line, sizeof(line)) == 0 &&
+              strstr(line, "com.termux custom=1 uid=2000 gid=2000 groups=2000,3003 ") &&
+              strstr(line, "caps=ff ctx=u:r:su:s0 ns=individual flags=1"),
+          "profile line format");
+
+    char path[256], badpath[256];
+    int pid = (int)getpid();
+    snprintf(path, sizeof(path), "/tmp/srm-test-profiles-%d.conf", pid);
+    snprintf(badpath, sizeof(badpath), "/tmp/srm-test-profiles-bad-%d.conf", pid);
+    unlink(path);
+    unlink(badpath);
+    struct srm_profiles ps;
+    srm_profiles_init(&ps);
+    CHECK(srm_profiles_load(&ps, path, err, sizeof(err)) == 0 && ps.count == 0,
+          "missing profile store loads empty");
+    struct srm_root_profile defp;
+    srm_root_profile_defaults(&defp);
+    defp.uid = 2000;
+    defp.gid = 2000;
+    defp.groups_count = 1;
+    defp.groups[0] = 2000;
+    defp.caps = 0xff;
+    CHECK(srm_profiles_set(&ps, "default", &defp) == 0, "set default profile");
+    struct srm_root_profile appp;
+    CHECK(srm_root_profile_parse(&appp,
+          "uid=0 gid=0 groups=0 caps=ff ctx=u:r:su:s0 ns=global flags=no_new_privs",
+          err, sizeof(err)) == 0, "parse app profile");
+    CHECK(srm_profiles_set(&ps, "com.termux", &appp) == 0, "set app profile");
+    CHECK(srm_profiles_save(&ps, path) == 0, "save profile store");
+    struct stat st;
+    CHECK(stat(path, &st) == 0 && (st.st_mode & 0777) == 0600, "profile store mode 0600");
+    struct srm_profiles q;
+    srm_profiles_init(&q);
+    CHECK(srm_profiles_load(&q, path, err, sizeof(err)) == 0 && q.count == 2,
+          "reload profile store");
+    struct srm_root_profile rp;
+    srm_profiles_resolve(&q, "com.termux", &rp);
+    CHECK(rp.namespaces == SRM_NS_GLOBAL &&
+              (rp.flags & SRM_PROFILE_FLAG_NO_NEW_PRIVS) && rp.caps == 0xff,
+          "profile reload value");
+    srm_profiles_resolve(&q, "com.unknown", &rp);
+    CHECK(rp.uid == 2000 && rp.gid == 2000, "unknown app falls back to stored default");
+    CHECK(srm_profiles_remove(&q, "com.termux") == 1, "remove app profile");
+    CHECK(srm_profiles_remove(&q, "com.termux") == 0, "remove missing profile");
+    srm_profiles_resolve(&q, "com.termux", &rp);
+    CHECK(rp.uid == 2000, "removed profile falls back to default");
+    srm_profiles_free(&q);
+    srm_profiles_free(&ps);
+    FILE *bf = fopen(badpath, "w");
+    if (bf) {
+        fputs("profile com.termux uid=2000;bad-field=1\n", bf);
+        fclose(bf);
+    }
+    srm_profiles_init(&q);
+    CHECK(srm_profiles_load(&q, badpath, err, sizeof(err)) != 0 && err[0],
+          "corrupt profile store rejected with error");
+    srm_profiles_free(&q);
+    unlink(path);
+    unlink(badpath);
+
+    struct srm_su_opts o;
+    srm_su_opts_init(&o);
+    CHECK(!strcmp(o.shell, "/system/bin/sh") && !o.identity && !o.login,
+          "su opts defaults");
+    o.identity = 1;
+    o.has_uid = 1;
+    o.uid = 0;
+    o.groups_count = 2;
+    o.groups[0] = 100;
+    o.groups[1] = 101;
+    o.has_context = 1;
+    snprintf(o.context, sizeof(o.context), "u:r:su:s0");
+    o.login = 1;
+    o.preserve_env = 1;
+    o.mount_master = 1;
+    o.no_new_privs = 1;
+    snprintf(o.shell, sizeof(o.shell), "/system/bin/sh");
+    char payload[2048];
+    const char *cmd_in = "printf '%s\\n' hi; echo line2";
+    CHECK(srm_su_encode_payload(&o, cmd_in, payload, sizeof(payload)) == 0,
+          "su payload encode");
+    struct srm_su_opts d;
+    const char *cmd_out = NULL;
+    CHECK(srm_su_decode_payload(payload, &d, &cmd_out) == 1 &&
+              !strcmp(cmd_out, cmd_in),
+          "su payload decode and command");
+    CHECK(d.identity && d.has_uid && d.uid == 0 && d.groups_count == 2 &&
+              d.groups[0] == 100 && d.groups[1] == 101 && d.has_context &&
+              d.login && d.preserve_env && d.mount_master && d.no_new_privs &&
+              !strcmp(d.context, "u:r:su:s0"),
+          "su payload fields roundtrip");
+    CHECK(srm_su_decode_payload("echo legacy", &d, &cmd_out) == 0,
+          "legacy command is not a su payload");
+    CHECK(srm_su_decode_payload("\x1eSRM_SU1\nidentity=1 uid=999999\nid", &d, &cmd_out) == -1,
+          "malformed su payload rejected");
+    struct srm_su_opts bad = o;
+    snprintf(bad.shell, sizeof(bad.shell), "/system/bin/sh -i");
+    CHECK(srm_su_opts_valid(&bad, err, sizeof(err)) != 0, "shell with whitespace rejected");
+    snprintf(bad.shell, sizeof(bad.shell), "/system/bin/sh");
+    snprintf(bad.context, sizeof(bad.context), "u:r:bad ctx");
+    CHECK(srm_su_opts_valid(&bad, err, sizeof(err)) != 0, "bad option context rejected");
+
+    /* Resolution precedence: profile first, explicit identity/overrides after. */
+    struct srm_profiles rps;
+    srm_profiles_init(&rps);
+    struct srm_root_profile base;
+    CHECK(srm_root_profile_parse(&base,
+          "uid=2000;gid=2000;groups=2000,3003;caps=ff;ctx=u:r:su:s0;ns=individual;flags=1",
+          err, sizeof(err)) == 0, "base resolve profile");
+    CHECK(srm_profiles_set(&rps, "com.termux", &base) == 0, "store resolve profile");
+    struct srm_su_opts noopts;
+    srm_su_opts_init(&noopts);
+    struct srm_su_exec ex;
+    srm_su_resolve(&rps, "com.termux", &noopts, 4242, &ex);
+    CHECK(ex.uid == 2000 && ex.gid == 2000 && ex.groups_count == 2 &&
+              ex.groups[0] == 2000 && ex.groups[1] == 3003 && ex.caps == 0xff &&
+              !strcmp(ex.context, "u:r:su:s0") && ex.namespaces == SRM_NS_INDIVIDUAL &&
+              (ex.flags & SRM_PROFILE_FLAG_NO_NEW_PRIVS) && ex.caller_pid == 4242 &&
+              !ex.login && !ex.preserve_env && !strcmp(ex.shell, "/system/bin/sh"),
+          "resolve uses app profile defaults");
+    struct srm_su_opts io;
+    srm_su_opts_init(&io);
+    io.identity = 1;
+    io.has_uid = 1;
+    io.uid = 0;
+    io.groups_count = 2;
+    io.groups[0] = 100;
+    io.groups[1] = 101;
+    srm_su_resolve(&rps, "com.termux", &io, 1, &ex);
+    CHECK(ex.uid == 0 && ex.gid == 100 && ex.groups_count == 2 &&
+              ex.groups[0] == 100 && ex.groups[1] == 101,
+          "identity: gid defaults to first supplementary group");
+    struct srm_su_opts go;
+    srm_su_opts_init(&go);
+    go.identity = 1;
+    go.has_gid = 1;
+    go.gid = 5;
+    srm_su_resolve(&rps, "com.termux", &go, 1, &ex);
+    CHECK(ex.uid == 2000 && ex.gid == 5 && ex.groups_count == 0,
+          "-g only: keeps profile uid, clears supplementary groups");
+    struct srm_su_opts ov;
+    srm_su_opts_init(&ov);
+    ov.login = 1;
+    ov.preserve_env = 1;
+    ov.mount_master = 1;
+    ov.no_new_privs = 1;
+    ov.has_context = 1;
+    snprintf(ov.context, sizeof(ov.context), "u:r:su:s0");
+    snprintf(ov.shell, sizeof(ov.shell), "/system/bin/sh");
+    srm_su_resolve(&rps, "com.termux", &ov, 0, &ex);
+    CHECK(ex.namespaces == SRM_NS_GLOBAL && ex.login && ex.preserve_env &&
+              (ex.flags & SRM_PROFILE_FLAG_NO_NEW_PRIVS),
+          "mount-master and flags override profile");
+    srm_su_resolve(&rps, "com.absent", &noopts, 0, &ex);
+    CHECK(ex.uid == 0 && ex.gid == 0 && ex.groups_count == 1 && ex.groups[0] == 0 &&
+              ex.caps == srm_caps_full() && ex.namespaces == SRM_NS_INHERITED &&
+              ex.flags == 0 && ex.caller_pid == 0,
+          "absent profile resolves to built-in default");
+    srm_profiles_free(&rps);
+
+    struct srm_request r;
+    const char *pline = "SRM1 00000000000000000000000000000000 2000 profile-set "
+                        "com.termux uid=2000;gid=2000;groups=2000\n";
+    CHECK(srm_request_parse(pline, &r) == 0 && !strcmp(r.op, "profile-set") &&
+              !strcmp(r.arg1, "com.termux") &&
+              !strcmp(r.cmd, "uid=2000;gid=2000;groups=2000"),
+          "profile-set payload parsed");
+    CHECK(srm_request_parse("SRM1 - 2000 profile-set com.termux\n", &r) != 0,
+          "profile-set without spec rejected");
+}
+
 int main(void) {
     test_token();
     test_policy();
@@ -673,6 +901,7 @@ int main(void) {
     test_module_install_parity();
     test_module_metamodule_hooks();
     test_proto();
+    test_profiles();
     printf("%s: %d checks, %d failures\n", failures ? "test_srm FAILED" : "test_srm ok",
            checks, failures);
     return failures ? 1 : 0;

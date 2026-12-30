@@ -22,6 +22,13 @@ internal const val MAX_REPOSITORY_REDIRECTS = 5
 private const val MAX_GITHUB_JSON_BYTES = 2L * 1024 * 1024
 internal const val MAX_REPOSITORY_TEXT_BYTES = 256L * 1024
 
+/** Bytes received for one active ZIP download; total is -1 when the server did not declare it. */
+internal data class DownloadProgress(val written: Long, val total: Long = -1L) {
+    /** Fraction in 0..1 when the size is known; null means indeterminate progress. */
+    val fraction: Float?
+        get() = total.takeIf { it > 0L }?.let { (written.toDouble() / it).coerceIn(0.0, 1.0).toFloat() }
+}
+
 internal data class GithubRepo(val owner: String, val repo: String) {
     val apiUrl: String get() = "https://api.github.com/repos/$owner/$repo/releases?per_page=1"
 }
@@ -139,42 +146,45 @@ internal class RepositoryDownloader(
         var current = startUrl
         var redirects = 0
         var text = ""
-        var done = false
-        while (!done) {
+        while (true) {
             currentCoroutineContext().ensureActive()
             val response = openResponse(URL(current.url), current.address)
-            try {
+            val next: ValidatedDownload? = withCancellableResponse(response) {
                 val status = response.status
                 if (status in 300..399) {
                     if (redirects >= maxRedirects) throw IllegalArgumentException("Too many download redirects.")
                     redirects++
-                    current = nextRedirect(current, response.location)
-                    continue
-                }
-                if (status != 200) throw IllegalArgumentException(httpError(status))
-                if (response.contentLength > maxBytes) throw IllegalArgumentException(tooLarge)
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(16 * 1024)
-                response.openBody().use { input ->
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        if (read == 0) continue
-                        if (output.size() + read > maxBytes) throw IllegalArgumentException(tooLarge)
-                        output.write(buffer, 0, read)
+                    nextRedirect(current, response.location)
+                } else {
+                    if (status != 200) throw IllegalArgumentException(httpError(status))
+                    if (response.contentLength > maxBytes) throw IllegalArgumentException(tooLarge)
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(16 * 1024)
+                    response.openBody().use { input ->
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            if (read == 0) continue
+                            if (output.size() + read > maxBytes) throw IllegalArgumentException(tooLarge)
+                            output.write(buffer, 0, read)
+                        }
                     }
+                    text = output.toString("UTF-8")
+                    null
                 }
-                text = output.toString("UTF-8")
-                done = true
-            } finally {
-                response.close()
             }
+            if (next == null) break
+            current = next
         }
         text
     }
 
-    suspend fun download(module: CatalogModule, directory: File): File {
+    suspend fun download(
+        module: CatalogModule,
+        directory: File,
+        onProgress: (DownloadProgress) -> Unit = {},
+    ): File {
         val url = resolveDownloadUrl(module)
             ?: throw IllegalArgumentException("No ZIP download is available for ${module.name}.")
         if (directory.exists() && !directory.isDirectory) {
@@ -185,61 +195,68 @@ internal class RepositoryDownloader(
         }
         val file = File.createTempFile("phantom-module-", ".zip", directory)
         return try {
-            downloadUrl(url, file)
+            downloadUrl(url, file, onProgress)
         } catch (failure: Throwable) {
             file.delete()
             throw failure
         }
     }
 
-    suspend fun downloadUrl(url: String, dest: File): File = withContext(Dispatchers.IO) {
+    suspend fun downloadUrl(
+        url: String,
+        dest: File,
+        onProgress: (DownloadProgress) -> Unit = {},
+    ): File = withContext(Dispatchers.IO) {
         var current = validateUrl(url)
         var redirects = 0
-        var done = false
-        while (!done) {
+        val limit = limitLabel(maxBytes)
+        while (true) {
             currentCoroutineContext().ensureActive()
             val response = openResponse(URL(current.url), current.address)
-            try {
+            val next: ValidatedDownload? = withCancellableResponse(response) {
                 val status = response.status
                 if (status in 300..399) {
                     if (redirects >= maxRedirects) throw IllegalArgumentException("Too many download redirects.")
                     redirects++
-                    current = nextRedirect(current, response.location)
-                    continue
-                }
-                if (status != 200) throw IllegalArgumentException("Download failed: HTTP $status.")
-                val limit = limitLabel(maxBytes)
-                if (response.contentLength > maxBytes) {
-                    throw IllegalArgumentException("Module ZIP exceeds the $limit limit.")
-                }
-                var written = false
-                try {
-                    FileOutputStream(dest).use { output ->
-                        response.openBody().use { input ->
-                            val buffer = ByteArray(16 * 1024)
-                            var total = 0L
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                if (read == 0) continue
-                                total += read
-                                if (total > maxBytes) {
-                                    throw IllegalArgumentException("Module ZIP exceeds the $limit limit.")
-                                }
-                                output.write(buffer, 0, read)
-                            }
-                            if (total == 0L) throw IllegalArgumentException("Downloaded ZIP is empty.")
-                        }
-                        written = true
+                    nextRedirect(current, response.location)
+                } else {
+                    if (status != 200) throw IllegalArgumentException("Download failed: HTTP $status.")
+                    if (response.contentLength > maxBytes) {
+                        throw IllegalArgumentException("Module ZIP exceeds the $limit limit.")
                     }
-                } finally {
-                    if (!written) dest.delete()
+                    val expectedBytes = response.contentLength.takeIf { it > 0L } ?: -1L
+                    onProgress(DownloadProgress(0L, expectedBytes))
+                    var completed = false
+                    try {
+                        FileOutputStream(dest).use { output ->
+                            response.openBody().use { input ->
+                                val buffer = ByteArray(16 * 1024)
+                                var received = 0L
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val read = input.read(buffer)
+                                    if (read < 0) break
+                                    if (read == 0) continue
+                                    received += read
+                                    if (received > maxBytes) {
+                                        throw IllegalArgumentException("Module ZIP exceeds the $limit limit.")
+                                    }
+                                    currentCoroutineContext().ensureActive()
+                                    output.write(buffer, 0, read)
+                                    onProgress(DownloadProgress(received, expectedBytes))
+                                }
+                                if (received == 0L) throw IllegalArgumentException("Downloaded ZIP is empty.")
+                            }
+                            completed = true
+                        }
+                    } finally {
+                        if (!completed) dest.delete()
+                    }
+                    null
                 }
-                done = true
-            } finally {
-                response.close()
             }
+            if (next == null) break
+            current = next
         }
         dest
     }

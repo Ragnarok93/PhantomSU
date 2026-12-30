@@ -389,6 +389,21 @@ internal fun BackupSettingsScreen(ioDispatcher: CoroutineDispatcher = Dispatcher
                             )
                         }
                     }
+                    val excluded = incoming.excludedRestoreSections()
+                    if (excluded.isNotEmpty()) {
+                        val names = excluded.map { section ->
+                            stringResource(
+                                if (section == BackupDocument.Section.AUTHORIZATIONS)
+                                    R.string.mgr_bak_section_authorizations
+                                else R.string.mgr_bak_section_modules,
+                            )
+                        }.joinToString(", ")
+                        Text(
+                            stringResource(R.string.mgr_bak_excluded_present, names),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text(stringResource(R.string.mgr_bak_select_sections), fontWeight = FontWeight.SemiBold)
                     SettingsBackup.SECTIONS.forEach { section ->
                         val label = when (section) {

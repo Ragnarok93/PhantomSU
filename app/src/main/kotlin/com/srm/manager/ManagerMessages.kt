@@ -24,6 +24,7 @@ sealed interface ManagerOperation {
     data class Jailbreak(val operation: JailbreakOperation) : ManagerOperation
     data class Zygisk(val start: Boolean) : ManagerOperation
     data object SoftRestart : ManagerOperation
+    data class Profile(val key: String, val reset: Boolean) : ManagerOperation
     data class Umount(val pkg: String) : ManagerOperation
     data class Mount(val pkg: String) : ManagerOperation
     data class Enable(val moduleId: String) : ManagerOperation

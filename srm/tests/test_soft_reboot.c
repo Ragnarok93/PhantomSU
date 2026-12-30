@@ -44,6 +44,7 @@ struct fake {
     char znext_mod[1024];
     int znext_abort_calls;
     int fail_znext_abort;
+    int real_znext_abort;
     int create_marker_on_service;
     int fail_stage_at;
     int fail_protect;
@@ -139,6 +140,16 @@ static int fake_root_cmd(void *ctx, const char *cmd, char *out, size_t cap) {
         char marker[1200], injecting[1200];
         snprintf(marker, sizeof(marker), "%s/.abort_msg", f->znext_rt);
         snprintf(injecting, sizeof(injecting), "%s/.injecting", f->znext_rt);
+        if (f->real_znext_abort) {
+            int had_marker = access(marker, F_OK) == 0;
+            int real_rc = system(cmd);
+            if (real_rc != 0 || access(marker, F_OK) == 0) {
+                snprintf(out, cap, "abort_marker=clear-failed\n");
+                return 3;
+            }
+            snprintf(out, cap, had_marker ? "abort_marker=cleared\n" : "abort_marker=absent\n");
+            return 0;
+        }
         if (access(marker, F_OK) != 0) {
             snprintf(out, cap, "abort_marker=absent\n");
             return 0;
@@ -442,6 +453,52 @@ int main(void) {
        "abort-marker cleanup runs again after the last reload stage");
     ok(f.nstages == 7 && f.removals == 1,
        "znext job still runs all reload stages and pending removals");
+
+    /* Execute the real Zygisk Next abort-cleanup shell command against an
+     * isolated temporary tree. No Android device or root is involved. */
+    char zsentinel[1024];
+    snprintf(zsentinel, sizeof(zsentinel), "%s/unrelated-data.txt", zdir);
+    write_file(zsentinel, "keep this provider data\n", 0644);
+    char zorig_before[512] = {0};
+    {
+        FILE *pf = fopen(zorig, "rb");
+        if (pf) { size_t n = fread(zorig_before, 1, sizeof(zorig_before) - 1, pf); zorig_before[n] = 0; fclose(pf); }
+    }
+    write_file(zprop, "id=zygisksu\nname=Zygisk Next\nversion=1.5.3 (880)\nversionCode=880\n"
+                      "description=[User requested to exit!]\n", 0644);
+    write_file(zmark, "exit requested\n", 0644);
+    write_file(zinj, "", 0644);
+    memset(&f, 0, sizeof(f));
+    snprintf(f.znext_rt, sizeof(f.znext_rt), "%s", zrt);
+    snprintf(f.znext_mod, sizeof(f.znext_mod), "%s", zdir);
+    f.real_znext_abort = 1;
+    res.ok = 0; err[0] = 0;
+    ok(srm_sr_run(&cfg, &ops, &res) == 0 && res.ok,
+       "real abort-cleanup command succeeds in the isolated fixture");
+    ok(access(zmark, F_OK) != 0 && access(zinj, F_OK) != 0,
+       "real abort-cleanup command removes the marker and injecting flag");
+    {
+        char prop[512] = {0};
+        FILE *pf = fopen(zprop, "rb");
+        if (pf) { size_t n = fread(prop, 1, sizeof(prop) - 1, pf); prop[n] = 0; fclose(pf); }
+        ok(strstr(prop, "description=Original.") != NULL &&
+           strstr(prop, "User requested to exit") == NULL,
+           "real abort-cleanup command restores module.prop from module.prop.orig");
+    }
+    {
+        char prop[512] = {0};
+        FILE *pf = fopen(zorig, "rb");
+        if (pf) { size_t n = fread(prop, 1, sizeof(prop) - 1, pf); prop[n] = 0; fclose(pf); }
+        ok(strcmp(prop, zorig_before) == 0,
+           "real abort-cleanup command keeps module.prop.orig unchanged");
+    }
+    {
+        char sentinel[64] = {0};
+        FILE *pf = fopen(zsentinel, "rb");
+        if (pf) { size_t n = fread(sentinel, 1, sizeof(sentinel) - 1, pf); sentinel[n] = 0; fclose(pf); }
+        ok(strcmp(sentinel, "keep this provider data\n") == 0,
+           "real abort-cleanup command preserves unrelated provider files");
+    }
 
     /* A missing marker is a no-op, not a failure. */
     memset(&f, 0, sizeof(f));

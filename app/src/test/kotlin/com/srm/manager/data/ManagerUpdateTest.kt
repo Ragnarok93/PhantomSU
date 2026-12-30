@@ -5,7 +5,13 @@ import java.net.InetAddress
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -196,5 +202,100 @@ class ManagerUpdateTest {
         }
         assertTrue(opened)
         assertTrue(temp.root.listFiles().orEmpty().isEmpty())
+    }
+
+    private class StalledBodyInputStream : java.io.InputStream() {
+        val started = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        private val release = CountDownLatch(1)
+        private var first = true
+
+        override fun read(): Int = error("bulk read expected")
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (first) {
+                first = false
+                buffer[offset] = 1
+                return 1
+            }
+            started.countDown()
+            release.await()
+            throw java.io.IOException("closed")
+        }
+
+        override fun close() {
+            closed.countDown()
+            release.countDown()
+        }
+
+        fun release() = release.countDown()
+    }
+
+    @Test
+    fun cancelledUpdateDownloadClosesStalledReadAndRemovesPartialFile() = runBlocking {
+        val bytes = ByteArray(4096) { 1 }
+        val asset = ReleaseAsset(
+            "PhantomSU-arm64-v8a-release.apk",
+            "https://github.com/Ragnarok93/PhantomSU/releases/download/v0.2/PhantomSU-arm64-v8a-release.apk",
+            bytes.size.toLong(),
+            "sha256:" + sha256(bytes),
+        )
+        val body = StalledBodyInputStream()
+        val downloader = UpdateDownloader(
+            resolveHost = { listOf(publicAddress) },
+            openResponse = { _, _ -> DownloadResponse(200, contentLength = -1, body = body) },
+        )
+        val result = CompletableDeferred<Result<File>>()
+        val job = launch(Dispatchers.Default) {
+            result.complete(runCatching { downloader.download(asset, temp.root) })
+        }
+        try {
+            assertTrue("Read did not stall", body.started.await(5, TimeUnit.SECONDS))
+            job.cancel()
+            val finished = withTimeoutOrNull(1_500) {
+                job.join()
+                true
+            } == true
+            assertTrue("Cancel waited for the stalled read", finished)
+            assertTrue("Response body was not closed on cancel", body.closed.await(1, TimeUnit.SECONDS))
+            val failure = result.await().exceptionOrNull()
+            assertTrue("Expected cancellation, got $failure", failure is CancellationException)
+            assertTrue("Partial update file left after cancel", temp.root.listFiles().orEmpty().isEmpty())
+        } finally {
+            body.release()
+            withTimeoutOrNull(1_000) { job.join() }
+        }
+    }
+
+    @Test
+    fun cancelledUpdateFetchClosesStalledRead() = runBlocking {
+        val body = StalledBodyInputStream()
+        val result = CompletableDeferred<Result<String>>()
+        val job = launch(Dispatchers.Default) {
+            result.complete(runCatching {
+                UpdateChecker.fetch(
+                    UpdateChecker.DEFAULT_URL,
+                    resolveHost = { listOf(publicAddress) },
+                    openResponse = { _, _, _, _ ->
+                        DownloadResponse(200, contentLength = -1, body = body)
+                    },
+                )
+            })
+        }
+        try {
+            assertTrue("Read did not stall", body.started.await(5, TimeUnit.SECONDS))
+            job.cancel()
+            val finished = withTimeoutOrNull(1_500) {
+                job.join()
+                true
+            } == true
+            assertTrue("Cancel waited for the stalled read", finished)
+            assertTrue("Response body was not closed on cancel", body.closed.await(1, TimeUnit.SECONDS))
+            val failure = result.await().exceptionOrNull()
+            assertTrue("Expected cancellation, got $failure", failure is CancellationException)
+        } finally {
+            body.release()
+            withTimeoutOrNull(1_000) { job.join() }
+        }
     }
 }

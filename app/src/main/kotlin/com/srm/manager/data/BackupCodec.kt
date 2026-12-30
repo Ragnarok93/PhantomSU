@@ -107,11 +107,15 @@ internal data class BackupDocument(
             changes += "Repository sources differ (${current.sources.size} -> ${sources.size})"
         }
         if (templates != current.templates) changes += "Permission templates differ (${current.templates.size} -> ${templates.size})"
-        if (authorizations != current.authorizations) {
-            changes += "Authorization records differ (${current.authorizations.size} -> ${authorizations.size})"
-        }
-        if (modules != current.modules) changes += "Module inventory differs (${current.modules.size} -> ${modules.size})"
+        // Authorization records and module inventory are never restored, so
+        // they must not appear as review differences the user cannot select.
         return changes
+    }
+
+    /** Sections present in this backup that restore never applies. */
+    fun excludedRestoreSections(): List<Section> = buildList {
+        if (authorizations.isNotEmpty()) add(Section.AUTHORIZATIONS)
+        if (modules.isNotEmpty()) add(Section.MODULES)
     }
 
     /** Returns a document with only the selected sections taken from [incoming]. */

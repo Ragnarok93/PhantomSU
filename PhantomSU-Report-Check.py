@@ -92,7 +92,7 @@ PASS30_SUITES = {
         "shortChineseWindowKeepsUnlockReachableAndAnnouncesError",
     ),
 }
-REQUIRED_SUITES = {
+PASS34_SUITES = {
     **PASS30_SUITES,
     "com.ghostlock.app.ui.ManagerLockGateTest": (
         *PASS30_SUITES["com.ghostlock.app.ui.ManagerLockGateTest"],
@@ -110,6 +110,114 @@ REQUIRED_SUITES = {
         "rotationRequiresAuthenticationAgainAndKeepsProtectedContentAbsent",
     ),
 }
+# Pass 37 requires representative tests for audit export, module updates, risk feedback and
+# launcher navigation in addition to the preserved 56-method pass-34 requirement set.
+REQUIRED_SUITES = {
+    **PASS34_SUITES,
+    "com.srm.manager.ui.AuditExportTest": (
+        "textAndJsonSaveAndShareMatchFilteredEvents",
+    ),
+    "com.srm.manager.data.ModuleUpdateTest": (
+        "checkResultDistinguishesUpToDateMalformedTransportAndMetadata",
+        "downloadReportsByteProgressForKnownAndUnknownSizes",
+        "interruptedOrCancelledDownloadRemovesPartialFile",
+    ),
+    "com.srm.manager.data.PackageReviewTest": (
+        "misleadingVersionNamesNeverTurnEqualOrOlderArchivesIntoUpgrades",
+        "missingNumericCodesStayUnknownForRemoteUpdates",
+        "remoteUpdateUsesOwnProvenanceAndBlocksIdOrCodeConflicts",
+    ),
+    "com.srm.manager.data.RiskFeedbackTest": (
+        "classifiesBlockedExpiredFailedAndCompleteOutcomes",
+        "parsesProtectionStatusAndNeverDefaultsToEnabledWhenUnknown",
+        "singleUpdateHandoffConsumesOnlyOnceAcrossRepeatedTaps",
+    ),
+    "com.ghostlock.app.ui.LauncherNavigationTest": (
+        "staticShortcutActionsMatchUpstreamAndSelectOnlyPages",
+    ),
+    "com.srm.manager.ui.DynamicShortcutPlanTest": (
+        "launcherCapacityReservesStaticShortcutsAndRetiresStaleManagedEntries",
+        "onlyEligibleEnabledModulesWithWebuiArePublished",
+    ),
+    # Pass 38 independent Manager tests: risk prompt state/UI/lifecycle, launcher delivery,
+    # update review cleanup, shortcuts, recovery/provider UI and power-menu review.
+    "com.srm.manager.data.RiskPromptTrackerTest": (
+        "firstFrameAt1200ShowsAtMost3800RemainingAndClosesWindowAtDeadline",
+        "eventAtOrAfterDeadlineClosesWindowAndOutcomeStaysUnknownUntilValidResult",
+        "confirmedAt4900DeliveredAt5400PreservesOnTimeConfirmationAndRealCompletion",
+        "confirmationBoundaryAccepts4999AndClosesWindowAt5000And5001",
+        "twoQueuedItemsAndDelayedFirstEventNeverTransferResultReasonOrCountdown",
+        "renderGraceSimulationCapsExtensionAndNeverAppliesWithoutFrame",
+    ),
+    "com.srm.manager.ui.RiskStatusPromptComposeTest": (
+        "firstFrameAt1200ShowsAtMost3800ThenClosedWindowAndFinalExpiry",
+        "eventAtOrAfterDeadlineShowsClosedWindowWithNoPromptOrRestartedTimer",
+        "lateConfirmationAt4900DeliveredAt5400ShowsRecordedThenEstablishedCompletion",
+        "twoQueuedItemsAndDelayedFirstEventShowOnlyActiveItemWithOwnReasonAndCountdown",
+        "blockedItemShowsItemAndReasonWithoutConfirmationControl",
+    ),
+    "com.srm.manager.ui.RiskPromptLifecycleTest": (
+        "backgroundingStopsReadsAndUpdatesThenReturnUsesOriginalDeadlineWithoutReplay",
+        "rotationRecreationAndProcessRestartKeepOriginalDeadlineWithoutReplay",
+    ),
+    "com.srm.manager.ui.ModuleUpdateReviewTest": (
+        "remoteReviewShowsOriginAndKnownUpgradeThenConfirmsOneHandoffAndCleansArchive",
+        "doubleTapConfirmHandsOffOnceAndCleansArchive",
+        "mismatchedAndOlderArchiveCodesAreBlockedWithZeroHandoffs",
+        "cancelledDownloadLeavesNoReviewHandoffOrTemporaryArchive",
+        "recreationBeforeConfirmDeletesPendingArchiveAndNeverReopensReview",
+    ),
+    "com.srm.manager.ui.DynamicShortcutServiceTest": (
+        "unavailableLauncherServiceIsANoOpAndDoesNotRetireEntries",
+        "capacityBelowAndAtThreeSlotsPublishesNothingAndPreservesUserPins",
+    ),
+    "com.ghostlock.app.ui.MainActivityLauncherTest": (
+        "mergedManifestAndThreeStaticShortcutsTargetMainActivityWithExactPages",
+        "allThreeStaticDestinationsUnlockToExactPageWithNoProtectedContentBeforeUnlock",
+        "onNewIntentNavigatesOnceDuplicatesAreIdempotentAndBackReturnsHome",
+    ),
+    "com.srm.manager.data.PermissionTemplateBackupTest": (
+        "backupPreviewOmitsSectionsThatAreNeverRestored",
+        "templateRejectsDenyCombinedWithAnyAllowMode",
+    ),
+    "com.srm.manager.data.RepositoryInstallTest": (
+        "downloadReportsIndeterminateProgressWhenSizeIsUnknown",
+    ),
+    "com.srm.manager.ui.ManagerPresentationTest": (
+        "lifecycleFilterSeparatesStatesAndCombinesWithSearch",
+    ),
+    "com.srm.manager.ui.WebUiHistoryTest": (
+        "backStepsThroughVisitedPagesThenClosesAtRoot",
+        "duplicateReloadAndBranchingKeepBrowserHistorySemantics",
+    ),
+    "com.srm.manager.ui.ManagerRecoveryProviderUiTest": (
+        "managerAppRecoversInterruptedJournalOnceAndKeepsPreviousSettings",
+        "corruptJournalShowsAccurateEnglishErrorAtLargeFontWithoutAutoRetry",
+        "providerStatusShowsDisconnectedStaleAndUnavailableValuesFromFakeSnapshots",
+        "diagnosticsScreenShowsDisconnectedServiceAndStaleProviderWithFakeState",
+    ),
+    # Pass 49 independent Manager tests: WebUI download policy/dialog, persisted
+    # module lifecycle filter, feature-availability classification and reload wording.
+    "com.srm.manager.data.WebUiDownloadTest": (
+        "policyAcceptsOnlyTrustedLocalOrigin",
+        "validateFilenameRejectsEmptyLongUnsafeAndReservedNames",
+        "transferCopiesAndReportsIndeterminateThenDeterminateProgress",
+        "transferCleansTempWhenSavingIsCancelled",
+    ),
+    "com.srm.manager.ui.WebUiDownloadDialogTest": (
+        "confirmationValidatesNameBeforeAndroidPicker",
+        "progressDialogShowsIndeterminateThenDeterminateProgressAndCancels",
+    ),
+    "com.srm.manager.ui.ModuleViewStoreTest": (
+        "statusFilterPersistsInPrivateModuleViewPreferences",
+    ),
+    "com.srm.manager.data.FeatureAvailabilityTest": (
+        "classifiesSupportedAndUnsupportedCapabilitiesExplicitly",
+    ),
+    "com.srm.manager.ui.LocalizationTest": (
+        "restartTerminologyDoesNotSaySoftRestartOrKernelSuNext",
+    ),
+}
 
 
 def method_map(suites):
@@ -124,7 +232,8 @@ def method_map(suites):
 
 REQUIRED_METHODS = method_map(REQUIRED_SUITES)
 PROFILES = {
-    "current": (403, 62, REQUIRED_METHODS),
+    "current": (538, 81, REQUIRED_METHODS),
+    "pass34": (403, 62, method_map(PASS34_SUITES)),
     "pass30": (393, 61, method_map(PASS30_SUITES)),
     "pass29": (388, 60, method_map(PASS29_SUITES)),
     "pass27": (378, 59, method_map(PASS27_SUITES)),

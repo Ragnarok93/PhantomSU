@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="superuser_shortcut"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/mgr_host_page_superuser"
+        android:shortcutLongLabel="@string/mgr_host_page_superuser">
+        <intent
+            android:action="ACTION_SUPERUSER"
+            android:targetPackage="com.phantomsu.app"
+            android:targetClass="com.ghostlock.app.ui.MainActivity" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="modules_shortcut"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/mgr_host_page_modules"
+        android:shortcutLongLabel="@string/mgr_host_page_modules">
+        <intent
+            android:action="ACTION_MODULES"
+            android:targetPackage="com.phantomsu.app"
+            android:targetClass="com.ghostlock.app.ui.MainActivity" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="settings_shortcut"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/mgr_host_page_settings"
+        android:shortcutLongLabel="@string/mgr_host_page_settings">
+        <intent
+            android:action="ACTION_SETTINGS"
+            android:targetPackage="com.phantomsu.app"
+            android:targetClass="com.ghostlock.app.ui.MainActivity" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

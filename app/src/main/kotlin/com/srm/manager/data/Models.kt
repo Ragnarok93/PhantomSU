@@ -51,6 +51,8 @@ data class ManagerSnapshot(
     val modules: List<ModuleInfo> = emptyList(),
     val moduleError: String? = null,
     val policy: List<PolicyRule> = emptyList(),
+    /** Userspace root profiles from `srm profile list` (default plus per-app). */
+    val profiles: List<RootProfile> = emptyList(),
     val audit: List<AuditEntry> = emptyList(),
     /** Rows from `srm pending`: a client is waiting for an answer right now. */
     val requests: List<PendingRequest> = emptyList(),
@@ -61,7 +63,7 @@ data class ManagerSnapshot(
     val jailbreak: JailbreakState = JailbreakState(),
     /** Real Zygisk provider/injection state, probed through srmd and `srm su`. */
     val zygisk: ZygiskState = ZygiskState(),
-    /** Scoped PhantomSU soft-restart job status from `srm soft-reboot status`. */
+    /** Scoped module-service reload job status from `srm soft-reboot status`. */
     val softRestart: SoftRestartStatus = SoftRestartStatus(),
     val bpfDiag: BpfDiagState = BpfDiagState(),
     val kernel: KernelInventory = KernelInventory(),
@@ -73,6 +75,12 @@ data class ManagerSnapshot(
     val startNote: String? = null,
     val refreshedAt: String = "",
 ) {
+    /** Resolves a custom profile for [key], falling back to the default profile. */
+    fun profileFor(key: String): RootProfile {
+        val fallback = profiles.firstOrNull { it.key == "default" } ?: RootProfile()
+        if (key == "default") return fallback
+        return profiles.firstOrNull { it.key == key } ?: fallback.copy(key = key, custom = false)
+    }
     /** Denied `auth` attempts from the audit log that have no rule yet. */
     val refused: List<AccessRequest> get() = SrmFormat.pendingRequests(audit, policy)
     val authorized: List<PolicyRule> get() = policy.filter { it.allow }

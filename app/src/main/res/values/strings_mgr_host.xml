@@ -15,7 +15,6 @@
     <string name="mgr_host_page_backup">Backup and restore</string>
     <string name="mgr_host_page_templates">Permission templates</string>
     <string name="mgr_host_back">Back</string>
-    <string name="mgr_host_cancel">Cancel</string>
     <string name="mgr_host_repositories_device_only">Repositories are available on the SM-G986U1 with kernel 4.19.113-27095354.</string>
 
     <string name="mgr_host_settings_appearance">Appearance</string>
@@ -112,18 +111,6 @@
     <string name="mgr_host_copy_logs">Copy logs</string>
     <string name="mgr_host_auto_scroll">Auto-scroll</string>
     <string name="mgr_host_logs_placeholder">Logs will appear here after an operation.</string>
-
-    <string name="mgr_host_power_menu">Power menu</string>
-    <string name="mgr_host_power_operation_wait">Wait for the current operation to finish.</string>
-    <string name="mgr_host_power_userspace_unsupported">Unavailable: Android reports that userspace reboot is not supported on this device.</string>
-    <string name="mgr_host_power_reboot_permission">Unavailable: Android userspace reboot requires a privileged system app. PhantomSU is not installed as a system app and does not request the REBOOT permission.</string>
-    <string name="mgr_host_userspace_reboot">Android userspace reboot</string>
-    <string name="mgr_host_userspace_reboot_available">Available. Restarting Android userspace closes all apps and ends the current root session. Unsaved work is lost.</string>
-    <string name="mgr_host_soft_restart_unavailable">KernelSU-Next emulated soft restart: Available in Manager under Diagnostics. It restarts PhantomSU modules and module services only. No full reboot is offered as a substitute.</string>
-    <string name="mgr_host_restarting">Restarting…</string>
-    <string name="mgr_host_restart_userspace">Restart Android userspace</string>
-    <string name="mgr_host_restart_returned">Android returned without restarting. The session may still be active.</string>
-    <string name="mgr_host_restart_rejected">Android rejected the restart.</string>
 
     <string name="mgr_lock_title">PhantomSU is locked</string>
     <string name="mgr_lock_unlock_biometric">Unlock with your device credential or biometric.</string>

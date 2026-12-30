@@ -105,55 +105,55 @@ internal class UpdateDownloader(
         try {
             var current = validateUrl(asset.url)
             var redirects = 0
-            var done = false
             val digest = MessageDigest.getInstance("SHA-256")
-            while (!done) {
+            while (true) {
                 currentCoroutineContext().ensureActive()
                 val response = openResponse(URL(current.url), current.address)
-                try {
+                val next: ValidatedDownload? = withCancellableResponse(response) {
                     val status = response.status
                     if (status in 300..399) {
                         if (redirects >= maxRedirects) throw IllegalArgumentException("Too many download redirects.")
                         redirects++
-                        current = nextRedirect(current, response.location)
-                        continue
-                    }
-                    if (status != 200) throw IllegalArgumentException("Download failed: HTTP $status.")
-                    if (response.contentLength > maxBytes || response.contentLength > asset.size) {
-                        throw IllegalArgumentException("Downloaded APK is larger than the release metadata.")
-                    }
-                    var written = false
-                    try {
-                        FileOutputStream(dest).use { output ->
-                            response.openBody().use { input ->
-                                val buffer = ByteArray(32 * 1024)
-                                var total = 0L
-                                while (true) {
-                                    currentCoroutineContext().ensureActive()
-                                    val read = input.read(buffer)
-                                    if (read < 0) break
-                                    if (read == 0) continue
-                                    total += read
-                                    if (total > maxBytes || total > asset.size) {
-                                        throw IllegalArgumentException("Downloaded APK is larger than the release metadata.")
-                                    }
-                                    output.write(buffer, 0, read)
-                                    digest.update(buffer, 0, read)
-                                    onProgress(total, asset.size)
-                                }
-                                if (total != asset.size) {
-                                    throw IllegalArgumentException("Downloaded APK size does not match the release metadata.")
-                                }
-                            }
-                            written = true
+                        nextRedirect(current, response.location)
+                    } else {
+                        if (status != 200) throw IllegalArgumentException("Download failed: HTTP $status.")
+                        if (response.contentLength > maxBytes || response.contentLength > asset.size) {
+                            throw IllegalArgumentException("Downloaded APK is larger than the release metadata.")
                         }
-                    } finally {
-                        if (!written) dest.delete()
+                        var written = false
+                        try {
+                            FileOutputStream(dest).use { output ->
+                                response.openBody().use { input ->
+                                    val buffer = ByteArray(32 * 1024)
+                                    var total = 0L
+                                    while (true) {
+                                        currentCoroutineContext().ensureActive()
+                                        val read = input.read(buffer)
+                                        if (read < 0) break
+                                        if (read == 0) continue
+                                        total += read
+                                        if (total > maxBytes || total > asset.size) {
+                                            throw IllegalArgumentException("Downloaded APK is larger than the release metadata.")
+                                        }
+                                        currentCoroutineContext().ensureActive()
+                                        output.write(buffer, 0, read)
+                                        digest.update(buffer, 0, read)
+                                        onProgress(total, asset.size)
+                                    }
+                                    if (total != asset.size) {
+                                        throw IllegalArgumentException("Downloaded APK size does not match the release metadata.")
+                                    }
+                                }
+                                written = true
+                            }
+                        } finally {
+                            if (!written) dest.delete()
+                        }
+                        null
                     }
-                    done = true
-                } finally {
-                    response.close()
                 }
+                if (next == null) break
+                current = next
             }
             val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
             if (!updateDigestMatches(actual, asset.digest)) {

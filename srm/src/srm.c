@@ -161,6 +161,23 @@ static int rpc_read(struct conn *c, char *resp, size_t cap) {
     return 0;
 }
 
+/* profile-set carries a free-form key=value spec after the key; no trailing
+ * S/P tokens are appended so the daemon reads the rest of the line as spec. */
+static int rpc_profile_set(struct conn *c, const char *key, const char *spec,
+                           char *resp, size_t cap) {
+    if (!key || !*key || !spec || !*spec) return -1;
+    if (strchr(key, ' ') || strchr(key, '\n') || strchr(spec, '\n') ||
+        strchr(spec, '\r'))
+        return -1;
+    char line[SRM_MAX_LINE];
+    int n = snprintf(line, sizeof(line), "%s %s %u profile-set %s %s\n",
+                     SRM_PROTO_VERSION, c->token[0] ? c->token : "-",
+                     (unsigned)c->as_uid, key, spec);
+    if (n <= 0 || (size_t)n >= sizeof(line)) return -1;
+    if (send(c->fd, line, (size_t)n, 0) != n) return -1;
+    return rpc_read(c, resp, cap);
+}
+
 /* Ends the session this one `su` opened. The command already returned, so the
  * session has no work left; leaving it to the TTL made every su add a live
  * session to the daemon. A fresh connection is used because the shell reply may
@@ -248,8 +265,9 @@ static int cmd_su(struct conn *c, int argc, char **argv) {
     if (connect_daemon(c) != 0) return die_connect(c);
 
     char line[SRM_MAX_LINE];
-    int n = snprintf(line, sizeof(line), "%s %s %u shell %u __B64__ %s\n", SRM_PROTO_VERSION,
-                     c->token[0] ? c->token : "-", (unsigned)c->as_uid, session, b64);
+    int n = snprintf(line, sizeof(line), "%s %s %u shell %u __B64__ %s P%d\n", SRM_PROTO_VERSION,
+                     c->token[0] ? c->token : "-", (unsigned)c->as_uid, session, b64,
+                     (int)getpid());
     if (n <= 0 || (size_t)n >= sizeof(line)) {
         fprintf(stderr, "srm: command too long for the request line (%zu bytes)\n", strlen(command));
         end_session(c, session);
@@ -386,6 +404,7 @@ int main(int argc, char **argv) {
                 "            version|\n"
                 "            bpf-diag [start|stop|status]|\n"
                 "            soft-reboot [status|dry-run]|\n"
+                "            profile [list|show KEY|set KEY SPEC|reset KEY]|\n"
                 "            su [-c CMD]>\n"
                 "env: SRM_DB (default %s), SRM_PKG (package name for su)\n",
                 SRM_DEFAULT_DB);
@@ -417,6 +436,32 @@ int main(int argc, char **argv) {
         rc = rpc(&c, "mount-probe", NULL, NULL, resp, sizeof(resp));
     else if (!strcmp(cmd, "selinux"))
         rc = rpc(&c, "selinux", argc >= 3 ? argv[2] : "get", NULL, resp, sizeof(resp));
+    else if (!strcmp(cmd, "profile")) {
+        const char *act = argc >= 3 ? argv[2] : "list";
+        if (!strcmp(act, "list")) {
+            rc = rpc(&c, "profile-list", NULL, NULL, resp, sizeof(resp));
+        } else if (!strcmp(act, "show") && argc >= 4) {
+            rc = rpc(&c, "profile-get", argv[3], NULL, resp, sizeof(resp));
+        } else if (!strcmp(act, "reset") && argc >= 4) {
+            rc = rpc(&c, "profile-reset", argv[3], NULL, resp, sizeof(resp));
+        } else if (!strcmp(act, "set") && argc >= 5) {
+            char spec[1024] = {0};
+            size_t off = 0;
+            for (int i = 4; i < argc; i++) {
+                int m = snprintf(spec + off, sizeof(spec) - off, "%s%s",
+                                 i > 4 ? ";" : "", argv[i]);
+                if (m < 0 || (size_t)m >= sizeof(spec) - off) {
+                    fprintf(stderr, "srm: profile specification too long\n");
+                    return 2;
+                }
+                off += (size_t)m;
+            }
+            if (off == 0) return die("usage: srm profile set KEY SPEC");
+            rc = rpc_profile_set(&c, argv[3], spec, resp, sizeof(resp));
+        } else {
+            return die("usage: srm profile list|show KEY|set KEY SPEC|reset KEY");
+        }
+    }
     else if (!strcmp(cmd, "jailbreak")) {
         const char *act = "status";
         int allow_shell = 0;

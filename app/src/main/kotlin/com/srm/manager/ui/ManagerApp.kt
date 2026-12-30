@@ -94,6 +94,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -137,6 +138,7 @@ import com.ghostlock.app.R
 import com.ghostlock.app.data.AppearancePreferences
 import com.ghostlock.app.ui.PhantomGroup
 import com.srm.manager.data.DiagnosticsArchive
+import com.srm.manager.data.DownloadProgress
 import com.srm.manager.data.ManagerUpdateInstaller
 import com.srm.manager.data.UpdateChecker
 import com.srm.manager.data.UpdateDownloader
@@ -158,8 +160,11 @@ import com.srm.manager.UiState
 import com.srm.manager.data.ManagerSnapshot
 import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.ModuleInfo
+import com.srm.manager.data.ModuleUpdateCheckResult
 import com.srm.manager.data.ModuleUpdateClient
 import com.srm.manager.data.ModuleUpdateInfo
+import com.srm.manager.data.RiskProtectionState
+import com.srm.manager.data.SingleUpdateHandoff
 import com.srm.manager.data.PackageProvenance
 import com.srm.manager.data.PackageProvenanceKind
 import com.srm.manager.data.reviewModulePackage
@@ -168,9 +173,18 @@ import com.srm.manager.data.NavigationAction
 import com.srm.manager.data.PackageReview
 import com.srm.manager.data.prepareLocalPackageReview
 import com.srm.manager.data.PhantomWebroot
+import com.srm.manager.data.WEBUI_DOWNLOAD_MIME
+import com.srm.manager.data.WebUiDownloadPhase
+import com.srm.manager.data.WebUiDownloadPolicy
+import com.srm.manager.data.WebUiDownloadProgress
+import com.srm.manager.data.WebUiDownloadRequest
+import com.srm.manager.data.WebUiDownloadSource
+import com.srm.manager.data.transferWebUiDownload
 import com.srm.manager.data.LocalPackageError
 import com.srm.manager.data.LocalPackageException
 import com.srm.manager.data.PolicyRule
+import com.srm.manager.data.RootProfile
+import com.srm.manager.data.RootProfileNamespace
 import com.srm.manager.data.ServiceState
 import com.srm.manager.data.SessionInfo
 import com.srm.manager.data.UpdateState
@@ -182,6 +196,7 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -563,7 +578,7 @@ private fun DeviceControls(state: UiState, controller: ManagerController) {
         }
     }
     Spacer(Modifier.height(12.dp))
-    /* Scoped PhantomSU soft restart: module state and services only. Android,
+    /* Reload module services: module state and services only. Android,
      * zygote, system_server and the root session are not restarted. */
     val softState = snapshot.softRestartState()
     var confirmSoftRestart by remember { mutableStateOf(false) }
@@ -701,7 +716,7 @@ private fun DeviceControls(state: UiState, controller: ManagerController) {
 }
 
 @Composable
-private fun ProviderStatus(snapshot: ManagerSnapshot, detailed: Boolean = false) {
+internal fun ProviderStatus(snapshot: ManagerSnapshot, detailed: Boolean = false) {
     val zygisk = snapshot.zygisk
     val colors = MaterialTheme.colorScheme
     val tone = when {
@@ -897,6 +912,7 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     var picking by rememberSaveable { mutableStateOf(false) }
     var detailRule by remember { mutableStateOf<PolicyRule?>(null) }
     var reviewConsent by remember { mutableStateOf<PendingConsent?>(null) }
+    var profileEditorKey by remember { mutableStateOf<String?>(null) }
     val navigate = LocalNavigate.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { picking = true }) { Text(stringResource(R.string.mgr_superuser_choose_app)) }
@@ -907,6 +923,30 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
         }
     }
     if (picking) AppPicker(state, controller) { picking = false }
+
+    SectionCard(stringResource(R.string.mgr_profile_section)) {
+        if (snapshot.serviceDown) {
+            Text(
+                stringResource(R.string.mgr_superuser_no_live),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            val defaultProfile = snapshot.profileFor("default")
+            Text(rootProfileSummary(defaultProfile), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            Text(
+                stringResource(R.string.mgr_profile_help),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = { profileEditorKey = "default" },
+                enabled = !state.busy,
+            ) { Text(stringResource(R.string.mgr_profile_edit_default)) }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
 
     SectionCard(stringResource(R.string.mgr_superuser_pending)) {
         if (snapshot.serviceDown) {
@@ -1072,6 +1112,7 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
                     onReview = { action ->
                         reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), action, state)
                     },
+                    onProfile = { profileEditorKey = it },
                 )
             }
         }
@@ -1083,18 +1124,38 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
         .matchingRules(search, labels)
     if (!snapshot.serviceDown && inactive.isNotEmpty()) SectionCard(stringResource(R.string.mgr_superuser_expired_grants)) {
         inactive.forEach { rule ->
-            Text(
-                stringResource(
-                    R.string.mgr_superuser_inactive_rule_line,
-                    rule.pkg,
-                    rule.uid,
-                    policyDurationText(rule),
-                ),
-            )
-            TextButton(onClick = {
-                reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), ConsentAction.REVOKE, state)
-            }, enabled = !state.busy) {
-                Text(stringResource(R.string.mgr_superuser_revoke_uid, rule.uid))
+            val label = labels[rule.pkg] ?: rule.pkg
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                PackageIcon(rule.pkg)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(label, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text(
+                        stringResource(R.string.mgr_package_uid_line, rule.pkg, rule.uid),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        stringResource(
+                            R.string.mgr_superuser_inactive_rule_line,
+                            label,
+                            rule.uid,
+                            policyDurationText(rule),
+                        ),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        stringResource(R.string.mgr_superuser_inactive_status),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(onClick = {
+                        reviewConsent = consentReview(installedAppFor(context, rule.uid, rule.pkg), ConsentAction.REVOKE, state)
+                    }, enabled = !state.busy) {
+                        Text(stringResource(R.string.mgr_superuser_revoke_uid, rule.uid))
+                    }
+                }
             }
         }
     }
@@ -1274,6 +1335,20 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
             }
         }
     }
+    profileEditorKey?.let { editorKey ->
+        val customProfile = snapshot.profiles.firstOrNull { it.key == editorKey }
+        val fallback = snapshot.profileFor("default")
+        val initial = customProfile ?: fallback.copy(key = editorKey, custom = false)
+        RootProfileDialog(
+            profileKey = editorKey,
+            initial = initial,
+            hasCustom = customProfile != null,
+            isDefault = editorKey == "default",
+            state = state,
+            controller = controller,
+            onDismiss = { profileEditorKey = null },
+        )
+    }
     reviewConsent?.let { pending ->
         DecisionReviewDialog(
             pending = pending,
@@ -1293,6 +1368,7 @@ private fun AuthorizedApp(
     controller: ManagerController,
     onDetails: (PolicyRule) -> Unit = {},
     onReview: (ConsentAction) -> Unit = {},
+    onProfile: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -1328,6 +1404,19 @@ private fun AuthorizedApp(
                 }
             }
         }
+        val profile = state.snapshot.profileFor(rule.pkg)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.mgr_profile_app_line, rootProfileSummary(profile)),
+                modifier = Modifier.weight(1f),
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(
+                onClick = { onProfile(rule.pkg) },
+                enabled = !state.busy && !state.snapshot.serviceDown,
+            ) { Text(stringResource(R.string.mgr_profile_edit_override)) }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { onDetails(rule) }) { Text(stringResource(R.string.mgr_superuser_details)) }
             Spacer(Modifier.width(8.dp))
@@ -1357,6 +1446,225 @@ private fun AuthorizedApp(
     }
 }
 
+@Composable
+private fun rootProfileNamespaceLabel(namespace: RootProfileNamespace): String = stringResource(
+    when (namespace) {
+        RootProfileNamespace.INHERITED -> R.string.mgr_profile_ns_inherit
+        RootProfileNamespace.GLOBAL -> R.string.mgr_profile_ns_global
+        RootProfileNamespace.INDIVIDUAL -> R.string.mgr_profile_ns_individual
+    },
+)
+
+@Composable
+private fun rootProfileSummary(profile: RootProfile): String = stringResource(
+    if (profile.custom) R.string.mgr_profile_summary else R.string.mgr_profile_summary_builtin,
+    profile.uid,
+    profile.gid,
+    rootProfileNamespaceLabel(profile.namespace),
+)
+
+private fun parseRootProfileInput(
+    uidText: String,
+    gidText: String,
+    groupsText: String,
+    capsText: String,
+    contextText: String,
+    namespace: RootProfileNamespace,
+    noNewPrivs: Boolean,
+): Pair<RootProfile?, Int?> {
+    val uid = uidText.trim().toIntOrNull()
+    if (uid == null || uid !in 0..99999) return null to R.string.mgr_profile_invalid_uid
+    val gid = gidText.trim().toIntOrNull()
+    if (gid == null || gid !in 0..99999) return null to R.string.mgr_profile_invalid_gid
+    val groups = if (groupsText.isBlank()) {
+        emptyList()
+    } else {
+        val tokens = groupsText.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        if (tokens.isEmpty() || tokens.size > 32) return null to R.string.mgr_profile_invalid_groups
+        val parsed = mutableListOf<Int>()
+        for (token in tokens) {
+            val id = token.toIntOrNull()
+            if (id == null || id !in 0..99999) return null to R.string.mgr_profile_invalid_groups
+            parsed += id
+        }
+        parsed
+    }
+    val capsRaw = capsText.trim().removePrefix("0x").removePrefix("0X")
+    if (capsRaw.isEmpty() || capsRaw.any { it !in "0123456789abcdefABCDEF" }) {
+        return null to R.string.mgr_profile_invalid_caps
+    }
+    val caps = capsRaw.toLongOrNull(16) ?: return null to R.string.mgr_profile_invalid_caps
+    if (caps !in 0L..RootProfile.FULL_CAPS) return null to R.string.mgr_profile_invalid_caps
+    val context = contextText.trim()
+    if (context.isEmpty() || context.any { it.isWhitespace() }) {
+        return null to R.string.mgr_profile_invalid_context
+    }
+    return RootProfile(
+        key = "default",
+        custom = true,
+        uid = uid,
+        gid = gid,
+        groups = groups,
+        caps = caps,
+        context = context,
+        namespace = namespace,
+        noNewPrivs = noNewPrivs,
+    ) to null
+}
+
+@Composable
+private fun RootProfileDialog(
+    profileKey: String,
+    initial: RootProfile,
+    hasCustom: Boolean,
+    isDefault: Boolean,
+    state: UiState,
+    controller: ManagerController,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var uidText by remember { mutableStateOf(initial.uid.toString()) }
+    var gidText by remember { mutableStateOf(initial.gid.toString()) }
+    var groupsText by remember { mutableStateOf(initial.groups.joinToString(", ")) }
+    var capsText by remember { mutableStateOf(initial.caps.toString(16)) }
+    var contextText by remember { mutableStateOf(initial.context) }
+    var namespace by remember { mutableStateOf(initial.namespace) }
+    var noNewPrivs by remember { mutableStateOf(initial.noNewPrivs) }
+    var errorRes by remember { mutableStateOf<Int?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (isDefault) stringResource(R.string.mgr_profile_dialog_default_title)
+                else stringResource(R.string.mgr_profile_dialog_title, labelFor(context, profileKey)),
+            )
+        },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    stringResource(R.string.mgr_profile_help),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = uidText,
+                    onValueChange = { uidText = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.mgr_profile_uid)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.busy,
+                )
+                OutlinedTextField(
+                    value = gidText,
+                    onValueChange = { gidText = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.mgr_profile_gid)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.busy,
+                )
+                OutlinedTextField(
+                    value = groupsText,
+                    onValueChange = { groupsText = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.mgr_profile_groups)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.busy,
+                )
+                OutlinedTextField(
+                    value = capsText,
+                    onValueChange = { capsText = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.mgr_profile_caps)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.busy,
+                )
+                OutlinedTextField(
+                    value = contextText,
+                    onValueChange = { contextText = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.mgr_profile_context)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.busy,
+                )
+                Text(
+                    stringResource(R.string.mgr_profile_namespace),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    RootProfileNamespace.entries.forEach { option ->
+                        FilterChip(
+                            selected = namespace == option,
+                            onClick = { namespace = option },
+                            label = { Text(rootProfileNamespaceLabel(option)) },
+                            enabled = !state.busy,
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.mgr_profile_no_new_privs), Modifier.weight(1f))
+                    Switch(
+                        checked = noNewPrivs,
+                        onCheckedChange = { noNewPrivs = it },
+                        enabled = !state.busy,
+                    )
+                }
+                errorRes?.let {
+                    Text(
+                        stringResource(it),
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Row {
+                if (hasCustom) {
+                    OutlinedButton(
+                        onClick = {
+                            controller.resetProfile(profileKey) { result, failure ->
+                                if (failure == null && result?.exit == 0) onDismiss()
+                            }
+                        },
+                        enabled = !state.busy,
+                    ) { Text(stringResource(R.string.mgr_profile_reset)) }
+                    Spacer(Modifier.width(8.dp))
+                }
+                Button(
+                    onClick = {
+                        val parsed = parseRootProfileInput(
+                            uidText, gidText, groupsText, capsText, contextText,
+                            namespace, noNewPrivs,
+                        )
+                        if (parsed.first == null) {
+                            errorRes = parsed.second
+                        } else {
+                            errorRes = null
+                            controller.setProfile(
+                                profileKey,
+                                parsed.first!!.copy(key = profileKey, custom = true),
+                            ) { result, failure ->
+                                if (failure == null && result?.exit == 0) onDismiss()
+                            }
+                        }
+                    },
+                    enabled = !state.busy,
+                ) { Text(stringResource(R.string.mgr_profile_save)) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.mgr_common_close)) }
+        },
+    )
+}
+
 // ------------------------------------------------------------------ Modules
 
 private data class LocalPendingPackage(val uri: Uri, val review: PackageReview)
@@ -1371,7 +1679,25 @@ private data class UpdatePendingPackage(
     val target: ModuleUpdateTarget,
     val file: File,
     val review: PackageReview,
-)
+) {
+    var transferred: Boolean = false
+}
+
+/** Rechecks both the list snapshot and fresh module metadata before a handoff. */
+private fun verifiedUpdateDetail(
+    current: ModuleInfo?,
+    fresh: ModuleDetail?,
+    target: ModuleUpdateTarget,
+): ModuleDetail? {
+    if (current == null || !current.enabled || current.removePending) return null
+    if (current.version != target.module.version) return null
+    val expected = target.detail ?: return null
+    if (expected.versionCode <= 0) return null
+    if (fresh == null || fresh.id != target.module.id) return null
+    if (!fresh.enabled || fresh.removePending) return null
+    if (fresh.version != target.module.version) return null
+    return fresh.takeIf { it.versionCode == expected.versionCode }
+}
 
 private fun decodeModuleIcon(raw: String?): ImageBitmap? {
     if (raw.isNullOrBlank() || raw.length > 800_000) return null
@@ -1384,7 +1710,11 @@ private fun decodeModuleIcon(raw: String?): ImageBitmap? {
 private data class LocalSelection(val uri: Uri, val ordinal: Int)
 
 @Composable
-private fun ModulesScreen(state: UiState, controller: ManagerController) {
+internal fun ModulesScreen(
+    state: UiState,
+    controller: ManagerController,
+    updateClient: ModuleUpdateClient? = null,
+) {
     val snapshot = state.snapshot
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -1422,12 +1752,26 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
     var localPreparing by remember { mutableStateOf(false) }
     var localReview by remember { mutableStateOf<LocalPendingPackage?>(null) }
     var localNotice by remember { mutableStateOf<String?>(null) }
-    val updateClient = remember { ModuleUpdateClient() }
+    val activeUpdateClient = updateClient ?: remember { ModuleUpdateClient() }
     val updateScope = rememberCoroutineScope()
+    val riskProtection by controller.riskProtection.collectAsState()
     var updateTarget by remember { mutableStateOf<ModuleUpdateTarget?>(null) }
     var updateReview by remember { mutableStateOf<UpdatePendingPackage?>(null) }
     var updateBusy by remember { mutableStateOf(false) }
+    var updateJob by remember { mutableStateOf<Job?>(null) }
+    var updateProgress by remember { mutableStateOf<DownloadProgress?>(null) }
     var updateNotice by remember { mutableStateOf<String?>(null) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+    var updateCheckRetry by remember { mutableIntStateOf(0) }
+    var updateHandoff by remember { mutableStateOf(SingleUpdateHandoff()) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            updateReview?.let { pending ->
+                if (!pending.transferred) pending.file.delete()
+            }
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
@@ -1436,6 +1780,24 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
             localNextOrdinal = ordinal
             localNotice = null
         }
+    }
+
+    // Keep dynamic WebUI shortcuts in step with the module inventory. When the
+    // inventory is unavailable this is a no-op, not a reason to retire entries.
+    LaunchedEffect(
+        snapshot.modules,
+        snapshot.actorUid,
+        snapshot.service,
+        snapshot.moduleError,
+        sessionId,
+    ) {
+        refreshDynamicShortcuts(
+            context = context.applicationContext,
+            modules = snapshot.modules,
+            actorUid = snapshot.actorUid.takeIf { it >= 0 },
+            inventoryAvailable = !snapshot.serviceDown && sessionId != null && snapshot.moduleError == null,
+            loadIcon = { id -> controller.moduleIconBase64(id, webui = true) },
+        )
     }
 
     // Local selections use the same review screen as catalog packages, one item at a time.
@@ -1498,22 +1860,29 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
             val detail = row.detail
             val title = row.title
             val updateJson = detail?.updateJson.orEmpty()
-            val availableUpdate by produceState<ModuleUpdateInfo?>(
-                initialValue = null,
-                key1 = updateJson,
-                key2 = detail?.versionCode,
-                key3 = module.enabled && !module.removePending,
+            val updateCheck by produceState<ModuleUpdateCheckResult?>(
+                null,
+                updateJson,
+                detail?.versionCode,
+                module.enabled && !module.removePending,
+                updateCheckRetry,
             ) {
-                value = if (updateJson.isBlank() || !module.enabled || module.removePending) null else try {
+                value = if (!module.enabled || module.removePending) null else try {
                     withContext(Dispatchers.IO) {
-                        updateClient.check(updateJson, detail?.versionCode ?: 0)
+                        activeUpdateClient.checkResult(
+                            updateJson,
+                            detail?.versionCode?.takeIf { it > 0 },
+                        )
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
-                    null
+                } catch (failure: Exception) {
+                    ModuleUpdateCheckResult.TransportFailure(
+                        failure.message?.takeIf { it.isNotBlank() } ?: "transport failure",
+                    )
                 }
             }
+            val availableUpdate = (updateCheck as? ModuleUpdateCheckResult.Available)?.info
             val actionIcon by produceState<ImageBitmap?>(null, detail?.actionIcon, module.id, sessionId) {
                 value = if (detail?.actionIcon.isNullOrBlank()) null
                 else decodeModuleIcon(controller.moduleIconBase64(module.id, webui = false))
@@ -1594,6 +1963,37 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
+                        when (val check = updateCheck) {
+                            is ModuleUpdateCheckResult.Available -> Unit
+                            ModuleUpdateCheckResult.UpToDate -> Text(
+                                stringResource(R.string.mgr_update_check_up_to_date),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ModuleUpdateCheckResult.MetadataUnavailable -> Text(
+                                stringResource(R.string.mgr_update_check_unavailable),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ModuleUpdateCheckResult.Malformed -> Text(
+                                stringResource(R.string.mgr_update_check_malformed),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            is ModuleUpdateCheckResult.TransportFailure -> Text(
+                                stringResource(R.string.mgr_update_check_transport, check.detail),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            null -> Unit
+                        }
+                        if (updateCheck is ModuleUpdateCheckResult.Malformed ||
+                            updateCheck is ModuleUpdateCheckResult.TransportFailure
+                        ) {
+                            TextButton(onClick = { updateCheckRetry++ }) {
+                                Text(stringResource(R.string.mgr_update_check_retry))
+                            }
+                        }
                         if (module.metamodule) {
                             Text(stringResource(R.string.mgr_modules_metamodule_script), color = MaterialTheme.colorScheme.primary)
                         }
@@ -1667,10 +2067,13 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
                     availableUpdate?.let { update ->
                         Button(
                             onClick = {
-                                updateNotice = null
-                                updateTarget = ModuleUpdateTarget(module, detail, update)
+                                if (!updateBusy) {
+                                    updateNotice = null
+                                    updateError = null
+                                    updateTarget = ModuleUpdateTarget(module, detail, update)
+                                }
                             },
-                            enabled = actionsEnabled,
+                            enabled = actionsEnabled && !updateBusy,
                         ) { Text(stringResource(R.string.mgr_modules_update_action)) }
                     }
                     if (module.removePending) {
@@ -1803,43 +2206,92 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
     updateTarget?.let { target ->
         ModuleUpdateDialog(
             target = target,
-            client = updateClient,
+            client = activeUpdateClient,
             busy = updateBusy,
-            onDismiss = { if (!updateBusy) updateTarget = null },
-            onConfirm = {
+            errorText = updateError,
+            progress = updateProgress,
+            onDismiss = {
                 if (!updateBusy) {
+                    updateTarget = null
+                    updateError = null
+                    updateProgress = null
+                }
+            },
+            onCancelDownload = { updateJob?.cancel() },
+            onConfirm = {
+                if (!updateBusy && updateJob?.isActive != true) {
                     updateBusy = true
                     updateNotice = null
-                    updateScope.launch {
+                    updateError = null
+                    updateProgress = null
+                    updateJob = updateScope.launch {
+                        var downloaded: File? = null
+                        fun discardDownloaded() {
+                            downloaded?.delete()
+                            downloaded = null
+                        }
                         try {
                             val cacheDir = File(context.cacheDir, "module-updates")
-                            val file = updateClient.download(target.update, cacheDir)
+                            val file = activeUpdateClient.download(target.update, cacheDir) { progress ->
+                                updateProgress = progress
+                            }
+                            downloaded = file
+                            val state = controller.state.value
+                            val snapshot = state.snapshot
+                            val fresh = if (snapshot.serviceDown || snapshot.moduleError != null ||
+                                state.sessionId == null
+                            ) {
+                                null
+                            } else {
+                                withContext(Dispatchers.IO) { controller.moduleDetail(target.module.id) }
+                            }
+                            val current = controller.state.value.snapshot.modules
+                                .firstOrNull { it.id == target.module.id }
+                            val verified = verifiedUpdateDetail(current, fresh, target)
+                            if (verified == null) {
+                                discardDownloaded()
+                                updateNotice = resources.getString(R.string.mgr_modules_update_stale)
+                                updateTarget = null
+                                return@launch
+                            }
                             val review = withContext(Dispatchers.IO) {
                                 reviewModulePackage(
                                     file = file,
                                     provenance = PackageProvenance(
-                                        kind = PackageProvenanceKind.LOCAL_FILE,
-                                        label = target.module.id,
+                                        kind = PackageProvenanceKind.REMOTE_UPDATE,
+                                        label = target.detail?.name?.takeIf { it.isNotBlank() }
+                                            ?: target.module.id,
                                         sourceUrl = target.update.zipUrl,
                                         expectedModuleId = target.module.id,
+                                        advertisedVersion = target.update.version,
+                                        advertisedVersionCode = target.update.versionCode,
                                     ),
-                                    installed = controller.state.value.snapshot.modules,
+                                    installed = listOf(current!!),
+                                    installedVersionCode = verified.versionCode,
                                 )
                             }
-                            updateReview = UpdatePendingPackage(target, file, review)
+                            if (updateReview != null) {
+                                discardDownloaded()
+                            } else {
+                                updateHandoff = SingleUpdateHandoff()
+                                updateReview = UpdatePendingPackage(target, file, review)
+                                downloaded = null
+                            }
                             updateTarget = null
                         } catch (cancelled: CancellationException) {
+                            discardDownloaded()
                             updateTarget = null
+                            updateNotice = resources.getString(R.string.mgr_modules_update_cancelled)
                             throw cancelled
                         } catch (failure: Exception) {
-                            updateNotice = resources.getString(
-                                R.string.mgr_modules_update_failed,
-                                failure.message?.takeIf { it.isNotBlank() }
-                                    ?: resources.getString(R.string.mgr_modules_update_failed_unknown),
-                            )
-                            updateTarget = null
+                            discardDownloaded()
+                            val detail = failure.message?.takeIf { it.isNotBlank() }
+                                ?: resources.getString(R.string.mgr_modules_update_failed_unknown)
+                            updateError = resources.getString(R.string.mgr_modules_update_failed, detail)
                         } finally {
                             updateBusy = false
+                            updateJob = null
+                            updateProgress = null
                         }
                     }
                 }
@@ -1851,6 +2303,7 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
         PackageReviewDialog(
             review = pending.review,
             busy = state.busy,
+            riskProtection = riskProtection,
             onCancel = {
                 localReview = null
                 localNotice = resources.getString(R.string.mgr_modules_cancelled)
@@ -1862,24 +2315,57 @@ private fun ModulesScreen(state: UiState, controller: ManagerController) {
         )
     }
     updateReview?.let { pending ->
+        val file = pending.file
+        val label = pending.target.detail?.name?.takeIf { it.isNotBlank() }
+            ?: pending.target.module.id
         PackageReviewDialog(
             review = pending.review,
             busy = state.busy,
+            riskProtection = riskProtection,
             onCancel = {
+                pending.transferred = true
                 updateReview = null
-                pending.file.delete()
+                file.delete()
             },
             onConfirm = {
-                val file = pending.file
-                val label = pending.target.detail?.name?.takeIf { it.isNotBlank() }
-                    ?: pending.target.module.id
-                updateReview = null
-                controller.installRepositoryModule(
-                    openStream = { file.inputStream() },
-                    cleanup = { file.delete() },
-                    label = label,
-                    onFinished = { _, message -> controller.inform(message) },
-                )
+                if (updateHandoff.consume()) {
+                    updateScope.launch {
+                        val fresh = try {
+                            val state = controller.state.value
+                            val snapshot = state.snapshot
+                            if (snapshot.serviceDown || snapshot.moduleError != null ||
+                                state.sessionId == null
+                            ) {
+                                null
+                            } else {
+                                withContext(Dispatchers.IO) {
+                                    controller.moduleDetail(pending.target.module.id)
+                                }
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                        val current = controller.state.value.snapshot.modules
+                            .firstOrNull { it.id == pending.target.module.id }
+                        if (verifiedUpdateDetail(current, fresh, pending.target) == null) {
+                            pending.transferred = true
+                            updateReview = null
+                            file.delete()
+                            updateNotice = resources.getString(R.string.mgr_modules_update_stale)
+                        } else {
+                            pending.transferred = true
+                            updateReview = null
+                            controller.installRepositoryModule(
+                                openStream = { file.inputStream() },
+                                cleanup = { file.delete() },
+                                label = label,
+                                onFinished = { _, message -> controller.inform(message) },
+                            )
+                        }
+                    }
+                }
             },
         )
     }
@@ -1890,7 +2376,10 @@ private fun ModuleUpdateDialog(
     target: ModuleUpdateTarget,
     client: ModuleUpdateClient,
     busy: Boolean,
+    errorText: String?,
+    progress: DownloadProgress?,
     onDismiss: () -> Unit,
+    onCancelDownload: () -> Unit,
     onConfirm: () -> Unit,
 ) {
     val info = target.update
@@ -1915,6 +2404,13 @@ private fun ModuleUpdateDialog(
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                info.sourceHost?.let { host ->
+                    Text(
+                        stringResource(R.string.mgr_modules_update_source_host, host),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
                     stringResource(R.string.mgr_modules_update_notes_title),
                     style = MaterialTheme.typography.labelLarge,
@@ -1939,12 +2435,46 @@ private fun ModuleUpdateDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+                errorText?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 if (busy) {
                     Text(
                         stringResource(R.string.mgr_modules_update_downloading),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                    val currentProgress = progress
+                    val fraction = currentProgress?.fraction
+                    if (fraction != null) {
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    currentProgress?.let { p ->
+                        Text(
+                            if (p.total > 0L) {
+                                stringResource(
+                                    R.string.mgr_modules_update_progress,
+                                    formatByteSize(p.written),
+                                    formatByteSize(p.total),
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.mgr_modules_update_progress_unknown,
+                                    formatByteSize(p.written),
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
             }
         },
@@ -1954,8 +2484,14 @@ private fun ModuleUpdateDialog(
             }
         },
         dismissButton = {
-            TextButton(enabled = !busy, onClick = onDismiss) {
-                Text(stringResource(R.string.mgr_common_cancel))
+            if (busy) {
+                TextButton(onClick = onCancelDownload) {
+                    Text(stringResource(R.string.mgr_modules_update_cancel_download))
+                }
+            } else {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.mgr_common_cancel))
+                }
             }
         },
     )
@@ -1975,14 +2511,80 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
     val activity = view.context.findActivity()
     val full = state.webUiFullScreen
     val appearance = remember(view.context) { AppearancePreferences(view.context) }
-    val downloadUnsupported = stringResource(R.string.mgr_webui_download_unsupported)
+    val resources = LocalResources.current
     val sessionRequiredMessage = stringResource(R.string.mgr_msg_session_required)
+    val downloadUntrustedText = stringResource(R.string.mgr_webui_download_untrusted)
+    val downloadInterruptedText = stringResource(R.string.mgr_webui_download_interrupted)
+    val downloadOpenFailedText = stringResource(R.string.mgr_webui_download_open_failed)
+    val downloadCancelledText = stringResource(R.string.mgr_webui_download_cancelled)
+    val downloadUnknownText = stringResource(R.string.mgr_webui_download_unknown_error)
+    val scope = rememberCoroutineScope()
     var webView by remember { mutableStateOf<WebView?>(null) }
     var webBridge by remember { mutableStateOf<ModuleWebUiBridge?>(null) }
+    var downloadDraft by remember(id) { mutableStateOf<WebUiDownloadRequest?>(null) }
+    var pendingDownload by remember(id) { mutableStateOf<Pair<WebUiDownloadRequest, String>?>(null) }
+    var activeDownload by remember(id) { mutableStateOf<WebUiDownloadProgress?>(null) }
+    var activeDownloadName by remember(id) { mutableStateOf("") }
+    var downloadNotice by remember(id) { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var downloadJob by remember(id) { mutableStateOf<Job?>(null) }
     DisposableEffect(id) {
         onDispose {
+            downloadJob?.cancel()
+            downloadJob = null
             webBridge?.destroy()
             webBridge = null
+        }
+    }
+    fun startDownload(request: WebUiDownloadRequest, filename: String, destination: Uri) {
+        if (downloadJob?.isActive == true) return
+        val appContext = view.context.applicationContext ?: view.context
+        downloadNotice = null
+        activeDownloadName = filename
+        activeDownload = WebUiDownloadProgress(WebUiDownloadPhase.FETCHING, 0L, -1L)
+        var job: Job? = null
+        job = scope.launch {
+            try {
+                transferWebUiDownload(
+                    tempDirectory = File(appContext.cacheDir, "webui-download"),
+                    fetch = { controller.fetchModuleWebrootAsset(id, request.path) },
+                    openDestination = { appContext.contentResolver.openOutputStream(destination, "wt") },
+                    onProgress = { progress ->
+                        withContext(Dispatchers.Main.immediate) { activeDownload = progress }
+                    },
+                )
+                downloadNotice = resources.getString(R.string.mgr_webui_download_done, filename) to false
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    deletePartialWebUiDownload(appContext, destination)
+                }
+                downloadNotice = downloadCancelledText to false
+                throw cancelled
+            } catch (failure: Exception) {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    deletePartialWebUiDownload(appContext, destination)
+                }
+                val detail = failure.message?.takeIf { it.isNotBlank() } ?: downloadUnknownText
+                downloadNotice = resources.getString(R.string.mgr_webui_download_failed, detail) to true
+            } finally {
+                activeDownload = null
+                if (downloadJob === job) downloadJob = null
+            }
+        }
+        downloadJob = job
+    }
+    val downloadDestination = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(WEBUI_DOWNLOAD_MIME),
+    ) { uri ->
+        val pending = pendingDownload
+        pendingDownload = null
+        when {
+            uri == null -> {
+                downloadNotice = (if (pending != null) downloadCancelledText else downloadInterruptedText) to false
+            }
+            pending == null -> {
+                downloadNotice = downloadInterruptedText to true
+            }
+            else -> startDownload(pending.first, pending.second, uri)
         }
     }
     var pendingFiles by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
@@ -1990,16 +2592,14 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
         pendingFiles?.onReceiveValue(uris.toTypedArray())
         pendingFiles = null
     }
-    val webHistory = remember { mutableListOf(PhantomWebroot.BASE_URL) }
-    BackHandler {
-        val current = webView
-        if (current != null && webHistory.size > 1) {
-            webHistory.removeAt(webHistory.lastIndex)
-            current.loadUrl(webHistory.last())
-        } else {
-            controller.closeModuleWebUI()
-        }
+    val webHistory = remember(id) { WebUiHistory(PhantomWebroot.BASE_URL) }
+    var historyBack by remember(id) { mutableStateOf(false) }
+    fun navigateBack() {
+        val previous = webHistory.back()
+        if (previous != null) webView?.loadUrl(previous) else controller.closeModuleWebUI()
+        historyBack = webHistory.canGoBack
     }
+    BackHandler { navigateBack() }
     DisposableEffect(activity) {
         onDispose { activity?.window?.let { setSystemBarsHidden(it, false) } }
     }
@@ -2017,10 +2617,12 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = { controller.closeModuleWebUI() }) {
+                        IconButton(onClick = { navigateBack() }) {
                             Icon(
                                 Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = stringResource(R.string.mgr_webui_close_desc),
+                                contentDescription = stringResource(
+                                    if (historyBack) R.string.mgr_host_back else R.string.mgr_webui_close_desc,
+                                ),
                             )
                         }
                     },
@@ -2085,8 +2687,16 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
                             )
                             webBridge = bridge
                             addJavascriptInterface(bridge, "ksu")
-                            setDownloadListener { _, _, _, _, _ ->
-                                Toast.makeText(ctx, downloadUnsupported, Toast.LENGTH_LONG).show()
+                            setDownloadListener { url, _, contentDisposition, _, _ ->
+                                when (val source = WebUiDownloadPolicy.sourceFrom(url, contentDisposition)) {
+                                    is WebUiDownloadSource.Available -> {
+                                        downloadDraft = source.request
+                                        downloadNotice = null
+                                    }
+                                    WebUiDownloadSource.Untrusted -> {
+                                        downloadNotice = downloadUntrustedText to true
+                                    }
+                                }
                             }
                             webViewClient = object : WebViewClient() {
                                 override fun doUpdateVisitedHistory(
@@ -2095,14 +2705,8 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
                                     isReload: Boolean,
                                 ) {
                                     if (url == null || isReload) return
-                                    val existing = webHistory.indexOfLast { it == url }
-                                    if (existing >= 0) {
-                                        while (webHistory.size > existing + 1) {
-                                            webHistory.removeAt(webHistory.lastIndex)
-                                        }
-                                    } else {
-                                        webHistory.add(url)
-                                    }
+                                    webHistory.visit(url)
+                                    historyBack = webHistory.canGoBack
                                 }
 
                                 override fun shouldOverrideUrlLoading(
@@ -2219,7 +2823,55 @@ fun ModuleWebUiScreen(state: UiState, controller: ManagerController) {
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            downloadNotice?.let { (message, isError) ->
+                Surface(
+                    modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
+                    color = if (isError) MaterialTheme.colorScheme.errorContainer
+                    else MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    tonalElevation = 3.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            message,
+                            modifier = Modifier.weight(1f).semantics { if (isError) error(message) },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isError) MaterialTheme.colorScheme.onErrorContainer
+                            else MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        TextButton(onClick = { downloadNotice = null }) {
+                            Text(stringResource(R.string.mgr_action_dismiss))
+                        }
+                    }
+                }
+            }
         }
+    }
+    downloadDraft?.let { request ->
+        WebUiDownloadConfirmDialog(
+            request = request,
+            onCancel = { downloadDraft = null },
+            onConfirm = { filename ->
+                downloadDraft = null
+                pendingDownload = request to filename
+                try {
+                    downloadDestination.launch(filename)
+                } catch (_: RuntimeException) {
+                    pendingDownload = null
+                    downloadNotice = downloadOpenFailedText to true
+                }
+            },
+        )
+    }
+    activeDownload?.let { progress ->
+        WebUiDownloadProgressDialog(
+            progress = progress,
+            filename = activeDownloadName,
+            onCancel = { downloadJob?.cancel() },
+        )
     }
 }
 
@@ -2386,7 +3038,7 @@ internal fun DiagnosticsPreviewControls(hasEntries: Boolean, onPreview: (Boolean
 }
 
 @Composable
-private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
+internal fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
     val context = LocalContext.current
 
@@ -2642,6 +3294,9 @@ private fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
             }
         }
     }
+    Spacer(Modifier.height(12.dp))
+
+    FeatureAvailabilitySection()
     Spacer(Modifier.height(12.dp))
 
     DiagnosticsArchiveSection(

@@ -11,8 +11,11 @@ import com.srm.manager.PackageInstallResult
 import com.srm.manager.RecoveryResult
 import com.srm.manager.RepositoryInstallResult
 import com.srm.manager.UiMessage
+import com.srm.manager.data.InstallRiskOutcome
 import com.srm.manager.data.LocalPackageError
 import com.srm.manager.data.ServiceState
+import com.srm.manager.data.classifyInstallRiskOutcome
+import com.srm.manager.data.extractRiskReason
 
 @Composable
 private fun operationLabel(operation: ManagerOperation): String = when (operation) {
@@ -45,6 +48,10 @@ private fun operationLabel(operation: ManagerOperation): String = when (operatio
         if (operation.start) R.string.mgr_op_zygisk_start else R.string.mgr_op_zygisk_stop,
     )
     ManagerOperation.SoftRestart -> stringResource(R.string.mgr_op_soft_restart)
+    is ManagerOperation.Profile -> stringResource(
+        if (operation.reset) R.string.mgr_op_profile_reset else R.string.mgr_op_profile_set,
+        operation.key,
+    )
     is ManagerOperation.Umount -> stringResource(R.string.mgr_op_umount, operation.pkg)
     is ManagerOperation.Mount -> stringResource(R.string.mgr_op_mount, operation.pkg)
     is ManagerOperation.Enable -> stringResource(R.string.mgr_op_enable, operation.moduleId)
@@ -75,7 +82,20 @@ private fun installFailureText(failure: PackageInstallFailure?): String = when (
     PackageInstallFailure.ReopenFailed -> stringResource(R.string.mgr_msg_reopen_failed)
     is PackageInstallFailure.Validation -> zipValidationProblemText(failure.problem)
     is PackageInstallFailure.Local -> localPackageErrorText(failure.error)
-    is PackageInstallFailure.Backend -> failure.detail
+    is PackageInstallFailure.Backend -> {
+        val outcome = classifyInstallRiskOutcome(1, failure.detail, "")
+        val reason = extractRiskReason(failure.detail) ?: failure.detail
+        when (outcome) {
+            InstallRiskOutcome.BLOCKED -> stringResource(R.string.mgr_msg_risk_blocked, reason)
+            InstallRiskOutcome.EXPIRED -> stringResource(R.string.mgr_msg_risk_expired, reason)
+            InstallRiskOutcome.FAILED -> if (failure.detail.contains("Risk scan failed")) {
+                stringResource(R.string.mgr_msg_risk_failed, reason)
+            } else {
+                failure.detail
+            }
+            else -> failure.detail
+        }
+    }
     PackageInstallFailure.Cancelled -> stringResource(R.string.mgr_msg_cancelled)
     PackageInstallFailure.Unknown, null -> stringResource(R.string.mgr_msg_operation_failed)
 }

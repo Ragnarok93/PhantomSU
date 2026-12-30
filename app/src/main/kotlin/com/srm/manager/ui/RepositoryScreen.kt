@@ -42,6 +42,7 @@ import com.srm.manager.data.CatalogSort
 import com.srm.manager.data.CatalogSource
 import com.srm.manager.data.CatalogStore
 import com.srm.manager.data.DEFAULT_INDEX
+import com.srm.manager.data.DownloadProgress
 import com.srm.manager.data.MAX_SOURCES
 import com.srm.manager.data.ModuleInfo
 import com.srm.manager.data.NON_FREE_INDEX
@@ -53,6 +54,7 @@ import com.srm.manager.data.reviewModulePackage
 import com.srm.manager.data.catalogRows
 import com.srm.manager.data.defaultSources
 import com.srm.manager.data.encodeSources
+import com.srm.manager.data.formatByteSize
 import com.srm.manager.data.hasDownloadSource
 import com.srm.manager.data.importSourceConfig
 import com.srm.manager.data.indexUrl
@@ -160,6 +162,7 @@ internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier 
     var revision by remember { mutableIntStateOf(0) }
     var installingKey by remember { mutableStateOf<String?>(null) }
     var installStage by remember { mutableStateOf("") }
+    var installProgress by remember { mutableStateOf<DownloadProgress?>(null) }
     var installJob by remember { mutableStateOf<Job?>(null) }
     var pendingReview by remember { mutableStateOf<CatalogPendingPackage?>(null) }
     var installNotice by remember { mutableStateOf<String?>(null) }
@@ -268,13 +271,16 @@ internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier 
             return
         }
         installingKey = key
+        installProgress = null
         installStage = resources.getString(R.string.mgr_repo_resolving)
         installJob = scope.launch {
             var file: File? = null
             var retained = false
             try {
                 file = withContext(Dispatchers.IO) {
-                    downloader.download(module, File(appContext.cacheDir, "repository-install"))
+                    downloader.download(module, File(appContext.cacheDir, "repository-install")) { progress ->
+                        installProgress = progress
+                    }
                 }
                 installStage = resources.getString(R.string.mgr_repo_reviewing)
                 val target = file
@@ -307,10 +313,12 @@ internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier 
                 installFailed = true
                 installingKey = null
                 installStage = ""
+                installProgress = null
             } finally {
                 if (!retained) {
                     installingKey = null
                     installStage = ""
+                    installProgress = null
                 }
             }
         }
@@ -323,11 +331,13 @@ internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier 
             pendingReview = null
             installingKey = null
             installStage = ""
+            installProgress = null
             installNotice = resources.getString(R.string.mgr_repo_install_cancelled)
             installFailed = false
             return
         }
         installJob?.cancel()
+        installProgress = null
         if (controller.state.value.busy) controller.cancelOperation()
     }
 
@@ -335,6 +345,7 @@ internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier 
         val pending = pendingReview ?: return
         pendingReview = null
         installStage = resources.getString(R.string.mgr_repo_installing)
+        installProgress = null
         controller.installRepositoryModule(
             openStream = { pending.file.inputStream() },
             cleanup = { pending.file.delete() },
@@ -370,10 +381,35 @@ internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier 
                 enabled = !pending && sources.any { it.enabled },
             ) { Icon(Icons.Outlined.Refresh, stringResource(R.string.mgr_repo_refresh)) }
         }
-        if (pending || managerState.busy || (installingKey != null && pendingReview == null)) {
+        if (pending || managerState.busy) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
         if (installingKey != null && pendingReview == null) {
+            val currentProgress = installProgress
+            val fraction = currentProgress?.fraction
+            if (fraction != null) {
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            currentProgress?.let { p ->
+                Text(
+                    if (p.total > 0L) {
+                        stringResource(
+                            R.string.mgr_repo_download_progress,
+                            formatByteSize(p.written),
+                            formatByteSize(p.total),
+                        )
+                    } else {
+                        stringResource(R.string.mgr_repo_download_progress_unknown, formatByteSize(p.written))
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             OutlinedButton(
                 onClick = { cancelCatalogInstall() },
                 modifier = Modifier.fillMaxWidth(),
@@ -458,10 +494,12 @@ internal fun RepositoryScreen(controller: ManagerController, modifier: Modifier 
             }
         }
     }
+    val riskProtection by controller.riskProtection.collectAsState()
     pendingReview?.let { pending ->
         PackageReviewDialog(
             review = pending.review,
             busy = managerState.busy,
+            riskProtection = riskProtection,
             onCancel = { cancelCatalogInstall() },
             onConfirm = { confirmCatalogInstall() },
         )

@@ -400,6 +400,11 @@ static int shim_ensure_ns(void) {
     const char *on = getenv("JB_EXEC_SHIM");
     if (!on || !*on || strcmp(on, "0") == 0) return -1;
     if (geteuid() != 0) return -1;
+    /* A su shell enters the namespace selected by its root profile. Keep that
+     * namespace exactly (caller/global/individual) instead of making a copy;
+     * shim_exec still unshares privately before any trampoline bind mount. */
+    const char *keep = getenv("JB_EXEC_KEEP_NS");
+    if (keep && *keep && strcmp(keep, "0") != 0) return -1;
     const char *done = getenv("JB_EXEC_NS");
     if (done && strcmp(done, "1") == 0) return 0;
     if (syscall(SYS_unshare, CLONE_NEWNS) != 0) return -1;

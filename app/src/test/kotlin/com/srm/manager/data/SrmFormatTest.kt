@@ -145,6 +145,54 @@ class SrmFormatTest {
     }
 
     @Test
+    fun rootProfilesParseListAndSerializeToSpec() {
+        val text = "count=2 truncated=0 default custom=0 uid=0 gid=0 groups=0 " +
+            "caps=3fffffffff ctx=u:r:su:s0 ns=inherit flags=0|" +
+            "com.example.app custom=1 uid=2000 gid=2000 groups=2000,3003 " +
+            "caps=ff ctx=u:r:su:s0 ns=global flags=1"
+        val profiles = SrmFormat.parseProfiles(text)
+        assertEquals(2, profiles.size)
+        val builtIn = profiles[0]
+        assertEquals("default", builtIn.key)
+        assertFalse(builtIn.custom)
+        assertEquals(0, builtIn.uid)
+        assertEquals(0, builtIn.gid)
+        assertEquals(listOf(0), builtIn.groups)
+        assertEquals(0x3fffffffffL, builtIn.caps)
+        assertEquals("u:r:su:s0", builtIn.context)
+        assertEquals(RootProfileNamespace.INHERITED, builtIn.namespace)
+        assertFalse(builtIn.noNewPrivs)
+        val app = profiles[1]
+        assertEquals("com.example.app", app.key)
+        assertTrue(app.custom)
+        assertEquals(2000, app.uid)
+        assertEquals(listOf(2000, 3003), app.groups)
+        assertTrue(app.noNewPrivs)
+        assertEquals(RootProfileNamespace.GLOBAL, app.namespace)
+        assertEquals(
+            "uid=2000;gid=2000;groups=2000,3003;caps=ff;ctx=u:r:su:s0;ns=global;flags=1",
+            app.toSpec(),
+        )
+        assertEquals(
+            "uid=1;gid=2;groups=-;caps=3fffffffff;ctx=u:r:shell:s0;ns=individual;flags=0",
+            RootProfile(
+                key = "com.empty.groups", custom = true, uid = 1, gid = 2,
+                groups = emptyList(), context = "u:r:shell:s0",
+                namespace = RootProfileNamespace.INDIVIDUAL,
+            ).toSpec(),
+        )
+        val snapshot = ManagerSnapshot(profiles = profiles)
+        assertEquals(app, snapshot.profileFor("com.example.app"))
+        assertEquals(builtIn, snapshot.profileFor("default"))
+        val fallback = snapshot.profileFor("com.other")
+        assertEquals("com.other", fallback.key)
+        assertFalse(fallback.custom)
+        assertEquals(builtIn.uid, fallback.uid)
+        assertTrue(SrmFormat.parseProfiles("garbage").isEmpty())
+        assertTrue(SrmFormat.parseProfiles("count=0 truncated=0").isEmpty())
+    }
+
+    @Test
     fun auditParsesDecisionAndDetail() {
         val line = "2026-11-27T15:58:53Z uid=2000 pid=0 op=module-install decision=allow /data/local/tmp/m3mod"
         val entry = SrmFormat.parseAudit(line).single()

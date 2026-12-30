@@ -8,10 +8,13 @@ import com.srm.manager.data.ModuleDetail
 import com.srm.manager.data.ModuleZipValidator
 import com.srm.manager.data.ServiceClassifier
 import com.srm.manager.data.ServiceState
+import com.srm.manager.data.RiskProtectionState
+import com.srm.manager.data.RootProfile
 import com.srm.manager.data.ShortcutConfirmResult
 import com.srm.manager.data.ShortcutRequest
 import com.srm.manager.data.SrmFormat
 import com.srm.manager.data.confirmShortcutRequest
+import com.srm.manager.data.parseRiskProtectionStatus
 import com.srm.manager.data.WebrootAsset
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -58,6 +61,10 @@ class ManagerController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
+    private val _riskProtection = MutableStateFlow(RiskProtectionState.UNKNOWN)
+    /** Actual risk-scanner switch, or UNKNOWN when it cannot be read. */
+    internal val riskProtection: StateFlow<RiskProtectionState> =
+        _riskProtection.asStateFlow()
     private var refreshQueued = false
     private var activeJob: Job? = null
     private val sessionLock = Mutex()
@@ -118,6 +125,17 @@ class ManagerController(
     private suspend fun refreshSnapshot() {
         val snapshot = repository.refresh(_state.value.sessionId, _state.value.sessionPkg)
         _state.value = _state.value.copy(snapshot = snapshot, sessionId = snapshot.moduleSessionId)
+        val protection = if (snapshot.service == ServiceState.READY) {
+            val reply = runCatching { repository.riskProtectionStatus() }.getOrNull()
+            if (reply != null && reply.exit == 0) {
+                parseRiskProtectionStatus(reply.stdout)
+            } else {
+                RiskProtectionState.UNKNOWN
+            }
+        } else {
+            RiskProtectionState.UNKNOWN
+        }
+        _riskProtection.value = protection
     }
 
     private val actorUid: Int get() = _state.value.snapshot.actorUid
@@ -130,6 +148,12 @@ class ManagerController(
 
     fun revoke(uid: Int, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
         act(ManagerOperation.Access(AccessOperation.REVOKE), onResult) { repository.revoke(uid, actorUid) }
+
+    fun setProfile(key: String, profile: RootProfile, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
+        act(ManagerOperation.Profile(key, reset = false), onResult) { repository.setProfile(key, profile) }
+
+    fun resetProfile(key: String, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
+        act(ManagerOperation.Profile(key, reset = true), onResult) { repository.resetProfile(key) }
 
     /** Answers a waiting request: "once", seconds as text, or "" for a permanent grant. */
     fun approve(id: Int, spec: String, onResult: ((CommandResult?, Throwable?) -> Unit)? = null) =
@@ -192,7 +216,7 @@ class ManagerController(
         repository.stopZygiskInjection()
     }
 
-    /** Starts the scoped PhantomSU module/services soft restart and reads its final status. */
+    /** Reloads module services through the scoped internal job and reads its final status. */
     fun softRestart() = act(ManagerOperation.SoftRestart) { repository.softRestart() }
 
     fun setZygiskUmount(pkg: String, enabled: Boolean) = act(

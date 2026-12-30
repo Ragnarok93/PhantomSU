@@ -233,9 +233,42 @@ class ManagerRepositoryTest {
         assertEquals(listOf("status", "start", "status"), gateway.softRestartCalls)
     }
 
+    @Test
+    fun profilesRefreshAndMutationsReachGateway() = runBlocking {
+        val gateway = FakeGateway().apply {
+            profileReply = CommandResult(
+                0,
+                "count=2 truncated=0 default custom=0 uid=0 gid=0 groups=0 " +
+                    "caps=3fffffffff ctx=u:r:su:s0 ns=inherit flags=0|" +
+                    "com.example.app custom=1 uid=2000 gid=2000 groups=2000,3003 " +
+                    "caps=ff ctx=u:r:su:s0 ns=global flags=1",
+                "",
+            )
+        }
+        val repository = ManagerRepository(gateway)
+        val snapshot = repository.refresh()
+        assertEquals(2, snapshot.profiles.size)
+        assertEquals(2000, snapshot.profileFor("com.example.app").uid)
+        assertTrue(snapshot.profileFor("com.example.app").noNewPrivs)
+
+        val updated = snapshot.profileFor("com.example.app").copy(uid = 0, noNewPrivs = true)
+        assertEquals(0, repository.setProfile("com.example.app", updated).exit)
+        assertEquals(0, repository.resetProfile("com.example.app").exit)
+        assertEquals(
+            listOf(
+                "profile list",
+                "profile set com.example.app uid=0;gid=2000;groups=2000,3003;caps=ff;ctx=u:r:su:s0;ns=global;flags=1",
+                "profile reset com.example.app",
+            ),
+            gateway.profileCalls,
+        )
+    }
+
     private class FakeGateway : SrmGateway {
         override val available = true
         var iconShellResult: CommandResult? = null
+        var profileReply = CommandResult(0, "", "")
+        val profileCalls = mutableListOf<String>()
         var ping = CommandResult(0, "pong uid=2000", "")
         var sessions = CommandResult(0, "count=0", "")
         var inventory = CommandResult(0, "", "")
@@ -285,6 +318,10 @@ class ManagerRepositoryTest {
                 val action = args.getOrNull(1) ?: "start"
                 softRestartCalls.add(action)
                 if (action == "status") softRestartStatus else CommandResult(0, "job=7 state=running", "")
+            }
+            "profile" -> {
+                profileCalls.add(args.joinToString(" "))
+                if (args.getOrNull(1) == "list") profileReply else CommandResult(0, "OK", "")
             }
             "webroot" -> {
                 webrootSessions.add(session)

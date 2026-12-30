@@ -90,7 +90,8 @@ internal object PermissionTemplateCodec {
         if (!template.allowOnce && template.allowTimedSeconds == 0 && !template.allowPermanent &&
             !template.deny && !template.umountModules
         ) return "Template must define at least one rule."
-        if (template.allowOnce && template.deny) return "A template cannot allow and deny at the same time."
+        val allowsAccess = template.allowOnce || template.allowTimedSeconds > 0 || template.allowPermanent
+        if (allowsAccess && template.deny) return "A template cannot allow and deny at the same time."
         if (template.source !in setOf("local", "imported", "remote")) return "Template source is not supported."
         if (template.sourceUrl.length > 512) return "Template source URL is too long."
         if (template.sourceUrl.isNotEmpty() && indexUrl(template.sourceUrl) == null) {

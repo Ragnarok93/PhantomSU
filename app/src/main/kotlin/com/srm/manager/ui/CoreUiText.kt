@@ -10,6 +10,7 @@ import com.srm.manager.data.PackageProvenanceKind
 import com.srm.manager.data.PackageRisk
 import com.srm.manager.data.PackageUnknownEvidence
 import com.srm.manager.data.PackageWarning
+import com.srm.manager.data.RiskProtectionState
 import com.srm.manager.data.VersionChange
 import com.srm.manager.data.ZipValidationProblem
 
@@ -54,6 +55,8 @@ internal fun packageBlockingReasonText(reason: PackageBlockingReason): String = 
     PackageBlockingReason.ArchiveUnreadable -> stringResource(R.string.mgr_review_block_archive_unreadable)
     is PackageBlockingReason.Archive -> zipValidationProblemText(reason.problem)
     is PackageBlockingReason.ModuleProp -> modulePropProblemText(reason.problem)
+    is PackageBlockingReason.VersionCodeConflict ->
+        stringResource(R.string.mgr_review_block_code_conflict, reason.archive, reason.advertised)
 }
 
 @Composable
@@ -72,17 +75,32 @@ internal fun packageRiskText(risk: PackageRisk, provenanceLabel: String): String
     PackageRisk.NO_PUBLISHER_SIGNATURE -> stringResource(R.string.mgr_review_risk_no_signature)
     PackageRisk.LOCAL_PROVENANCE -> stringResource(R.string.mgr_review_risk_local)
     PackageRisk.CATALOG_PROVENANCE -> stringResource(R.string.mgr_review_risk_catalog, provenanceLabel)
+    PackageRisk.REMOTE_UPDATE_PROVENANCE -> stringResource(R.string.mgr_review_risk_remote, provenanceLabel)
 }
 
 @Composable
-internal fun packageUnknownEvidenceText(evidence: PackageUnknownEvidence, archiveVersionCode: Int): String = when (evidence) {
+internal fun packageUnknownEvidenceText(evidence: PackageUnknownEvidence, archiveVersionCode: Int?): String = when (evidence) {
     PackageUnknownEvidence.EXPECTED_DIGEST_NOT_PROVIDED -> stringResource(R.string.mgr_unknown_expected_digest)
     PackageUnknownEvidence.PUBLISHER_IDENTITY_UNAVAILABLE -> stringResource(R.string.mgr_unknown_publisher)
     PackageUnknownEvidence.DEVICE_COMPATIBILITY_UNVERIFIED -> stringResource(R.string.mgr_unknown_device)
     PackageUnknownEvidence.INSTALLED_VERSION_CODE_UNAVAILABLE -> stringResource(R.string.mgr_unknown_version_code)
     PackageUnknownEvidence.ARCHIVE_VERSION_CODE_AVAILABLE ->
-        stringResource(R.string.mgr_unknown_version_code_archive, archiveVersionCode)
+        if (archiveVersionCode != null) {
+            stringResource(R.string.mgr_unknown_version_code_archive, archiveVersionCode)
+        } else {
+            stringResource(R.string.mgr_unknown_archive_code)
+        }
+    PackageUnknownEvidence.ARCHIVE_VERSION_CODE_UNAVAILABLE -> stringResource(R.string.mgr_unknown_archive_code)
 }
+
+@Composable
+internal fun riskProtectionText(state: RiskProtectionState): String = stringResource(
+    when (state) {
+        RiskProtectionState.ENABLED -> R.string.mgr_risk_protection_enabled
+        RiskProtectionState.DISABLED -> R.string.mgr_risk_protection_disabled
+        RiskProtectionState.UNKNOWN -> R.string.mgr_risk_protection_unknown
+    },
+)
 
 @Composable
 internal fun versionChangeText(change: VersionChange): String = stringResource(
@@ -100,6 +118,7 @@ internal fun provenanceKindText(kind: PackageProvenanceKind): String = stringRes
     when (kind) {
         PackageProvenanceKind.LOCAL_FILE -> R.string.mgr_provenance_local
         PackageProvenanceKind.CATALOG -> R.string.mgr_provenance_catalog
+        PackageProvenanceKind.REMOTE_UPDATE -> R.string.mgr_provenance_remote_update
     },
 )
 

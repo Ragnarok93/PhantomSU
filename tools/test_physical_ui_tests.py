@@ -7,7 +7,10 @@ import subprocess
 import tempfile
 import unittest
 
-from physical_ui_tests import CLASS, METHODS, passed
+from physical_ui_tests import (
+    ACCEPTANCE_CLASS, ACCEPTANCE_METHODS, CLASS, METHODS, SHORTCUT_CLASS,
+    SHORTCUT_METHODS, TARGETS, passed,
+)
 
 
 WRAPPER = Path(__file__).resolve().with_name("run-instrumented-tests.sh")
@@ -106,11 +109,19 @@ class PhysicalRunnerTest(unittest.TestCase):
         self.assertFalse((self.root / "unexpected").exists())
         return self.calls.read_text().splitlines() if self.calls.exists() else []
 
-    def test_only_two_methods_with_strict_target_and_receipts(self):
-        self.assertEqual(self.invoke(True), list(METHODS))
+    def test_all_prepared_inert_methods_with_strict_target_and_receipts(self):
+        self.assertEqual(self.invoke(True), [method for _, method in TARGETS])
         receipt = next(self.root.rglob("results.json")).read_text()
         self.assertNotIn("private-transport", receipt)
-        self.assertEqual([r["passed"] for r in json.loads(receipt)], [True, True])
+        rows = json.loads(receipt)
+        self.assertEqual([(r["class"], r["method"]) for r in rows], list(TARGETS))
+        self.assertEqual([r["passed"] for r in rows], [True] * len(TARGETS))
+        self.assertEqual(len(set(TARGETS)), len(TARGETS))
+        self.assertEqual((SHORTCUT_CLASS, SHORTCUT_METHODS), (CLASS, METHODS))
+        self.assertTrue(any(cls == ACCEPTANCE_CLASS for cls, _ in TARGETS))
+        self.assertEqual(
+            [m for c, m in TARGETS if c == ACCEPTANCE_CLASS], list(ACCEPTANCE_METHODS)
+        )
 
     def test_identity_and_pair_only_never_execute(self):
         self.assertEqual(self.invoke(True, DRY_RUN="1", TEST_APK=""), [])
@@ -141,6 +152,17 @@ class PhysicalRunnerTest(unittest.TestCase):
                     good.replace("CODE: 0", "CODE: -3"), good.replace(METHODS[0], METHODS[1]),
                     good + "INSTRUMENTATION_FAILED: error", good.replace("CODE: -1", "CODE: 0")):
             self.assertFalse(passed(bad, METHODS[0]))
+        acceptance_method = ACCEPTANCE_METHODS[0]
+        acceptance = (f"INSTRUMENTATION_STATUS: class={ACCEPTANCE_CLASS}\n"
+                      f"INSTRUMENTATION_STATUS: test={acceptance_method}\n"
+                      "INSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS_CODE: "
+                      "1\n" + f"INSTRUMENTATION_STATUS: class={ACCEPTANCE_CLASS}\n"
+                      f"INSTRUMENTATION_STATUS: test={acceptance_method}\n"
+                      "INSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS_CODE: "
+                      "0\nOK (1 test)\nINSTRUMENTATION_CODE: -1\n")
+        self.assertTrue(passed(acceptance, acceptance_method, ACCEPTANCE_CLASS))
+        self.assertFalse(passed(acceptance, acceptance_method))
+        self.assertFalse(passed(acceptance, acceptance_method, CLASS))
 
 
 if __name__ == "__main__":
