@@ -251,6 +251,27 @@ static int check_single_metamodule(const char *modules_root, const char *src_dir
     return -1;
 }
 
+/* PhantomSU install metadata lives beside <modules> in <db>/module_meta, never
+ * inside a module directory: signed modules such as LSPosed verify their file
+ * list and reject extra files. */
+static int module_meta_root(const char *modules_root, char *out, size_t cap) {
+    if (!out || cap == 0) return -1;
+    char base[SRM_PATH_MAX];
+    snprintf(base, sizeof(base), "%s", modules_root ? modules_root : "");
+    size_t n = strlen(base);
+    while (n > 1 && base[n - 1] == '/') base[--n] = 0;
+    char *slash = strrchr(base, '/');
+    int w;
+    if (slash) {
+        *slash = 0;
+        if (base[0] == 0) snprintf(base, sizeof(base), "/");
+        w = snprintf(out, cap, "%s/module_meta", base);
+    } else {
+        w = snprintf(out, cap, "module_meta");
+    }
+    return w >= 0 && (size_t)w < cap ? 0 : -1;
+}
+
 int srm_module_install_script(const char *modules_root, const char *src_dir,
                               const char *installer, char *cmd, size_t cap,
                               char *err, size_t errlen) {
@@ -277,11 +298,21 @@ int srm_module_install_script(const char *modules_root, const char *src_dir,
         }
     }
     snprintf(staging, sizeof(staging), "%s/.staging-%s", modules_root, prop.id);
+    char meta_root[SRM_PATH_MAX], meta_dir[SRM_PATH_MAX], marker[SRM_PATH_MAX];
+    if (module_meta_root(modules_root, meta_root, sizeof(meta_root)) != 0) {
+        set_err(err, errlen, "module metadata path too long");
+        return -1;
+    }
+    snprintf(meta_dir, sizeof(meta_dir), "%s/%s", meta_root, prop.id);
+    snprintf(marker, sizeof(marker), "%s/srm_install.txt", meta_dir);
     char qs[SRM_PATH_MAX * 2], qd[SRM_PATH_MAX * 2], qt[SRM_PATH_MAX * 2], qi[SRM_PKG_MAX * 2];
+    char qm[SRM_PATH_MAX * 2], qmark[SRM_PATH_MAX * 2];
     shq(src_dir, qs, sizeof(qs));
     shq(dest, qd, sizeof(qd));
     shq(staging, qt, sizeof(qt));
     shq(installer ? installer : "unknown", qi, sizeof(qi));
+    shq(meta_dir, qm, sizeof(qm));
+    shq(marker, qmark, sizeof(qmark));
     /* cp -a would try to chown the copies and CAP_CHOWN is refused on this
      * firmware (measured), so the tree is copied with cp -R and modes are set
      * explicitly. Each step keeps its own rc and prints it with the uid and
@@ -294,15 +325,16 @@ int srm_module_install_script(const char *modules_root, const char *src_dir,
         "( cd %s && cp -R . %s ); c=$?; [ $c -eq 0 ] || st=1; "
         "echo \"STEP copy rc=$c uid=$(id -u) cap=$(grep CapEff /proc/self/status)\"; "
         "chmod -R u+rwX,go+rX %s; c=$?; [ $c -eq 0 ] || st=1; echo \"STEP chmod rc=$c uid=$(id -u)\"; "
-        "printf 'installer=%%s\\n' %s > %s/srm_install.txt; c=$?; [ $c -eq 0 ] || st=1; "
+        "mkdir -p %s; c=$?; [ $c -eq 0 ] || st=1; echo \"STEP meta_dir rc=$c\"; "
+        "printf 'installer=%%s\\n' %s > %s; c=$?; [ $c -eq 0 ] || st=1; "
         "echo \"STEP marker rc=$c\"; "
-        "chmod 0644 %s/srm_install.txt; c=$?; [ $c -eq 0 ] || st=1; echo \"STEP marker_chmod rc=$c\"; "
+        "chmod 0644 %s; c=$?; [ $c -eq 0 ] || st=1; echo \"STEP marker_chmod rc=$c\"; "
         "rm -rf %s; c=$?; [ $c -eq 0 ] || st=1; echo \"STEP rm_dest rc=$c uid=$(id -u)\"; "
         "mv %s %s; c=$?; [ $c -eq 0 ] || st=1; "
         "echo \"STEP rename rc=$c uid=$(id -u) cap=$(grep CapEff /proc/self/status)\"; "
         "[ -f %s/module.prop ] || st=1; ls -ld %s 2>&1; "
         "echo \"STEP done st=$st\"; exit $st",
-        qt, qt, qs, qt, qt, qi, qt, qt, qd, qt, qd, qd, qd);
+        qt, qt, qs, qt, qt, qm, qi, qmark, qmark, qd, qt, qd, qd, qd);
     if (n < 0 || (size_t)n >= cap) {
         set_err(err, errlen, "install command too long");
         return -1;
@@ -346,11 +378,31 @@ int srm_module_install(const char *modules_root, const char *src_dir,
         set_err(err, errlen, "copy failed");
         return -1;
     }
-    char marker[SRM_PATH_MAX];
-    snprintf(marker, sizeof(marker), "%s/srm_install.txt", staging);
+    char meta_root[SRM_PATH_MAX], meta_dir[SRM_PATH_MAX], marker[SRM_PATH_MAX];
+    if (module_meta_root(modules_root, meta_root, sizeof(meta_root)) != 0) {
+        set_err(err, errlen, "module metadata path too long");
+        (void)rm_tree(staging, 0);
+        return -1;
+    }
+    snprintf(meta_dir, sizeof(meta_dir), "%s/%s", meta_root, prop.id);
+    if (mkdir(meta_root, 0755) != 0 && errno != EEXIST) {
+        set_err(err, errlen, "cannot create module metadata directory");
+        (void)rm_tree(staging, 0);
+        return -1;
+    }
+    if (mkdir(meta_dir, 0755) != 0 && errno != EEXIST) {
+        set_err(err, errlen, "cannot create module metadata directory");
+        (void)rm_tree(staging, 0);
+        return -1;
+    }
+    snprintf(marker, sizeof(marker), "%s/srm_install.txt", meta_dir);
     char text[SRM_PKG_MAX + 64];
     int n = snprintf(text, sizeof(text), "installer=%s\n", installer ? installer : "unknown");
-    (void)srm_write_file_0600(marker, text, (size_t)n);
+    if (srm_write_file_0600(marker, text, (size_t)n) != 0) {
+        set_err(err, errlen, "cannot write install marker");
+        (void)rm_tree(staging, 0);
+        return -1;
+    }
     chmod(marker, 0644);
     (void)rm_tree(dest, 0);
     if (rename(staging, dest) != 0) {

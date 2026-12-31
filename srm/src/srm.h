@@ -229,8 +229,9 @@ int srm_module_install(const char *modules_root, const char *src_dir,
 
 /* Builds the shell command that installs a module from src_dir into
  * <modules>/<id>. Validation (module.prop, id, downgrade) happens here, so this
- * is the single source of the plan: staging path, marker text and modes are the
- * same as the in-process fallback above. Returns 0 and fills cmd. */
+ * is the single source of the plan: staging path, metadata marker path and text
+ * (<db>/module_meta/<id>/srm_install.txt, outside the module directory) and modes
+ * are the same as the in-process fallback above. Returns 0 and fills cmd. */
 int srm_module_install_script(const char *modules_root, const char *src_dir,
                               const char *installer, char *cmd, size_t cap,
                               char *err, size_t errlen);

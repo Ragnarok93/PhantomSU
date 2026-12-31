@@ -416,10 +416,14 @@ It is not a release announcement.
    signing and device checks of shrunk Manager screens/WebUI remain blockers.
 6. **Zygisk Next module install backup is host-fixed but not device-verified.**
    SRM's `tools/module_install.sh` ZIP installer now keeps the ZIP's original
-   `module.prop` as `module.prop.orig` for `id=zygisksu` or a module with the
-   `machikado` marker when `customize.sh` skips the copy or leaves it empty.
+   `module.prop` as `module.prop.orig` only for `id=zygisksu` when `customize.sh`
+   skips the copy or leaves it empty. The `machikado` marker alone no longer
+   triggers the copy, because signed modules such as LSPosed also carry it.
+   PhantomSU install metadata (`srm_install.txt`) is stored at
+   `<db>/module_meta/<id>/srm_install.txt`, not in the module directory.
    The inert host test `srm/tests/module_install_test.sh` covers the installer
-   path, an existing or empty backup, an upgrade and a non-Zygisk module. No
+   path, an existing or empty backup, an upgrade, a non-Zygisk module and an
+   LSPosed-shaped module that keeps its `daemon.apk` and gets no extra files. No
    fresh install or `zygisk stop`/`zygisk start` sequence was run on the
    SM-G986U1, so the installed build 45 tree still needs manual recovery until
    a device install is authorized. Failed or interrupted provider metadata

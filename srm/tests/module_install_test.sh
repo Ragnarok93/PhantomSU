@@ -31,10 +31,10 @@ EOF
 chmod 755 "$TMP/bin/getprop"
 
 run_install() {
-    local modules="$1" zip="$2" log="$3"
+    local modules="$1" zip="$2" log="$3" db="${1%/}/../db"
     PATH="$TMP/bin:$PATH" \
     SRM_ADB="$TMP/adb" \
-    SRM_DB="$TMP/db" \
+    SRM_DB="$db" \
     SRM_MODULES="$modules" \
     SRM_HELPER="$TMP/no-helper" \
     SRM_SU="$TMP/no-su" \
@@ -77,6 +77,10 @@ else
     cp "$dir/module.prop.orig" "$dir/module.prop" || bad "case 1 simulated restore failed"
     cmp -s "$TMP/zn-skip.prop" "$dir/module.prop" || bad "case 1 simulated stop/restore did not recover module.prop"
     grep -q '^id=zygisksu$' "$dir/module.prop" || bad "case 1 restored prop lost its module id"
+    [ -e "$dir/srm_install.txt" ] && bad "case 1 srm_install.txt leaked into module directory"
+    marker="$TMP/case1/db/module_meta/zygisksu/srm_install.txt"
+    [ -f "$marker" ] || bad "case 1 module metadata marker is missing"
+    grep -q '^installer=uid=2000$' "$marker" 2>/dev/null || bad "case 1 module metadata marker text differs"
 fi
 
 # Case 2: customize.sh already copies module.prop.orig (real Zygisk Next 1.5.3 shape).
@@ -372,6 +376,37 @@ sha256sum -c "$TMP/case15-before.sha" >/dev/null 2>&1 || bad "case 15 failed upd
 [ "$(cd "$dir" && find . -printf '%P %y\n' | sort)" = "$before_tree" ] || bad "case 15 failed update changed the installed file tree"
 [ -e "$dir/partial-new" ] && bad "case 15 staged file leaked into installed provider"
 [ -e "$TMP/case15/modules/.staging-zygisksu" ] && bad "case 15 staging directory remained after failure"
+
+# Case 16: an LSPosed-shaped signed module (machikado marker, own daemon.apk)
+# must get no PhantomSU files in its directory and must keep daemon.apk intact.
+note "case 16: LSPosed-shaped module gets no internal files and keeps daemon.apk"
+python3 - "$TMP/lsposed.zip" "$TMP/lsposed-daemon.apk" <<'PY'
+import sys, zipfile
+daemon = b"official signed daemon apk fixture payload\n"
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("module.prop", "id=zygisk_lsposed\nname=LSPosed\nversion=v2.2.3 (7982)\nversionCode=7982\nauthor=Inert Fixture\ndescription=Signed module fixture.\n")
+    z.writestr("customize.sh", "SKIPUNZIP=1\nunzip -o \"$ZIPFILE\" module.prop machikado mazoku daemon.apk -d \"$MODPATH\" >&2\n")
+    z.writestr("machikado", b"inert machikado marker\n")
+    z.writestr("mazoku", b"inert mazoku marker\n")
+    z.writestr("daemon.apk", daemon)
+open(sys.argv[2], "wb").write(daemon)
+PY
+mkdir -p "$TMP/case16/modules"
+run_install "$TMP/case16/modules" "$TMP/lsposed.zip" "$TMP/case16.log"
+rc=$?
+[ "$rc" -eq 0 ] || bad "case 16 install failed (rc=$rc): $(tail -n 3 "$TMP/case16.log")"
+dir="$TMP/case16/modules/zygisk_lsposed"
+[ -f "$dir/module.prop" ] || bad "case 16 LSPosed-shaped module directory is missing"
+[ -e "$dir/module.prop.orig" ] && bad "case 16 LSPosed-shaped module gained module.prop.orig"
+[ -e "$dir/srm_install.txt" ] && bad "case 16 LSPosed-shaped module gained srm_install.txt"
+if [ -f "$dir/daemon.apk" ]; then
+    cmp -s "$TMP/lsposed-daemon.apk" "$dir/daemon.apk" || bad "case 16 daemon.apk changed during install"
+else
+    bad "case 16 daemon.apk is missing"
+fi
+marker="$TMP/case16/db/module_meta/zygisk_lsposed/srm_install.txt"
+[ -f "$marker" ] || bad "case 16 module metadata marker is missing"
+grep -q '^installer=uid=2000$' "$marker" 2>/dev/null || bad "case 16 module metadata marker text differs"
 
 if [ "$fail" -eq 0 ]; then
     echo "module_install_test ok"

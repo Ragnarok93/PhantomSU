@@ -3,7 +3,7 @@
 #
 # Runs in the delegated uid-0 child (srmd -> root executor) with:
 #   $1  path to the original module ZIP
-#   $2  installer tag recorded in srm_install.txt (e.g. uid=10123)
+#   $2  installer tag recorded in <db>/module_meta/<id>/srm_install.txt
 # Environment: SRM_DB, SRM_MODULES, SRM_HELPER, SRM_SU, SRM_BOOT_HOOK.
 #
 # Emulates KernelSU-Next's installer.sh: module.prop extraction and checks,
@@ -27,6 +27,7 @@ fi
 
 DB=${SRM_DB:-/data/local/tmp/srm/db}
 MODULES_ROOT=${SRM_MODULES:-/data/local/tmp/srm/db/modules}
+META_ROOT="$DB/module_meta"
 HELPER=${SRM_HELPER:-/data/local/tmp/srm/libjailbreak.so}
 SU=${SRM_SU:-/data/local/tmp/srm/su}
 ADB=${SRM_ADB:-/data/adb}
@@ -327,11 +328,13 @@ fi
 
 [ -f "$STAGE/module.prop" ] || abort "module.prop missing after install scripts"
 
-# Zygisk Next (id zygisksu, or a module carrying its machikado marker) reads
-# module.prop.orig when it stops and restores module.prop from it on the next
-# start. Its customize.sh creates that copy, but if the copy is skipped or
-# left empty, keep the ZIP's original prop as module.prop.orig.
-if [ "$MODID" = "zygisksu" ] || [ -f "$STAGE/machikado" ]; then
+# Zygisk Next (id zygisksu) reads module.prop.orig when it stops and restores
+# module.prop from it on the next start. Its customize.sh creates that copy, but
+# if the copy is skipped or left empty, keep the ZIP's original prop as
+# module.prop.orig. Do not infer this from the machikado marker: signed modules
+# such as LSPosed also carry it, and an extra file in their directory fails
+# their integrity check.
+if [ "$MODID" = "zygisksu" ]; then
     if [ ! -s "$STAGE/module.prop.orig" ]; then
         cp -f "$ORIGINAL_PROP" "$STAGE/module.prop.orig" || abort "! Unable to create module.prop.orig"
     fi
@@ -355,8 +358,13 @@ handle_partition odm
 
 rm -rf "$STAGE/system/placeholder" "$STAGE/customize.sh" \
        "$STAGE/README.md" "$STAGE/.git"* "$STAGE/update" "$STAGE/remove"
-printf 'installer=%s\n' "$INSTALLER" > "$STAGE/srm_install.txt" || abort "! Unable to write install marker"
-chmod 0644 "$STAGE/srm_install.txt" 2>/dev/null
+# PhantomSU metadata stays outside the module directory: signed modules such
+# as LSPosed verify their file list and reject extra files.
+META_DIR="$META_ROOT/$MODID"
+mkdir -p "$META_DIR" || abort "! Unable to create module metadata directory"
+chmod 0755 "$META_ROOT" "$META_DIR" 2>/dev/null
+printf 'installer=%s\n' "$INSTALLER" > "$META_DIR/srm_install.txt" || abort "! Unable to write install marker"
+chmod 0644 "$META_DIR/srm_install.txt" 2>/dev/null
 }
 
 # ---- KernelSU-Next metamodule hooks ------------------------------------

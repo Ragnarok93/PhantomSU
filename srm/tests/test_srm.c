@@ -172,11 +172,13 @@ static void test_module_props_extra(void) {
 }
 
 static void test_module_lifecycle(void) {
-    char root[256], src[256];
-    snprintf(root, sizeof(root), "/tmp/srm-mods-%d", (int)getpid());
+    char base[256], root[300], src[256];
+    snprintf(base, sizeof(base), "/tmp/srm-mods-%d", (int)getpid());
+    snprintf(root, sizeof(root), "%s/modules", base);
     snprintf(src, sizeof(src), "/tmp/srm-src-%d", (int)getpid());
     char cmd[1024];
-    snprintf(cmd, sizeof(cmd), "rm -rf %s %s && mkdir -p %s/system/bin %s", root, src, src, root);
+    snprintf(cmd, sizeof(cmd), "rm -rf %s %s %s && mkdir -p %s %s/system/bin %s",
+             base, src, root, root, src, src);
     if (system(cmd) != 0) { CHECK(0, "fixture setup"); return; }
     char prop_path[512];
     snprintf(prop_path, sizeof(prop_path), "%s/module.prop", src);
@@ -202,6 +204,11 @@ static void test_module_lifecycle(void) {
 
     char dir[512], flag[512];
     snprintf(dir, sizeof(dir), "%s/fixture", root);
+    char meta_marker[512], internal_marker[512];
+    snprintf(meta_marker, sizeof(meta_marker), "%s/module_meta/fixture/srm_install.txt", base);
+    snprintf(internal_marker, sizeof(internal_marker), "%s/srm_install.txt", dir);
+    CHECK(access(meta_marker, F_OK) == 0, "install marker stored outside module directory");
+    CHECK(access(internal_marker, F_OK) != 0, "module directory has no install marker");
     struct srm_module_prop p;
     CHECK(srm_module_prop_read(dir, &p) == 0 && !strcmp(p.id, "fixture"), "read installed prop");
     snprintf(cmd, sizeof(cmd), "test -f %s/system/bin/fixture.sh", dir);
@@ -259,7 +266,7 @@ static void test_module_lifecycle(void) {
     CHECK(srm_module_remove(root, "../etc", 1, err, sizeof(err)) == -1, "traversal remove rejected");
     CHECK(srm_module_install(root, "/tmp/does-not-exist", "x", err, sizeof(err)) == -1,
           "missing source rejected");
-    snprintf(cmd, sizeof(cmd), "rm -rf %s %s", root, src);
+    snprintf(cmd, sizeof(cmd), "rm -rf %s %s %s", base, src, root);
     if (system(cmd) != 0) CHECK(0, "fixture cleanup");
 }
 
@@ -473,13 +480,15 @@ static void test_module_metrics(void) {
 }
 
 static void test_module_install_parity(void) {
-    char root_c[256], root_s[256], src[256], cmd[1024], err[128] = {0};
+    char base_c[256], base_s[256], root_c[300], root_s[300], src[256], cmd[1024], err[128] = {0};
     int pid = (int)getpid();
-    snprintf(root_c, sizeof(root_c), "/tmp/srm-par-c-%d", pid);
-    snprintf(root_s, sizeof(root_s), "/tmp/srm-par-s-%d", pid);
+    snprintf(base_c, sizeof(base_c), "/tmp/srm-par-c-%d", pid);
+    snprintf(base_s, sizeof(base_s), "/tmp/srm-par-s-%d", pid);
+    snprintf(root_c, sizeof(root_c), "%s/modules", base_c);
+    snprintf(root_s, sizeof(root_s), "%s/modules", base_s);
     snprintf(src, sizeof(src), "/tmp/srm-par-src-%d", pid);
-    snprintf(cmd, sizeof(cmd), "rm -rf %s %s %s && mkdir -p %s/system/bin %s %s",
-             root_c, root_s, src, src, root_c, root_s);
+    snprintf(cmd, sizeof(cmd), "rm -rf %s %s %s && mkdir -p %s/system/bin %s %s %s",
+             base_c, base_s, src, src, src, root_c, root_s);
     if (system(cmd) != 0) { CHECK(0, "parity fixture setup"); return; }
     snprintf(cmd, sizeof(cmd),
              "printf 'id=parity\\nname=Parity\\nversion=1.0\\nversionCode=1\\n' > %s/module.prop",
@@ -519,15 +528,23 @@ static void test_module_install_parity(void) {
     CHECK(stat(f_c, &st_c) == 0 && stat(f_s, &st_s) == 0, "parity: prop present both ways");
     CHECK((st_c.st_mode & 07777) == (st_s.st_mode & 07777), "parity: prop mode matches");
 
-    char m_c[600], m_s[600], body_c[64] = {0}, body_s[64] = {0};
-    snprintf(m_c, sizeof(m_c), "%s/srm_install.txt", dir_c);
-    snprintf(m_s, sizeof(m_s), "%s/srm_install.txt", dir_s);
+    char m_c[700], m_s[700], body_c[64] = {0}, body_s[64] = {0};
+    snprintf(f_c, sizeof(f_c), "%s/srm_install.txt", dir_c);
+    snprintf(f_s, sizeof(f_s), "%s/srm_install.txt", dir_s);
+    CHECK(access(f_c, F_OK) != 0 && access(f_s, F_OK) != 0,
+          "parity: marker is not inside the module directory");
+    snprintf(m_c, sizeof(m_c), "%s/module_meta/parity/srm_install.txt", base_c);
+    snprintf(m_s, sizeof(m_s), "%s/module_meta/parity/srm_install.txt", base_s);
     FILE *fc = fopen(m_c, "re");
     FILE *fs = fopen(m_s, "re");
-    CHECK(fc && fs, "parity: marker present both ways");
+    CHECK(fc && fs, "parity: marker present outside module directory both ways");
     if (fc) { if (!fgets(body_c, sizeof(body_c), fc)) body_c[0] = 0; fclose(fc); }
     if (fs) { if (!fgets(body_s, sizeof(body_s), fs)) body_s[0] = 0; fclose(fs); }
     CHECK(!strcmp(body_c, body_s), "parity: marker text matches");
+    struct stat mst_c, mst_s;
+    CHECK(stat(m_c, &mst_c) == 0 && stat(m_s, &mst_s) == 0 &&
+              (mst_c.st_mode & 07777) == 0644 && (mst_s.st_mode & 07777) == 0644,
+          "parity: marker mode matches");
 
     /* Same downgrade rule on both paths. */
     snprintf(cmd, sizeof(cmd),
@@ -556,7 +573,7 @@ static void test_module_install_parity(void) {
                                     sizeof(err)) == -1,
           "parity: script refuses bad id");
 
-    snprintf(cmd, sizeof(cmd), "rm -rf %s %s %s", root_c, root_s, src);
+    snprintf(cmd, sizeof(cmd), "rm -rf %s %s %s", base_c, base_s, src);
     if (system(cmd) != 0) { /* cleanup is best effort */ }
 }
 
@@ -570,19 +587,20 @@ static void write_fixture_file(const char *path, const char *text) {
 
 static void test_module_metamodule_hooks(void) {
     int pid = (int)getpid();
-    char root[128], cfg[128], meta_src[128], reg_src[128];
+    char base[128], root[160], cfg[128], meta_src[128], reg_src[128];
     char meta_marker[128], reg_marker[128], cmd[1024], err[128] = {0};
     char path[512], script[512];
-    snprintf(root, sizeof(root), "/tmp/srm-meta-root-%d", pid);
+    snprintf(base, sizeof(base), "/tmp/srm-meta-root-%d", pid);
+    snprintf(root, sizeof(root), "%s/modules", base);
     snprintf(cfg, sizeof(cfg), "/tmp/srm-meta-cfg-%d", pid);
     snprintf(meta_src, sizeof(meta_src), "/tmp/srm-meta-src-%d", pid);
     snprintf(reg_src, sizeof(reg_src), "/tmp/srm-reg-src-%d", pid);
     snprintf(meta_marker, sizeof(meta_marker), "/tmp/srm-meta-hook-%d", pid);
     snprintf(reg_marker, sizeof(reg_marker), "/tmp/srm-reg-uninst-%d", pid);
     snprintf(cmd, sizeof(cmd),
-             "rm -rf %s %s %s %s %s %s && mkdir -p %s/metaone %s %s %s/regtwo/persist",
-             root, cfg, meta_src, reg_src, meta_marker, reg_marker,
-             root, meta_src, reg_src, cfg);
+             "rm -rf %s %s %s %s %s %s %s && mkdir -p %s %s/metaone %s %s %s/regtwo/persist",
+             base, root, cfg, meta_src, reg_src, meta_marker, reg_marker,
+             root, root, meta_src, reg_src, cfg);
     if (system(cmd) != 0) { CHECK(0, "metamodule fixture setup"); return; }
     snprintf(path, sizeof(path), "%s/metaone/module.prop", root);
     write_fixture_file(path, "id=metaone\nname=Meta One\nversion=1.0\nversionCode=1\nmetamodule=1\n");
@@ -656,7 +674,7 @@ static void test_module_metamodule_hooks(void) {
           "first metamodule installs after the old one is removed");
 
     unsetenv("SRM_MODULE_CONFIG_DIR");
-    snprintf(cmd, sizeof(cmd), "rm -rf %s %s %s %s %s %s", root, cfg, meta_src, reg_src,
+    snprintf(cmd, sizeof(cmd), "rm -rf %s %s %s %s %s %s", base, cfg, meta_src, reg_src,
              meta_marker, reg_marker);
     if (system(cmd) != 0) { /* cleanup is best effort */ }
 }
