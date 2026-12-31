@@ -209,7 +209,7 @@ int main(void) {
     char merged[512], nyrules[512], rezyrules[512], badrules[512],
          garbagerules[512], ruleslist[512], missingrules[512],
          existingrules[512], existinglist[512], reserializelist[512];
-    char merged_sha[128], reserialized_sha[128], existing_sha[128], zero_sha[128];
+    char merged_sha[128], reserialized_sha[128], existing_sha[128], builtin_sha[128];
     snprintf(nyrules, sizeof(nyrules), "%s/nyazygisk.sepolicy.rule", dir);
     snprintf(rezyrules, sizeof(rezyrules), "%s/rezygisk.sepolicy.rule", dir);
     snprintf(badrules, sizeof(badrules), "%s/bad.sepolicy.rule", dir);
@@ -261,6 +261,11 @@ int main(void) {
     CHECK(rc == 1, "base should not contain zygote su dir search: %s", report);
     rc = jb_policy_check_rule(out1, "allow zygote tmpfs file *", report, sizeof(report));
     CHECK(rc == 1, "base should not contain zygote tmpfs file *: %s", report);
+    rc = jb_policy_check_rule(out1, "allow platform_app su binder { call transfer }",
+                              report, sizeof(report));
+    CHECK(rc == 1, "base should not contain built-in platform_app binder rule: %s", report);
+    rc = jb_policy_check_rule(out1, "allow platform_app su fd use", report, sizeof(report));
+    CHECK(rc == 1, "base should not contain built-in platform_app fd rule: %s", report);
 
     rc = jb_policy_apply_rules(out1, merged, ruleslist, report, sizeof(report));
     CHECK(rc == 0, "policy_apply_rules failed: %s", report);
@@ -291,6 +296,11 @@ int main(void) {
     CHECK(rc == 0, "merged should contain zygote su dir search: %s", report);
     rc = jb_policy_check_rule(merged, "allow zygote tmpfs file *", report, sizeof(report));
     CHECK(rc == 0, "merged should contain zygote tmpfs wildcard rule: %s", report);
+    rc = jb_policy_check_rule(merged, "allow platform_app su binder { call transfer }",
+                              report, sizeof(report));
+    CHECK(rc == 0, "merged should contain built-in platform_app binder rule: %s", report);
+    rc = jb_policy_check_rule(merged, "allow platform_app su fd use", report, sizeof(report));
+    CHECK(rc == 0, "merged should contain built-in platform_app fd rule: %s", report);
     rc = jb_policy_check_rule(merged, "allow zygote zygisk_rezygisk_file sock_file { read write }",
                               report, sizeof(report));
     CHECK(rc == 0, "merged should contain new-type rule: %s", report);
@@ -423,12 +433,12 @@ int main(void) {
     }
     rc = jb_policy_apply_rules(out1, out2, existinglist, report, sizeof(report));
     CHECK(rc == 0, "existing-rule apply failed: %s", report);
-    CHECK(strstr(report, "rules_applied=0") == NULL,
-          "existing-rule apply should count the present rule: %s", report);
+    CHECK(strstr(report, "rules_applied=3") != NULL,
+          "existing-rule apply should count built-in plus present rule: %s", report);
     CHECK(sha256_file(out2, existing_sha, sizeof(existing_sha)) == 0, "sha existing rule");
 
-    /* A module with only malformed garbage must still apply cleanly (0 rules),
-     * leaving the activation script free to fall back to the base policy. */
+    /* Garbage-only module rules must still apply cleanly and keep the built-in
+     * platform_app rules. */
     CHECK(write_text(ruleslist, "") == 0, "truncate rules list");
     {
         FILE *rl = fopen(ruleslist, "wb");
@@ -441,14 +451,21 @@ int main(void) {
     rc = jb_policy_apply_rules(out1, merged, ruleslist, report, sizeof(report));
     CHECK(rc == 0, "garbage-only apply should not fail: %s", report);
     CHECK(strstr(report, "JB_POLICY_APPLY result=ok") != NULL, "garbage apply result: %s", report);
-    CHECK(strstr(report, "rules_applied=0") != NULL, "garbage apply should apply 0 rules: %s", report);
-    CHECK(sha256_file(merged, zero_sha, sizeof(zero_sha)) == 0, "sha zero-rule policy");
-    CHECK(strcmp(existing_sha, zero_sha) == 0,
+    CHECK(strstr(report, "rules_applied=2") != NULL,
+          "garbage apply should apply only the built-in rules: %s", report);
+    CHECK(sha256_file(merged, builtin_sha, sizeof(builtin_sha)) == 0,
+          "sha built-in-only policy");
+    CHECK(strcmp(existing_sha, builtin_sha) == 0,
           "rule already in base changed policy/duplicated entries: %s vs %s",
-          existing_sha, zero_sha);
+          existing_sha, builtin_sha);
     rc = jb_policy_check_rule(merged, "allow init init unix_dgram_socket sendto",
                               report, sizeof(report));
     CHECK(rc == 0, "existing base rule should remain present: %s", report);
+    rc = jb_policy_check_rule(merged, "allow platform_app su binder { call transfer }",
+                              report, sizeof(report));
+    CHECK(rc == 0, "garbage-only apply lost built-in platform_app binder rule: %s", report);
+    rc = jb_policy_check_rule(merged, "allow platform_app su fd use", report, sizeof(report));
+    CHECK(rc == 0, "garbage-only apply lost built-in platform_app fd rule: %s", report);
 
     /* Rebuilding from already-merged input must stay valid and keep rules. */
     rc = jb_policy_apply_rules(merged, out2, ruleslist, report, sizeof(report));

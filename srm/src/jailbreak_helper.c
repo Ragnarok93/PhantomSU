@@ -13,7 +13,8 @@
  *   policy_validate  validate a binary policy with libsepol and check that
  *              the required type names are permissive
  *   policy_apply  merge the module sepolicy.rule files listed in
- *              JB_RULES_FILE on top of JB_POLICY_SRC into JB_POLICY_DST
+ *              JB_RULES_FILE and the built-in platform_app->su rules on top
+ *              of JB_POLICY_SRC into JB_POLICY_DST
  *   policy_check  query a binary policy (JB_POLICY) for an allow rule
  *              (JB_RULE) in its avtab
  *

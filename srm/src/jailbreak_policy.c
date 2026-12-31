@@ -1283,6 +1283,13 @@ static unsigned int count_permissive_bits(const ebitmap_t *e, unsigned int limit
     return count;
 }
 
+/* Enable Screenshot (LSPosed) in SystemUI (platform_app) needs these rules to
+ * call lspd (su) and use the file descriptors it returns. Every merged policy
+ * must contain them. */
+static const char jb_policy_builtin_rules[] =
+    "allow platform_app su binder { call transfer }\n"
+    "allow platform_app su fd use\n";
+
 int jb_policy_apply_rules(const char *src, const char *dst,
                           const char *rules_list, char *report, size_t cap) {
     if (!src || !*src || !dst || !*dst) {
@@ -1344,6 +1351,10 @@ int jb_policy_apply_rules(const char *src, const char *dst,
             free(list);
         }
     }
+    /* Apply after module rules so they cannot be removed, and count them so
+     * activation selects the merged policy even when no module rules apply. */
+    parse_rule_text(p, jb_policy_builtin_rules,
+                    sizeof(jb_policy_builtin_rules) - 1, &st);
     /* Module rules must never remove the six jailbreak permissive domains. */
     if (ensure_required_bits_set(p, detail, sizeof(detail)) != 0) {
         set_report(report, cap,

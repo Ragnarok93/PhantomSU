@@ -39,12 +39,14 @@ int jb_policy_validate(const char *path, const char *require_csv,
                        char *report, size_t cap);
 
 /* Build dst by applying the sepolicy.rule files listed in rules_list (one path
- * per line) on top of the base policy at src. The six permissive domains are
- * always kept set; other module permissive statements are preserved. Missing
- * rule files, malformed lines and rules with missing types/classes/permissions
- * are skipped and counted. Writes one line starting with
- * "JB_POLICY_APPLY result=ok" or "... result=failed" into report. Returns 0 on
- * success, -1 on failure. */
+ * per line) on top of the base policy at src. The required permissive domains
+ * are always kept set; other module permissive statements are preserved. The
+ * builder always adds its built-in allow rules for platform_app -> su binder
+ * call/transfer and fd use (needed by LSPosed modules in SystemUI), after
+ * module rules so they cannot be removed. Missing rule files, malformed lines
+ * and rules with missing types/classes/permissions are skipped and counted.
+ * Writes one line starting with "JB_POLICY_APPLY result=ok" or
+ * "... result=failed" into report. Returns 0 on success, -1 on failure. */
 int jb_policy_apply_rules(const char *src, const char *dst,
                           const char *rules_list, char *report, size_t cap);
 
