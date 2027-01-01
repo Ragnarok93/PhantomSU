@@ -1,0 +1,44 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm' version '2.1.21'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.1.21'
+    id 'application'
+}
+
+repositories {
+    mavenCentral()
+    google()
+}
+
+// Keep this JVM project independent of the Android application and its plugins.
+sourceSets {
+    main.kotlin {
+        srcDir '../../app/src/main/kotlin'
+        include 'Preview.kt', 'com/ghostlock/app/ui/PhantomComponents.kt'
+    }
+    test.kotlin {
+        srcDir '../../app/src/test/kotlin'
+        include 'ComponentTest.kt', 'com/srm/manager/ui/LocalizationTest.kt'
+    }
+}
+
+dependencies {
+    implementation 'org.jetbrains.compose.desktop:desktop-jvm-linux-x64:1.8.2'
+    implementation 'org.jetbrains.compose.material3:material3-desktop:1.8.2'
+    implementation 'org.jetbrains.compose.material:material-icons-extended-desktop:1.7.3'
+    testImplementation 'org.jetbrains.compose.ui:ui-test-junit4-desktop:1.8.2'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+application {
+    mainClass = 'PreviewKt'
+    applicationDefaultJvmArgs = ['-Djava.awt.headless=true']
+}
+
+test {
+    workingDir '../..'
+    systemProperty 'java.awt.headless', 'true'
+    inputs.dir '../../app/src/main/res/values'
+    inputs.dir '../../app/src/main/res/values-zh'
+    inputs.dir '../../app/src/main/kotlin/com/srm/manager'
+    inputs.dir '../../app/src/main/kotlin/com/ghostlock/app/ui'
+}

@@ -1,0 +1,66 @@
+name: Manager release previews
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  previews:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '8.14.3'
+          cache-disabled: true
+
+      - name: Install preview fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-roboto
+
+      - name: Test and render the standalone Manager UI
+        run: gradle -p tools/manager-previews --no-daemon clean test run
+
+      - name: Verify preview images and test reports
+        working-directory: tools/manager-previews/build
+        shell: bash
+        run: |
+          for name in home-light home-dark settings-light settings-dark settings-large settings-zh; do
+            image="previews/$name.png"
+            if [[ ! -s "$image" || "$(file --brief --mime-type "$image")" != image/png ]]; then
+              echo "::error::Missing or invalid preview $image"
+              exit 1
+            fi
+          done
+          for report in test-results/test/*.xml; do
+            if [[ ! -s "$report" || -L "$report" ]]; then
+              echo "::error::Missing or invalid test report $report"
+              exit 1
+            fi
+          done
+
+      - name: Upload Manager previews and test reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manager-release-previews
+          if-no-files-found: error
+          path: |
+            tools/manager-previews/build/previews/home-light.png
+            tools/manager-previews/build/previews/home-dark.png
+            tools/manager-previews/build/previews/settings-light.png
+            tools/manager-previews/build/previews/settings-dark.png
+            tools/manager-previews/build/previews/settings-large.png
+            tools/manager-previews/build/previews/settings-zh.png
+            tools/manager-previews/build/test-results/test/*.xml
