@@ -96,6 +96,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -618,7 +619,11 @@ private fun DeviceControls(state: UiState, controller: ManagerController) {
                 jb.overlayModules,
                 jb.overlayModules,
             )
-            else -> stringResource(R.string.mgr_jailbreak_overlay_not_mounted, jb.overlayModules)
+            else -> pluralStringResource(
+                R.plurals.mgr_jailbreak_overlay_not_mounted,
+                jb.overlayModules,
+                jb.overlayModules,
+            )
         })
         InfoRow(stringResource(R.string.mgr_jailbreak_adb_root), when {
             snapshot.serviceDown || !jb.available -> stringResource(R.string.mgr_overview_unavailable)
@@ -1712,7 +1717,7 @@ internal fun ModulesScreen(
     var pendingRemoval by remember { mutableStateOf<String?>(null) }
     var shortcutModule by remember { mutableStateOf<ModuleInfo?>(null) }
     var localQueue by remember { mutableStateOf<List<LocalSelection>>(emptyList()) }
-    var localNextOrdinal by remember { mutableStateOf(1) }
+    var localNextOrdinal by remember { mutableIntStateOf(1) }
     var localPreparing by remember { mutableStateOf(false) }
     var localReview by remember { mutableStateOf<LocalPendingPackage?>(null) }
     var localNotice by remember { mutableStateOf<String?>(null) }
@@ -3315,13 +3320,13 @@ private fun AboutScreen(state: UiState) {
     var checking by remember { mutableStateOf(false) }
     var checkJob by remember { mutableStateOf<Job?>(null) }
     var updateResult by remember { mutableStateOf<UpdateResult?>(null) }
-    var lastSuccess by remember { mutableStateOf(updatePrefs.lastSuccess) }
+    var lastSuccess by remember { mutableLongStateOf(updatePrefs.lastSuccess) }
     var checkOnLaunch by remember { mutableStateOf(updatePrefs.checkOnLaunch) }
     var includePrereleases by remember { mutableStateOf(updatePrefs.includePrereleases) }
     var downloading by remember { mutableStateOf(false) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
-    var downloadedBytes by remember { mutableStateOf(0L) }
-    var totalBytes by remember { mutableStateOf(0L) }
+    var downloadedBytes by remember { mutableLongStateOf(0L) }
+    var totalBytes by remember { mutableLongStateOf(0L) }
     var verifiedApk by remember { mutableStateOf<File?>(null) }
     var installConfirm by remember { mutableStateOf<File?>(null) }
     var updateNotice by remember { mutableStateOf<String?>(null) }
@@ -3342,7 +3347,7 @@ private fun AboutScreen(state: UiState) {
         val ttl = state.snapshot.diag?.takeUnless { state.snapshot.serviceDown }?.ttl
         InfoRow(
             stringResource(R.string.mgr_about_session_timeout),
-            if (ttl != null) stringResource(R.string.mgr_about_seconds, ttl)
+            if (ttl != null) pluralStringResource(R.plurals.mgr_about_seconds, ttl, ttl)
             else stringResource(R.string.mgr_overview_unavailable),
         )
     }
@@ -3640,7 +3645,7 @@ private fun AppPicker(state: UiState, controller: ManagerController, close: () -
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val source = remember(context) { AndroidAppPackageSource(context) }
-    var revision by remember { mutableStateOf(0) }
+    var revision by remember { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<PendingConsent?>(null) }

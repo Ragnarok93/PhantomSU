@@ -40,7 +40,7 @@ PhantomSU 是一款管理 Android 临时 root 会话的应用。你可以查看�
 
 ## 发布状态
 
-**封闭 Alpha 仍未通过验收。** 替换模块时若操作中断，可能造成数据丢失或错误报告恢复成功。正式签名、全新安装、保留数据的原地升级、[真机验收](docs/DEVICE_VALIDATION_CHECKLIST.md)和最终构建验证仍待完成。[发布验收清单](docs/development/pass39-release-acceptance_ZH.md)记录了已接受的扫描反馈范围、存储证据局限和历史授权归因。
+**封闭 Alpha 仍未通过验收。** 替换模块时若操作中断，可能造成数据丢失或错误报告恢复成功。正式签名、全新安装、保留数据的原地升级、[真机验收](docs/DEVICE_VALIDATION_CHECKLIST.md)和最终构建验证仍待完成。2027-01-01 的验证观察到设备已安装生产包（`com.phantomsu.app`）的调试构建 81，并测试了检查后已移除的隔离验收构建 82（`com.phantomsu.acceptance`），设备上不是历史构建 74；这些都不是正式签名版本。由于初始构建 82 截图早于 lint 修改，已从最终 lint 后源码重建构建 82（SHA-256 `78f1deb0…20e4`）并重复受影响检查：仪器测试 13/13、引导页、服务不可用时的配置展示、模板校验、英文/中文 2.0 字体下带复数差异的交互式 SAF 导入导出、恢复及损坏日志提示均通过。真实凭据、生物识别、定时重新上锁、实时 TalkBack、实时配置/服务交接和待处理请求对话框仍受阻。[发布验收清单](docs/development/pass39-release-acceptance_ZH.md)记录了已接受的扫描反馈范围、存储证据局限和历史授权归因。
 
 如需检查界面，请在 GitHub Actions 中手动运行[管理器预览工作流](.github/workflows/manager-release-previews.yml)。它使用 Compose Desktop 离屏渲染英语和简体中文示例界面，涵盖大字体布局。此工作流只生成预览图，不构建 APK。
 

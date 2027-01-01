@@ -74,7 +74,17 @@ different device or firmware. See [device coverage](SUPPORTED_DEVICES.md).
 **Closed alpha is blocked.** An interrupted module replacement can lose data
 or report recovery incorrectly. Production signing, fresh installation, an
 upgrade that preserves data, [physical device tests](docs/DEVICE_VALIDATION_CHECKLIST.md)
-and verification of the final build are still open. The
+and verification of the final build are still open. The 2027-01-01 pass observed
+installed debug build 81 of the production package (`com.phantomsu.app`), tested
+isolated acceptance build 82 (`com.phantomsu.acceptance`, removed after checks),
+and did not have historical build 74 on the device; none is a production-signed
+release. Because initial build 82 captures pre-dated the lint edits, build 82 was
+rebuilt from the final post-lint source (SHA-256 `78f1deb0…20e4`) and the
+affected checks were repeated: instrumentation 13/13, onboarding, unavailable-
+service profile presentation, template validation, interactive SAF export/import
+with EN/ZH plural differences at 2.0 font, restore and corrupt-journal notice
+passed. Real credential, biometric, timed relock, live TalkBack, live profile/
+service handoff and pending-request dialog checks remain blocked. The
 [release checklist](docs/development/pass39-release-acceptance.md) records
 the accepted limits on scan feedback, storage evidence and audit attribution.
 

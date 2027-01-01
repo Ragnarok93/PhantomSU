@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ghostlock.app.R
@@ -140,17 +141,23 @@ internal fun ModuleBrowser(
         val text = when {
             summary.totalModules == 0 -> stringResource(R.string.mgr_browser_no_modules)
             summary.measuredModules == 0 ->
-                stringResource(R.string.mgr_browser_measured_unavailable, summary.totalModules)
+                pluralStringResource(
+                    R.plurals.mgr_browser_measured_unavailable,
+                    summary.totalModules,
+                    summary.totalModules,
+                )
             summary.unknownModules == 0 ->
-                stringResource(
-                    R.string.mgr_browser_total_storage,
+                pluralStringResource(
+                    R.plurals.mgr_browser_total_storage,
+                    summary.totalModules,
                     formatByteSize(summary.measuredBytes ?: 0L),
                     summary.measuredModules,
                     summary.totalModules,
                 )
             else ->
-                stringResource(
-                    R.string.mgr_browser_measured_storage,
+                pluralStringResource(
+                    R.plurals.mgr_browser_measured_storage,
+                    summary.totalModules,
                     formatByteSize(summary.measuredBytes ?: 0L),
                     summary.measuredModules,
                     summary.totalModules,

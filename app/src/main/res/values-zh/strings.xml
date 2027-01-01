@@ -55,7 +55,6 @@
     <string name="cancel">取消</string>
     <string name="profile_invalid">配置参数不合法，请先修正红色标记的项</string>
     <string name="run_blocked_no_profile">未找到匹配本机内核的配置，请前往配置参数导入或调整</string>
-    <string name="run_blocked_shizuku">Shizuku 未就绪，请点击状态卡启动或授权</string>
     <string name="run_blocked_shizuku_not_installed">未安装 Shizuku。请安装 Shizuku，启动后再次点击 Run</string>
     <string name="run_blocked_shizuku_not_running">已安装 Shizuku，但服务未运行。请打开 Shizuku 启动服务，然后再次点击 Run</string>
     <string name="run_blocked_shizuku_permission">Shizuku 正在运行，但本应用没有权限。请在弹窗中授权，然后再次点击 Run</string>
@@ -281,7 +280,9 @@
     <string name="mgr_shortcut_icon_summary">可选。不勾选时，启动器使用应用图标。</string>
     <string name="mgr_shortcut_open_notice">快捷方式仅会打开 Manager 的审核页面，启动时不会执行任何操作。每次打开都会重新检查 Manager 锁定、身份和模块可用性。</string>
     <string name="mgr_shortcut_name_error_empty">请输入快捷方式名称。</string>
-    <string name="mgr_shortcut_name_error_too_long">最多可使用 %1$d 个字符。</string>
+    <plurals name="mgr_shortcut_name_error_too_long">
+        <item quantity="other">最多可使用 %1$d 个字符。</item>
+    </plurals>
     <string name="mgr_shortcut_name_error_control">名称不能包含控制字符。</string>
     <string name="mgr_shortcut_status_waiting">请在启动器中确认快捷方式。</string>
     <string name="mgr_shortcut_status_pinned">快捷方式已固定。</string>

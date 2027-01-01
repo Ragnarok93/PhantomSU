@@ -55,7 +55,6 @@
     <string name="cancel">Cancel</string>
     <string name="profile_invalid">Profile parameters are invalid; fix the red fields first</string>
     <string name="run_blocked_no_profile">No profile matches this kernel; import or adjust it in Parameters</string>
-    <string name="run_blocked_shizuku">Shizuku is not ready; tap the status card to start or authorize</string>
     <string name="run_blocked_shizuku_not_installed">Shizuku is not installed. Install Shizuku (moe.shizuku.privileged.api), start it, then tap Run again</string>
     <string name="run_blocked_shizuku_not_running">Shizuku is installed but its service is not running. Open Shizuku, start the service, then tap Run again</string>
     <string name="run_blocked_shizuku_permission">Shizuku is running but this app has no access. Approve the Shizuku permission prompt, then tap Run again</string>
@@ -282,7 +281,10 @@
     <string name="mgr_shortcut_icon_summary">Optional. Without it, the launcher uses the app icon.</string>
     <string name="mgr_shortcut_open_notice">The shortcut opens Manager at review. It never runs an action on launch. The Manager lock, identity and module availability are checked again on every open.</string>
     <string name="mgr_shortcut_name_error_empty">Enter a shortcut name.</string>
-    <string name="mgr_shortcut_name_error_too_long">Use at most %1$d characters.</string>
+    <plurals name="mgr_shortcut_name_error_too_long">
+        <item quantity="one">Use at most %1$d character.</item>
+        <item quantity="other">Use at most %1$d characters.</item>
+    </plurals>
     <string name="mgr_shortcut_name_error_control">The name cannot contain control characters.</string>
     <string name="mgr_shortcut_status_waiting">Confirm the shortcut with your launcher.</string>
     <string name="mgr_shortcut_status_pinned">Shortcut pinned.</string>

@@ -59,7 +59,10 @@
         <item quantity="one">Mounted · %1$d module tree</item>
         <item quantity="other">Mounted · %1$d module trees</item>
     </plurals>
-    <string name="mgr_jailbreak_overlay_not_mounted">Not mounted · %1$d ready</string>
+    <plurals name="mgr_jailbreak_overlay_not_mounted">
+        <item quantity="one">Not mounted · %1$d module ready</item>
+        <item quantity="other">Not mounted · %1$d modules ready</item>
+    </plurals>
     <string name="mgr_jailbreak_adb_root">ADB root</string>
     <string name="mgr_jailbreak_adb_on">On · adbd uid=%1$s · %2$s</string>
     <string name="mgr_jailbreak_adb_off">Off · adbd uid=%1$s · %2$s</string>
@@ -347,7 +350,10 @@
     <string name="mgr_about_root_service">Root service</string>
     <string name="mgr_about_connection">Connection</string>
     <string name="mgr_about_session_timeout">Session timeout</string>
-    <string name="mgr_about_seconds">%1$d seconds</string>
+    <plurals name="mgr_about_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
     <string name="mgr_about_about_app">About PhantomSU</string>
     <string name="mgr_about_app_version">App version</string>
     <string name="mgr_about_manager_uid">Manager UID</string>
@@ -446,9 +452,18 @@
     <string name="mgr_browser_count">%1$d of %2$d</string>
     <string name="mgr_browser_sort_desc">Sort modules</string>
     <string name="mgr_browser_no_modules">No modules installed.</string>
-    <string name="mgr_browser_measured_unavailable">Measured total unavailable: 0 of %1$d modules report a size.</string>
-    <string name="mgr_browser_total_storage">Total module storage: %1$s (%2$d of %3$d modules measured).</string>
-    <string name="mgr_browser_measured_storage">Measured storage: %1$s from %2$d of %3$d modules; %4$d unknown (not counted as zero).</string>
+    <plurals name="mgr_browser_measured_unavailable">
+        <item quantity="one">Measured total unavailable: 0 of %1$d module reports a size.</item>
+        <item quantity="other">Measured total unavailable: 0 of %1$d modules report a size.</item>
+    </plurals>
+    <plurals name="mgr_browser_total_storage">
+        <item quantity="one">Total module storage: %1$s (%2$d of %3$d module measured).</item>
+        <item quantity="other">Total module storage: %1$s (%2$d of %3$d modules measured).</item>
+    </plurals>
+    <plurals name="mgr_browser_measured_storage">
+        <item quantity="one">Measured storage: %1$s from %2$d of %3$d module; %4$d unknown (not counted as zero).</item>
+        <item quantity="other">Measured storage: %1$s from %2$d of %3$d modules; %4$d unknown (not counted as zero).</item>
+    </plurals>
     <string name="mgr_browser_no_matching">No matching modules</string>
     <string name="mgr_browser_filter_all">All states</string>
     <string name="mgr_browser_filter_enabled">Enabled</string>

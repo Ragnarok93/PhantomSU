@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -197,7 +198,7 @@ private fun shortcutUnavailableLabel(reason: ShortcutUnavailableReason): String 
 @Composable
 private fun shortcutNameErrorLabel(error: ShortcutNameError, maxLength: Int): String = when (error) {
     ShortcutNameError.EMPTY -> stringResource(R.string.mgr_shortcut_name_error_empty)
-    ShortcutNameError.TOO_LONG -> stringResource(R.string.mgr_shortcut_name_error_too_long, maxLength)
+    ShortcutNameError.TOO_LONG -> pluralStringResource(R.plurals.mgr_shortcut_name_error_too_long, maxLength, maxLength)
     ShortcutNameError.CONTROL_CHARACTER -> stringResource(R.string.mgr_shortcut_name_error_control)
 }
 

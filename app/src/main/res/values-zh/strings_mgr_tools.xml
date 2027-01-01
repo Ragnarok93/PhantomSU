@@ -184,7 +184,9 @@
     <plurals name="mgr_tpl_count">
         <item quantity="other">%1$d 个模板</item>
     </plurals>
-    <string name="mgr_tpl_count_filtered">%1$d / %2$d 个模板</string>
+    <plurals name="mgr_tpl_count_filtered">
+        <item quantity="other">%1$d / %2$d 个模板</item>
+    </plurals>
     <string name="mgr_tpl_no_matching">没有匹配的模板。</string>
     <string name="mgr_tpl_id_revision">ID：%1$s · 修订 v%2$d</string>
     <string name="mgr_tpl_source_with_url">来源：%1$s · %2$s · 上次刷新：%3$s</string>
@@ -348,8 +350,12 @@
     <string name="mgr_bak_restore_rolled_back">还原失败。已恢复之前的设置。</string>
     <string name="mgr_bak_recovered">已在中断的还原后恢复之前的设置。</string>
     <string name="mgr_bak_recovery_unreadable">恢复日志无法读取。设置未更改；请检查备份日志文件。</string>
-    <string name="mgr_bak_diff_settings">设置不同（%1$d → %2$d 个键）</string>
-    <string name="mgr_bak_diff_appearance">外观不同（%1$d → %2$d 个键）</string>
+    <plurals name="mgr_bak_diff_settings">
+        <item quantity="other">设置不同（%1$d → %2$d 个键）</item>
+    </plurals>
+    <plurals name="mgr_bak_diff_appearance">
+        <item quantity="other">外观不同（%1$d → %2$d 个键）</item>
+    </plurals>
     <string name="mgr_bak_diff_sources">仓库源不同（%1$d → %2$d）</string>
     <string name="mgr_bak_diff_templates">权限模板不同（%1$d → %2$d）</string>
     <string name="mgr_bak_diff_authorizations">授权记录不同（%1$d → %2$d）</string>
@@ -365,8 +371,12 @@
     <string name="mgr_audit_saved">已保存审计日志。</string>
     <string name="mgr_audit_save_failed">无法保存审计日志：%1$s</string>
     <string name="mgr_audit_write_failed">写入失败。</string>
-    <string name="mgr_audit_coverage_truncated">覆盖范围：已加载最新 %1$d 行（srmd 尾部限制 %2$d）。可能存在未加载的更早历史。此来源不标记历史缺口、丢失事件或服务重启；完整性未知。</string>
-    <string name="mgr_audit_coverage_full">覆盖范围：已从 srmd 尾部窗口加载 %1$d 行（限制 %2$d）。如果来源轮转或重启，可能仍存在更早历史；完整性未知。</string>
+    <plurals name="mgr_audit_coverage_truncated">
+        <item quantity="other">覆盖范围：已加载最新 %1$d 行（srmd 尾部限制 %2$d）。可能存在未加载的更早历史。此来源不标记历史缺口、丢失事件或服务重启；完整性未知。</item>
+    </plurals>
+    <plurals name="mgr_audit_coverage_full">
+        <item quantity="other">覆盖范围：已从 srmd 尾部窗口加载 %1$d 行（限制 %2$d）。如果来源轮转或重启，可能仍存在更早历史；完整性未知。</item>
+    </plurals>
     <string name="mgr_audit_separation_note">系统记录和显式策略更改事件在下方分别标记。策略更改事件不包含 Manager 确认记录或操作 ID。</string>
     <string name="mgr_audit_search_label">搜索 UID、PID、操作或结果</string>
     <string name="mgr_audit_clear">清除</string>
@@ -383,7 +393,9 @@
     <string name="mgr_audit_last_30d">最近 30 天</string>
     <string name="mgr_audit_last_90d">最近 90 天</string>
     <string name="mgr_audit_retention">保留期（%1$d 天）</string>
-    <string name="mgr_audit_showing">显示已加载窗口中的 %1$d 个匹配事件，每页 %2$d 个。筛选、复制和导出仅更改此视图；Manager 无法分页查看更早的设备历史，也无法清除设备审计记录。保留期窗口仅筛选此视图。</string>
+    <plurals name="mgr_audit_showing">
+        <item quantity="other">显示已加载窗口中的 %1$d 个匹配事件，每页 %2$d 个。筛选、复制和导出仅更改此视图；Manager 无法分页查看更早的设备历史，也无法清除设备审计记录。保留期窗口仅筛选此视图。</item>
+    </plurals>
     <string name="mgr_audit_newest">最新在前</string>
     <string name="mgr_audit_oldest">最早在前</string>
     <string name="mgr_audit_copy">复制结果（%1$d）</string>

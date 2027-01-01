@@ -190,7 +190,10 @@
         <item quantity="one">%1$d template</item>
         <item quantity="other">%1$d templates</item>
     </plurals>
-    <string name="mgr_tpl_count_filtered">%1$d of %2$d templates</string>
+    <plurals name="mgr_tpl_count_filtered">
+        <item quantity="one">%1$d of %2$d template</item>
+        <item quantity="other">%1$d of %2$d templates</item>
+    </plurals>
     <string name="mgr_tpl_no_matching">No matching templates.</string>
     <string name="mgr_tpl_id_revision">id: %1$s · revision v%2$d</string>
     <string name="mgr_tpl_source_with_url">Source: %1$s · %2$s · last refresh: %3$s</string>
@@ -237,8 +240,8 @@
     <string name="mgr_tpl_open_failed">Could not open the selected template file.</string>
     <string name="mgr_tpl_file_too_large">Template file exceeds 256 KiB.</string>
     <string name="mgr_tpl_open_write_failed">Could not open the selected file for writing.</string>
-    <string name="mgr_tpl_err_id">Template id must be 1-64 safe characters.</string>
-    <string name="mgr_tpl_err_name">Template name must be 1-80 characters.</string>
+    <string name="mgr_tpl_err_id">Template id must be 1–64 safe characters.</string>
+    <string name="mgr_tpl_err_name">Template name must be 1–80 characters.</string>
     <string name="mgr_tpl_err_version">Template version is out of range.</string>
     <string name="mgr_tpl_err_timed">Template timed duration is out of range.</string>
     <string name="mgr_tpl_err_rule_required">Template must define at least one rule.</string>
@@ -357,8 +360,14 @@
     <string name="mgr_bak_restore_rolled_back">Restore failed. The previous settings were restored.</string>
     <string name="mgr_bak_recovered">Recovered the previous settings after an interrupted restore.</string>
     <string name="mgr_bak_recovery_unreadable">Recovery journal is unreadable. Settings were not changed; inspect the backup journal file.</string>
-    <string name="mgr_bak_diff_settings">Settings differ (%1$d → %2$d keys)</string>
-    <string name="mgr_bak_diff_appearance">Appearance differs (%1$d → %2$d keys)</string>
+    <plurals name="mgr_bak_diff_settings">
+        <item quantity="one">Settings differ (%1$d → %2$d key)</item>
+        <item quantity="other">Settings differ (%1$d → %2$d keys)</item>
+    </plurals>
+    <plurals name="mgr_bak_diff_appearance">
+        <item quantity="one">Appearance differs (%1$d → %2$d key)</item>
+        <item quantity="other">Appearance differs (%1$d → %2$d keys)</item>
+    </plurals>
     <string name="mgr_bak_diff_sources">Repository sources differ (%1$d → %2$d)</string>
     <string name="mgr_bak_diff_templates">Permission templates differ (%1$d → %2$d)</string>
     <string name="mgr_bak_diff_authorizations">Authorization records differ (%1$d → %2$d)</string>
@@ -374,8 +383,14 @@
     <string name="mgr_audit_saved">Audit log saved.</string>
     <string name="mgr_audit_save_failed">Could not save audit log: %1$s</string>
     <string name="mgr_audit_write_failed">write failed.</string>
-    <string name="mgr_audit_coverage_truncated">Coverage: loaded the latest %1$d lines (srmd tail limit %2$d). Older history may exist and is not loaded. History gaps, dropped events and service restarts are not marked by this source; completeness is unknown.</string>
-    <string name="mgr_audit_coverage_full">Coverage: loaded %1$d lines from the srmd tail window (limit %2$d). Older history may still exist if the source rotated or restarted; completeness is unknown.</string>
+    <plurals name="mgr_audit_coverage_truncated">
+        <item quantity="one">Coverage: loaded the latest %1$d line (srmd tail limit %2$d). Older history may exist and is not loaded. History gaps, dropped events and service restarts are not marked by this source; completeness is unknown.</item>
+        <item quantity="other">Coverage: loaded the latest %1$d lines (srmd tail limit %2$d). Older history may exist and is not loaded. History gaps, dropped events and service restarts are not marked by this source; completeness is unknown.</item>
+    </plurals>
+    <plurals name="mgr_audit_coverage_full">
+        <item quantity="one">Coverage: loaded %1$d line from the srmd tail window (limit %2$d). Older history may still exist if the source rotated or restarted; completeness is unknown.</item>
+        <item quantity="other">Coverage: loaded %1$d lines from the srmd tail window (limit %2$d). Older history may still exist if the source rotated or restarted; completeness is unknown.</item>
+    </plurals>
     <string name="mgr_audit_separation_note">System bookkeeping and explicit policy-change events are labeled separately below. A policy-change event does not include a Manager confirmation record or operation ID.</string>
     <string name="mgr_audit_search_label">Search UID, PID, action or result</string>
     <string name="mgr_audit_clear">Clear</string>
@@ -392,7 +407,10 @@
     <string name="mgr_audit_last_30d">Last 30 days</string>
     <string name="mgr_audit_last_90d">Last 90 days</string>
     <string name="mgr_audit_retention">Retention (%1$dd)</string>
-    <string name="mgr_audit_showing">Showing %1$d matching events from the loaded window, %2$d per page. Filters, copy and export change only this view; the Manager cannot page older device history and cannot clear device audit records. The retention window filters this view only.</string>
+    <plurals name="mgr_audit_showing">
+        <item quantity="one">Showing %1$d matching event from the loaded window, %2$d per page. Filters, copy and export change only this view; the Manager cannot page older device history and cannot clear device audit records. The retention window filters this view only.</item>
+        <item quantity="other">Showing %1$d matching events from the loaded window, %2$d per page. Filters, copy and export change only this view; the Manager cannot page older device history and cannot clear device audit records. The retention window filters this view only.</item>
+    </plurals>
     <string name="mgr_audit_newest">Newest first</string>
     <string name="mgr_audit_oldest">Oldest first</string>
     <string name="mgr_audit_copy">Copy results (%1$d)</string>

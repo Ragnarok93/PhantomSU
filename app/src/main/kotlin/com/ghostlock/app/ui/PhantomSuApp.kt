@@ -135,7 +135,7 @@ internal fun PhantomSuApp(
     val settingsStore = remember(context) { ManagerSettingsStore(context) }
     var webUiDebug by remember(appearance, appearanceRevision) { mutableStateOf(appearance.webUiDebugLogging) }
     var lockEnabled by remember(lockPreferences) { mutableStateOf(lockPreferences.enabled) }
-    var relockSeconds by remember(lockPreferences) { mutableStateOf(lockPreferences.relockSeconds) }
+    var relockSeconds by remember(lockPreferences) { mutableIntStateOf(lockPreferences.relockSeconds) }
     LaunchedEffect(appearanceRevision) {
         if (appearanceRevision > 0) {
             dynamicColors = appearance.dynamicColors
@@ -384,7 +384,7 @@ internal fun PhantomSuApp(
                                         )
                                         // Re-read on entry because Backup can restore this preference while Settings is offscreen.
                                         var auditRetentionDays by remember(settingsStore) {
-                                            mutableStateOf(settingsStore.settings.auditRetentionDays)
+                                            mutableIntStateOf(settingsStore.settings.auditRetentionDays)
                                         }
                                         SettingChoices(
                                             listOf(
@@ -464,7 +464,7 @@ internal fun PhantomSuApp(
                         onboardingPrefs.edit()
                             .putBoolean(ONBOARDING_SEEN_KEY, true)
                             .putInt(ONBOARDING_VERSION_KEY, ONBOARDING_VERSION)
-                            .commit()
+                            .apply()
                         showOnboarding = false
                     }) { Text(stringResource(R.string.mgr_host_onboarding_accept)) }
                 },

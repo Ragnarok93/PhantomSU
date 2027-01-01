@@ -6,7 +6,7 @@ Status: **BLOCKED — internal candidate only. Do not publish, distribute or ins
 
 ## Final readiness defensive validation · 2027-01-01
 
-**Decision: NO-GO for closed alpha.** Starting revision: `69f9383b9e9980e96ba9fcb0ef32b127cfbb42d0` on `main`. Ending revision: the final readiness changes committed on `main` after that baseline (no publication or production change was made). Evidence: `build/app/reports/final-readiness/` (fixtures, host gate, instrumentation, screenshots, device before/after records).
+**Decision: NO-GO for closed alpha.** Starting revision: `69f9383b9e9980e96ba9fcb0ef32b127cfbb42d0` on `main`. Ending revision: `81682cd4f740e1d1d519807fd0f41240798f47f2` on `main` (the 29-file final readiness change; no publication or production change was made). Preserved by local tag `final-readiness-2027-01-01` and outside-tree snapshot `../final-readiness-snapshot-2027-01-01/` (29 files, manifest, patch, full-history bundle and redacted evidence). The 23-file lint, regression and evidence follow-up is a separate local commit after `81682cd` on `main` (not pushed); its pre-commit copy is preserved in the snapshot `followup/` directory, and `build/app/reports/final-readiness/evidence-manifest.json` records the exact follow-up commit and evidence hashes. Evidence: `build/app/reports/final-readiness/` (fixtures, host gates, baseline regression, instrumentation, screenshots, device before/after records).
 
 ### Defensive changes in this commit
 
@@ -21,31 +21,45 @@ Status: **BLOCKED — internal candidate only. Do not publish, distribute or ins
 | Check | Result |
 | --- | --- |
 | Focused host regression tests | **PASS** — 91 tests in 10 suites, 0 failures/errors/skipped (`focused-tests/`). |
-| Fresh host gate | **PASS** — 568 tests in 86 suites, 0 failures/errors/skipped; lint 70 warnings, 9 hints, 0 errors/fatal; release Kotlin and debug androidTest Kotlin compile PASS (`host-gate/`). |
-| Report-check Python tests | **PASS** — 20 report-check, 5 physical-UI and 9 release-verifier tests (`host-gate/python-*.log`). |
-| B4 synthetic fixtures (disposable) | **Current tree FAIL:** module reliability 19/33 failed, module interruption 33/54 failed, metadata recovery 17/39 failed, metadata interruption 13/26 failed; existing `module_install_test.sh` (15 cases) and `test_soft_reboot` (70 checks) PASS. **Disposable patched copy PASS:** 33/0, 57/0, 39/0, 26/0 and both existing suites PASS. Patch remains unapplied; production recovery is **BLOCKED**. |
-| Isolated physical device (SM-G986U1, Android 13) | **BLOCKED** — partial checks PASS; isolated `com.phantomsu.acceptance` v82 (debug certificate `c5228023…70b8ae`, v2 only): on-device instrumentation **13/13 PASS**; physical UI checks for EN/ZH at 1.3/2.0 font, floating/standard navigation, rotation, backgrounding/process recreation, backup preview and corrupt journal notice, shortcuts and lock gate **PASS** (25 screenshots plus one `FLAG_SECURE` note). **BLOCKED:** real credential/biometric/timed relock checks (`locksettings get-disabled=true`, fingerprint count 0), TalkBack (package absent), live profile/service handoff, pending-request scanner dialog and interactive SAF export/import. |
-| Device hygiene | **PASS** — isolated packages and temp paths removed; production `com.phantomsu.app` debug build 81 and its shared preferences/files inventory preserved (same SHA-256 harness files, PID 30629); `accelerometer_rotation` restored to 1, `user_rotation` 0, `font_scale` 1.3. |
+| Baseline regression comparison | **PASS after / expected failures before** — previous implementation `69f9383` with the same 9 test files overlaid: **68 tests / 12 failures / 0 errors / 0 skipped**; current tree: **68 tests / 0 failures**. Failing-before tests cover backup domain validation, partial restore, corrupt/legacy journal handling, soft-restart failure reporting, install failure markers, backwards clock settlement, two-label diagnostics redaction and presentation failure mapping (`regression-before/`, `regression-after/`). |
+| Post-lint host gate (two phases, same tree) | **PASS** — 568 tests in 86 suites, 0 failures/errors/skipped; lint **54 warnings, 0 hints, 0 errors/fatal**; release Kotlin and debug androidTest Kotlin compile PASS (`host-gate-post-lint/`; pre-lint gate retained in `host-gate-final/` at 70 warnings / 9 hints). Tests ran in phase 1; lint and both compiles completed with exit 0 in phase 2 after WSL recovery, with no source change between phases. |
+| Report-check Python tests | **PASS** — 20 report-check, 5 physical-UI and 9 release-verifier tests (`host-gate-final/python-*.log`; post-lint rerun recorded in `host-gate-post-lint/python-*.log`). |
+| Manager report check | **PASS** — current profile: 568 tests / 86 suites / 0 failures; lint 54 warnings / 0 hints / 0 errors (`host-gate-post-lint/manager-report-check.json`, `report-check.log`). |
+| B4 synthetic fixtures (disposable) | **Current tree FAIL:** module reliability 19/33 failed, module interruption 33/54 failed, metadata recovery 17/39 failed, metadata interruption 13/26 failed; existing `module_install_test.sh` (15 cases) and `test_soft_reboot` (70 checks) PASS. **Disposable patched copy PASS:** 33/0, 57/0, 39/0, 26/0 and both existing suites PASS. **Count reconciliation:** 152 unpatched = 33 + 54 + 39 + 26; 155 patched = 33 + 57 + 39 + 26. Scripts are identical; no assertion was added. The three extra checks are three Case 3 `check_dir_matches_before` calls emitting one `directory missing` check instead of two hash/tree checks because the unpatched installer deleted the module directory (`b4-fixtures/RECONCILIATION.md`). Patch remains unapplied; production recovery is **BLOCKED**. |
+| Isolated physical device (SM-G986U1, Android 13) | **BLOCKED** — partial checks PASS. Initial isolated build 82 captures pre-dated the lint edits; build 82 was rebuilt from the final post-lint tree (SHA-256 `78f1deb0…20e4`, debug certificate `c5228023…70b8ae`, v2 only). On the rebuilt APK: on-device instrumentation **13/13 PASS** after onboarding; onboarding, unavailable-service profile section (`No live service — nothing to show.`, edit control hidden), template en-dash validation (`1–64`, `1–80`) and filtered plural (`1 of 2 templates`), interactive SAF export/import preview with plural differences in EN and ZH at 2.0 font and restore, and corrupt recovery journal notice with bytes preserved **PASS** (`consolidated/`, 21 new screenshots; 53 total with earlier captures plus one `FLAG_SECURE` note). **BLOCKED:** real credential/biometric/timed relock checks (`locksettings get-disabled=true`, fingerprint count 0), TalkBack (package absent), live profile editor/save/reset and service handoff, and live pending-request scanner dialog. |
+| Device hygiene | **PASS** — both isolated packages and temporary/exported test files removed (original user files kept); production `com.phantomsu.app` debug build 81 unchanged (versionCode 81, lastUpdateTime 2027-01-01 10:02:09); production shared preferences/files inventory diff empty (47 files); harness SHA-256 values and PID 30629 unchanged; `accelerometer_rotation` 1, `user_rotation` 0, `font_scale` 1.3, stay-on 0; secure accessibility settings unchanged (accessibility off, CircleToSearch only, touch exploration off). Historical build 74 was not on the device during this pass. |
+
+### Lint audit follow-up · 2027-01-01
+
+The follow-up resolved **16 warnings and all 9 hints** without adding any lint suppression: 12 real count strings became EN/ZH `<plurals>` with updated Kotlin callers, 2 template range strings use en dashes, the onboarding seen flag uses `apply()`, unused `run_blocked_shizuku` was removed, and 9 autoboxing state hints were fixed. The remaining **54 warnings, 0 hints, 0 errors** are retained by decision: `UseKtx` 31 (style), `GradleDependency` 8 and `NewerVersionAvailable` 2 (dependency upgrades), `PluralsCandidate` 7 false positives (UID/session/package/schema-version text), `TypographyDashes` 4 false positives (kernel version hyphens), `ApplySharedPref` 1 (synchronous `DecisionJournal` commit required for durable decisions) and `SetJavaScriptEnabled` 1 (restricted-origin module WebUI requires JS; unsafe file/content/mixed settings disabled). Details: [`lint-audit.md`](../../build/app/reports/final-readiness/lint-audit.md) and `host-gate-post-lint/`.
+
+### Final consolidation checks · 2027-01-01
+
+- **Source binding:** the post-lint gate ran on the exact follow-up source. All 1,509 tracked build/test/lint inputs in the WSL build tree matched the final source blobs; only documentation files differed, and no source file changed after the gate. `build/app/reports/final-readiness/evidence-manifest.json` records the exact follow-up commit, tree hash and SHA-256 for every redacted evidence file.
+- **Regression coverage without shims:** all 12 cases that failed on `69f9383` with the same 9 test files are present and pass in the post-lint gate; the final tree has one production `installResultSucceeded()` definition (`RiskFeedback.kt:55`) and no compatibility shim. Evidence: `regression-before/`, `regression-after/`, `consolidated/regression-evidence.txt`.
+- **Lint classification:** 54 warnings = 31 `UseKtx` style suggestions, 8 `GradleDependency` + 2 `NewerVersionAvailable` dependency advisories, 7 `PluralsCandidate` false positives (UID/session/package/schema/summary text), 4 `TypographyDashes` false positives (kernel version hyphens), 1 `ApplySharedPref` (durable decision journal commit) and 1 `SetJavaScriptEnabled` (restricted-origin WebUI). No lint suppression or dependency change was added.
+- **Independently achievable nonprivileged checks:** host suites for authentication-state simulation, accessibility/localization and recovery reporting passed (15 suites / 113 tests, `consolidated/host-evidence/`); the rebuild checks above passed on final build 82. Credential/biometric flows and live TalkBack remain blocked by device prerequisites.
+- **B4:** evidence is unchanged; the reconciled 152/155 fixture logs and `b4-fixtures/RECONCILIATION.md` are preserved. Production B4 remains **FAIL (unpatched fixtures) / BLOCKED (production)**; the patch stays unapplied.
 
 ### Updated B1–B8 acceptance matrix
 
 | Item | Status | Evidence and remaining dependency |
 | --- | --- | --- |
-| B1 · Signing | **BLOCKED** | Recorded build 74 metadata and observed debug build 81 share the same debug certificate, v2 only; no production-signed APK, v3/v3.1 rotation lineage or production signing material. |
+| B1 · Signing | **BLOCKED** | Recorded historical build 74, installed production-package debug build 81 and isolated acceptance debug build 82 share the same debug certificate, v2 only; no production-signed APK, v3/v3.1 rotation lineage or production signing material. |
 | B2 · Installation | **BLOCKED (production); PASS (isolated synthetic)** | New and existing synthetic compatibility tests pass. Production fresh install and data-preserving upgrade remain NOT TESTED; historical v74→v75 is not production evidence. |
 | B3 · Risk feedback | **CLOSED (owner scope)** | Final scanner outcomes only; live warnings/countdowns deferred. Host tests cover outcome/missing-result messages; live pending-request dialog is BLOCKED. |
-| B4 · Recovery | **BLOCKED (production); PASS (Manager false-success fixes)** | Fresh fixtures reproduce loss/false recovery on the current tree; the disposable patched copy passes. The production patch is unapplied and production recovery is unproven. |
+| B4 · Recovery | **BLOCKED (production); FAIL (unpatched fixtures); PASS (disposable patched copy); PASS (Manager false-success fixes)** | Fresh fixtures reproduce loss/false recovery on the current tree (152 checks); the disposable patched copy passes (155 checks). The 152/155 reconciliation shows no added assertions: three conditional Case 3 directory checks emit one check instead of two when the unpatched tree loses the directory. The production patch is unapplied and production recovery is unproven. |
 | B5 · Directory permissions | **CLOSED WITH LIMITED ACCEPTANCE** | Owner accepts documented permissions; data preservation was not proven. |
 | B6 · Audit attribution | **CLOSED BY OWNER ATTESTATION** | Owner confirms the 2026-12-21 03:14:52 UTC Termux grant; original incident records are preserved. |
-| B7 · Device | **BLOCKED** — partial checks PASS | Isolated physical checks and instrumentation pass as listed above; credential, biometric, timed relock, TalkBack, live profile handoff and interactive SAF prerequisites remain unavailable under the constraints. |
-| B8 · Final verification | **BLOCKED** — partial checks PASS | Fresh host gate and Python checks pass. Final production-signed artifact identity, signature verification and publication approval remain NOT TESTED. |
+| B7 · Device | **BLOCKED** — partial checks PASS | Initial isolated build 82 checks passed; build 82 was rebuilt from the final post-lint tree and repeated checks passed (instrumentation 13/13, onboarding, unavailable-service profile, template validation/plural, SAF export/import with plural differences in EN/ZH at 2.0 font, corrupt-journal notice and cleanup; `consolidated/`). Credential, biometric, timed relock, live TalkBack, live profile editor/service handoff and live pending-request scanner dialog remain unavailable under the constraints. |
+| B8 · Final verification | **BLOCKED** — partial checks PASS | Post-lint host gate on the exact final source (568 tests / 86 suites, 0 failures; lint 54 warnings / 0 hints / 0 errors, classified without suppression), baseline regression with all 12 before-failing cases covered and no final-tree shim (before 68/12, after 68/0), Python checks and final post-lint build 82 checks pass. Final production-signed artifact identity, signature verification and publication approval remain NOT TESTED. |
 
 ### Remaining owner-controlled prerequisites
 
 1. **B4:** approve the privileged reliability patch and an authorized recovery test with synthetic data; production recovery stays BLOCKED until then.
 2. **B1:** provide verifiable production signing continuity evidence (public certificate history, production-signed build/channel or v3 rotation lineage) without exposing private keys.
 3. **B2:** provide a production-signed APK with versionCode greater than the installed baseline and authorize a data-preserving upgrade/fresh-install test on a disposable device.
-4. **B7:** provide an approved test device with a configured credential and enrolled biometrics (or allow those test-only changes), install TalkBack, and authorize a nonprivileged live-service or synthetic service environment for profile presentation, pending-request scanner dialog and interactive SAF export/import checks.
+4. **B7:** provide an approved test device with a configured credential and enrolled biometrics (or allow those test-only changes), install TalkBack, and authorize a live-service environment for live profile editing/service handoff and the live pending-request scanner dialog. Unavailable-service profile presentation and interactive SAF export/import already passed.
 5. **B8:** build the final artifact from the committed revision with production signing, rerun the host/report gate on that artifact, complete production signature verification, and approve publication. Release publication remains prohibited.
 
 ## Milestone decisions · 2027-01-01
@@ -63,25 +77,37 @@ Status: **BLOCKED — internal candidate only. Do not publish, distribute or ins
 | B1 · Signing | Verified continuity between the recorded build 74 signer and the production signer. The recorded and observed debug certificates are insufficient. |
 | B2 · Installation | A fresh installation and an in-place upgrade retaining data for the actual production package. Isolated synthetic compatibility tests passed; historical v74 → v75 is not production evidence. |
 | B4 · Recovery | Manager false-success reporting is fixed in the working tree and the disposable patched fixture passes. The production fix remains unapplied; recovery of existing data and policy is unverified. |
-| B7 · Device | Real credential/biometric/timed relock checks, TalkBack, live profile screens/service handoff, pending-request scanner dialog and interactive SAF export/import. Isolated physical UI and instrumentation checks passed. See the [device checklist](../DEVICE_VALIDATION_CHECKLIST.md). |
+| B7 · Device | Real credential/biometric/timed relock checks, TalkBack, live profile editing/service handoff and the live pending-request scanner dialog. Isolated physical UI, instrumentation, unavailable-service profile presentation and interactive SAF export/import passed. See the [device checklist](../DEVICE_VALIDATION_CHECKLIST.md). |
 | B8 · Final verification | Production-signed artifact identity and integrity, production signature verification and publication approval for the same revision. Fresh host tests, lint and Python checks passed. |
 
 These decisions do not authorize changes to a device or its data.
 
 ### Which build was tested?
 
-- The final readiness pass on 2027-01-01 observed production debug build 81 on
-  the device (same debug certificate, v2 only) and built isolated test app
-  version 82 from the working tree. It recorded 568 host tests in 86 suites,
-  13 on-device instrumentation checks and physical UI captures; the isolated
-  app and temporary files were removed afterwards.
-- Pass 49 recorded 538 host tests in 81 suites and 13 device checks on a separate
-  test app, version 76. The recorded baseline was build 74; the installed
-  Manager stayed at build 74 during Pass 49.
-- [Pass 51](../PARITY_MATRIX.md) recorded focused Manager host tests and separate
-  device checks outside the Manager UI. It left build 74 unchanged.
-- The presentation changes at `35fc661` were reviewed offscreen. Earlier results
-  apply to the builds named in each record.
+The three build numbers refer to different artifacts:
+
+- **Build 74 (historical):** the earlier recorded `com.phantomsu.app` baseline
+  (versionCode 74, lastUpdateTime 2026-12-23 21:41:36). It was not installed on
+  the device during the 2027-01-01 pass.
+- **Build 81 (installed production-package debug build):** the device carried
+  `com.phantomsu.app` versionCode 81 (lastUpdateTime 2027-01-01 10:02:09, debug
+  certificate `c5228023…70b8ae`, v2 only). It was observed only; it was not
+  rebuilt, launched, updated or changed in this pass. It is not production-signed.
+- **Build 82 (isolated acceptance build):** `com.phantomsu.acceptance` versionCode
+  82 (debug certificate `c5228023…70b8ae`, v2 only), first built from the pre-lint
+  readiness tree and later rebuilt from the final post-lint commit (SHA-256
+  `78f1deb0…20e4`) for repeated physical checks. It was uninstalled, along with
+  its test data and exported JSON, after each pass.
+
+Final readiness pass results: 568 host tests in 86 suites (post-lint: 54
+warnings / 0 hints / 0 errors), baseline regression before/after 68 tests with
+12 failures -> 0 failures, 13 on-device instrumentation checks (repeated on the
+rebuilt post-lint build 82) and 53 physical screenshots (32 pre-lint + 21
+post-lint) plus a `FLAG_SECURE` note. Pass 49 recorded 538 host tests in 81
+suites and 13 device checks on a separate test app, version 76, while the device
+stayed on build 74. [Pass 51](../PARITY_MATRIX.md) left build 74 unchanged. The
+presentation changes at `35fc661` were reviewed offscreen. Earlier results apply
+to the builds named in each record.
 
 ### Manager checks · 2027-01-01
 

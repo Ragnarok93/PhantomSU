@@ -58,7 +58,9 @@
     <plurals name="mgr_jailbreak_overlay_mounted">
         <item quantity="other">已挂载 · %1$d 个模块树</item>
     </plurals>
-    <string name="mgr_jailbreak_overlay_not_mounted">未挂载 · %1$d 个就绪</string>
+    <plurals name="mgr_jailbreak_overlay_not_mounted">
+        <item quantity="other">未挂载 · %1$d 个模块就绪</item>
+    </plurals>
     <string name="mgr_jailbreak_adb_root">ADB root</string>
     <string name="mgr_jailbreak_adb_on">开启 · adbd uid=%1$s · %2$s</string>
     <string name="mgr_jailbreak_adb_off">关闭 · adbd uid=%1$s · %2$s</string>
@@ -345,7 +347,9 @@
     <string name="mgr_about_root_service">根服务</string>
     <string name="mgr_about_connection">连接</string>
     <string name="mgr_about_session_timeout">会话超时</string>
-    <string name="mgr_about_seconds">%1$d 秒</string>
+    <plurals name="mgr_about_seconds">
+        <item quantity="other">%1$d 秒</item>
+    </plurals>
     <string name="mgr_about_about_app">关于 PhantomSU</string>
     <string name="mgr_about_app_version">应用版本</string>
     <string name="mgr_about_manager_uid">Manager UID</string>
@@ -440,9 +444,15 @@
     <string name="mgr_browser_count">%1$d / %2$d</string>
     <string name="mgr_browser_sort_desc">排序模块</string>
     <string name="mgr_browser_no_modules">未安装任何模块。</string>
-    <string name="mgr_browser_measured_unavailable">无法获得已测量总量：%1$d 个模块中有 0 个报告大小。</string>
-    <string name="mgr_browser_total_storage">模块存储总量：%1$s（已测量 %2$d / %3$d 个模块）。</string>
-    <string name="mgr_browser_measured_storage">已测量存储：%1$s，来自 %3$d 个模块中的 %2$d 个；%4$d 个未知（未计为零）。</string>
+    <plurals name="mgr_browser_measured_unavailable">
+        <item quantity="other">无法获得已测量总量：%1$d 个模块中有 0 个报告大小。</item>
+    </plurals>
+    <plurals name="mgr_browser_total_storage">
+        <item quantity="other">模块存储总量：%1$s（已测量 %2$d / %3$d 个模块）。</item>
+    </plurals>
+    <plurals name="mgr_browser_measured_storage">
+        <item quantity="other">已测量存储：%1$s，来自 %3$d 个模块中的 %2$d 个；%4$d 个未知（未计为零）。</item>
+    </plurals>
     <string name="mgr_browser_no_matching">没有匹配的模块</string>
     <string name="mgr_browser_filter_all">全部状态</string>
     <string name="mgr_browser_filter_enabled">已启用</string>

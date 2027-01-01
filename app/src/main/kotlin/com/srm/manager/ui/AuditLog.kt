@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,7 +101,7 @@ private fun AuditRecords(records: List<AuditEntry>, ioDispatcher: CoroutineDispa
     val retentionDays = remember(context) { ManagerSettingsStore(context).settings.auditRetentionDays }
     var query by rememberSaveable { mutableStateOf("") }
     var application by rememberSaveable { mutableStateOf("") }
-    var timeWindow by rememberSaveable { mutableStateOf(0L) }
+    var timeWindow by rememberSaveable { mutableLongStateOf(0L) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var newestFirst by rememberSaveable { mutableStateOf(true) }
     var fromDate by rememberSaveable { mutableStateOf("") }
@@ -193,9 +195,19 @@ private fun AuditRecords(records: List<AuditEntry>, ioDispatcher: CoroutineDispa
     val possiblyTruncated = auditWindowMayBeTruncated(records.size)
     Text(
         if (possiblyTruncated) {
-            stringResource(R.string.mgr_audit_coverage_truncated, records.size, AUDIT_TAIL_LIMIT)
+            pluralStringResource(
+                R.plurals.mgr_audit_coverage_truncated,
+                records.size,
+                records.size,
+                AUDIT_TAIL_LIMIT,
+            )
         } else {
-            stringResource(R.string.mgr_audit_coverage_full, records.size, AUDIT_TAIL_LIMIT)
+            pluralStringResource(
+                R.plurals.mgr_audit_coverage_full,
+                records.size,
+                records.size,
+                AUDIT_TAIL_LIMIT,
+            )
         },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -273,7 +285,7 @@ private fun AuditRecords(records: List<AuditEntry>, ioDispatcher: CoroutineDispa
         }
     }
     Text(
-        stringResource(R.string.mgr_audit_showing, events.size, pageSize),
+        pluralStringResource(R.plurals.mgr_audit_showing, events.size, events.size, pageSize),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

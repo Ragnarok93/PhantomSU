@@ -112,10 +112,14 @@ private fun backupErrorText(context: Context, message: String): String {
 
 private fun backupDiffText(context: Context, line: String): String {
     Regex("^Settings differ \\((\\d+) -> (\\d+) keys\\)$").matchEntire(line)?.let {
-        return context.getString(R.string.mgr_bak_diff_settings, it.groupValues[1].toInt(), it.groupValues[2].toInt())
+        val from = it.groupValues[1].toInt()
+        val to = it.groupValues[2].toInt()
+        return context.resources.getQuantityString(R.plurals.mgr_bak_diff_settings, to, from, to)
     }
     Regex("^Appearance differs \\((\\d+) -> (\\d+) keys\\)$").matchEntire(line)?.let {
-        return context.getString(R.string.mgr_bak_diff_appearance, it.groupValues[1].toInt(), it.groupValues[2].toInt())
+        val from = it.groupValues[1].toInt()
+        val to = it.groupValues[2].toInt()
+        return context.resources.getQuantityString(R.plurals.mgr_bak_diff_appearance, to, from, to)
     }
     Regex("^Repository sources differ \\((\\d+) -> (\\d+)\\)$").matchEntire(line)?.let {
         return context.getString(R.string.mgr_bak_diff_sources, it.groupValues[1].toInt(), it.groupValues[2].toInt())

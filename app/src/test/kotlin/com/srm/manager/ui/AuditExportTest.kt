@@ -70,6 +70,8 @@ class AuditExportTest {
     private var lifecycleCallbacks: Application.ActivityLifecycleCallbacks? = null
 
     private fun label(id: Int, vararg args: Any): String = context.getString(id, *args)
+    private fun pluralLabel(id: Int, quantity: Int, vararg args: Any): String =
+        context.resources.getQuantityString(id, quantity, *args)
 
     private class FakeActivityResultRegistry : ActivityResultRegistry() {
         var launches = 0
@@ -345,7 +347,7 @@ class AuditExportTest {
         try {
             scenario = launchHost(snapshotState, registry)
             composeRule.waitForIdle()
-            assertTrue(hasText(label(R.string.mgr_audit_showing, 3, 50)))
+            assertTrue(hasText(pluralLabel(R.plurals.mgr_audit_showing, 3, 3, 50)))
 
             clickText("auth")
             assertTrue(hasText(label(R.string.mgr_audit_copy, 2)))
@@ -410,7 +412,7 @@ class AuditExportTest {
             setField(2, date)
             setField(3, date)
             assertTrue(hasText(label(R.string.mgr_audit_copy, 1)))
-            assertTrue(hasText(label(R.string.mgr_audit_showing, 1, 50)))
+            assertTrue(hasText(pluralLabel(R.plurals.mgr_audit_showing, 1, 1, 50)))
         } finally {
             cleanupHost(scenario)
         }
@@ -467,7 +469,7 @@ class AuditExportTest {
         try {
             scenario = launchHost(snapshotState, registry)
             composeRule.waitForIdle()
-            assertTrue(hasText(label(R.string.mgr_audit_showing, 6, 50)))
+            assertTrue(hasText(pluralLabel(R.plurals.mgr_audit_showing, 6, 6, 50)))
 
             val windows = listOf(
                 label(R.string.mgr_audit_last_hour) to 3600L,
@@ -479,16 +481,16 @@ class AuditExportTest {
             windows.forEach { (chip, seconds) ->
                 clickText(chip)
                 val expected = ages.count { it <= seconds }
-                assertTrue("window $chip expected $expected", hasText(label(R.string.mgr_audit_showing, expected, 50)))
+                assertTrue("window $chip expected $expected", hasText(pluralLabel(R.plurals.mgr_audit_showing, expected, expected, 50)))
             }
             val retentionDays = ManagerSettingsStore(context).settings.auditRetentionDays
             clickText(label(R.string.mgr_audit_retention, retentionDays))
             val retained = ages.count { it <= retentionDays * 86_400L }
-            assertTrue(hasText(label(R.string.mgr_audit_showing, retained, 50)))
-            assertTrue(label(R.string.mgr_audit_showing, retained, 50).contains("filters this view only"))
+            assertTrue(hasText(pluralLabel(R.plurals.mgr_audit_showing, retained, retained, 50)))
+            assertTrue(pluralLabel(R.plurals.mgr_audit_showing, retained, retained, 50).contains("filters this view only"))
 
             clickText(label(R.string.mgr_audit_any_time))
-            assertTrue(hasText(label(R.string.mgr_audit_showing, 6, 50)))
+            assertTrue(hasText(pluralLabel(R.plurals.mgr_audit_showing, 6, 6, 50)))
         } finally {
             cleanupHost(scenario)
         }
@@ -746,7 +748,7 @@ class AuditExportTest {
             composeRule.onNodeWithText(label(R.string.mgr_audit_save_text)).assertIsNotEnabled()
             composeRule.onNodeWithText(label(R.string.mgr_audit_save_json)).assertIsNotEnabled()
             composeRule.onNodeWithText(label(R.string.mgr_audit_share)).assertIsNotEnabled()
-            val showing = label(R.string.mgr_audit_showing, 0, 50)
+            val showing = pluralLabel(R.plurals.mgr_audit_showing, 0, 0, 50)
             assertTrue(hasText(showing))
             assertTrue(showing.contains("cannot clear device audit records"))
         } finally {
@@ -778,7 +780,7 @@ class AuditExportTest {
             assertTrue(hasText(saveText))
             assertTrue(hasText(label(R.string.mgr_audit_share)))
             assertTrue(hasText(label(R.string.mgr_audit_copy, 1)))
-            assertTrue(hasText(label(R.string.mgr_audit_showing, 1, 50)))
+            assertTrue(hasText(pluralLabel(R.plurals.mgr_audit_showing, 1, 1, 50)))
 
             clickText(saveText)
             registry.deliver(uri)

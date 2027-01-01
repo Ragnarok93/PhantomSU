@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -154,7 +155,7 @@ internal fun TemplateSettingsScreen() {
     var previewing by remember { mutableStateOf<PermissionTemplate?>(null) }
     var pendingExport by remember { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    var sortMode by rememberSaveable { mutableStateOf(0) }
+    var sortMode by rememberSaveable { mutableIntStateOf(0) }
     val visibleTemplates = remember(templates, query, sortMode, resources) {
         val needle = query.trim()
         val matching = templates.filter { template ->
@@ -342,7 +343,12 @@ internal fun TemplateSettingsScreen() {
             if (visibleTemplates.size == templates.size) {
                 pluralStringResource(R.plurals.mgr_tpl_count, templates.size, templates.size)
             } else {
-                stringResource(R.string.mgr_tpl_count_filtered, visibleTemplates.size, templates.size)
+                pluralStringResource(
+                    R.plurals.mgr_tpl_count_filtered,
+                    templates.size,
+                    visibleTemplates.size,
+                    templates.size,
+                )
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

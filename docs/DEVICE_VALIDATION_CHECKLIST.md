@@ -3,11 +3,18 @@
 ## Current evidence · 2027-01-01
 
 **Final readiness pass: BLOCKED — partial checks PASS; closed alpha remains NO-GO.**
-The device observed on 2027-01-01 had production debug build 81 installed
-(`com.phantomsu.app`, same debug certificate, v2 only); the historical recorded
-baseline was build 74. Production was not modified, and the isolated test package
-and temporary files were removed after checks. Evidence:
-`build/app/reports/final-readiness/` and
+The device observed on 2027-01-01 had installed production-package debug build 81
+(`com.phantomsu.app`, versionCode 81, lastUpdateTime 2027-01-01 10:02:09, same
+debug certificate, v2 only); it was not modified or launched by this pass. The
+isolated acceptance build 82 (`com.phantomsu.acceptance`, versionCode 82, debug,
+v2 only) was first built from the pre-lint readiness tree for the initial physical
+checks, then rebuilt from the final post-lint commit (SHA-256 `78f1deb0…20e4`)
+for repeated checks because the initial captures pre-dated the lint edits. The
+historical recorded baseline is build 74 (versionCode 74, lastUpdateTime
+2026-12-23 21:41:36); it was not present on the device during this pass. Production
+was not modified, and the isolated test packages, test data and temporary files
+were removed after checks. Evidence: `build/app/reports/final-readiness/`,
+`consolidated/` and
 [pass39-release-acceptance.md](development/pass39-release-acceptance.md).
 
 - Isolated `com.phantomsu.acceptance` v82 (debug, v2) on the approved Galaxy S20+
@@ -19,16 +26,47 @@ and temporary files were removed after checks. Evidence:
   static shortcut actions for Settings, Modules and Superuser; lock gate hides
   content and reports an unavailable credential. The lock screen screenshot is
   intentionally blocked by `FLAG_SECURE` and is recorded as a note.
+- Remaining nonprivileged physical follow-up PASS (initial isolated build 82,
+  screenshots 27–33 in `physical-final/`, retained as pre-lint historical
+  evidence): onboarding completes to Home; Superuser shows the `Default root
+  profile` section with `No live service — nothing to show.` and hides `Edit
+  default profile` while the service is unavailable; interactive SAF export
+  through Android DocumentsUI CreateDocument wrote a schema-1 backup and reported
+  `Settings backup exported.`; interactive SAF import through OpenDocument opened
+  the restore preview (`Schema 1 · integrity verified`, section counts,
+  excluded-data notice) and `Restore selected` reported `Settings restored from
+  backup.`.
+- Post-lint rebuild repeat PASS (`consolidated/`, final build 82 SHA-256
+  `78f1deb0…20e4`, 21 screenshots 34–49): onboarding persists `seen=true`;
+  instrumentation passes **13/13** after onboarding (the fresh-install first run
+  failed 11/13 only because onboarding was not complete; log retained);
+  unavailable-service Superuser profile shows the notice and hides editing;
+  template dialog validates `1–64` and `1–80` with en dashes and the filtered
+  list shows `2 templates` / `1 of 2 templates`; SAF export writes a 1,350-byte
+  schema-1 file (no auth/session/module data); after changing theme and audit
+  retention, import preview shows `Settings differ (3 → 3 keys)` and `Appearance
+  differs (7 → 7 keys)` in English, and `设置不同（3 → 3 个键）` / `外观不同（7 → 7
+  个键）` in Chinese at 2.0 font; `还原所选` reports `已从备份还原设置。` and prefs
+  confirm appearance and audit retention restored (templates kept); an injected
+  corrupt recovery journal shows `Recovery journal is unreadable. Settings were
+  not changed; inspect the backup journal file.` and preserves the bytes
+  (SHA-256 `890cf951…038d`). Host simulation, accessibility/localization and
+  recovery-reporting suites: 15 suites / 113 tests, 0 failures
+  (`consolidated/host-evidence/`).
+- Cleanup verified after the post-lint repeat (`consolidated/device-after-cleanup.txt`
+  and `accessibility-state-after.txt`): isolated packages and test files removed,
+  original downloaded file kept, production app/data inventory diff empty,
+  harness hashes and PID 30629 unchanged, font 1.3 / rotation 0 / acceleration 1 /
+  stay-on 0, secure accessibility settings unchanged and TalkBack absent.
 - BLOCKED prerequisites (unchanged): `locksettings get-disabled=true`, fingerprint
   count 0, no credential/biometric changes allowed → real credential
   authentication, biometric success/failure/cancellation/interruption, 1/5-minute
   relocking and credential loss during grace are not tested; TalkBack package is
-  absent → live focus order/announcements not tested; live profile/service
-  handoff and pending-request scanner dialog not physically exercised; the
-  nonprivileged isolated `srmd` harness could not start without interacting with
-  the active production helper, so live profile presentation is BLOCKED in this
-  run and prior pass results are historical only; interactive SAF export/import
-  not exercised.
+  absent → live focus order/announcements not tested; live profile editor/save/
+  reset and live service handoff, plus the live pending-request scanner dialog,
+  remain unavailable without a live root service (production helper untouched);
+  prior pass results are historical only. The unavailable-service profile
+  presentation and ordinary interactive SAF export/import are now PASS above.
 
 Pass 49 recorded 13 successful device checks using a separate test app (v76) and
 538 host tests across 81 suites. [Pass 51](PARITY_MATRIX.md) covered focused
