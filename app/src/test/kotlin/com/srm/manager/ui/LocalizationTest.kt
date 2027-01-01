@@ -137,6 +137,7 @@ class LocalizationTest {
             .toMutableList()
         files += listOf(
             File(moduleDir, "kotlin/com/ghostlock/app/ui/PhantomSuApp.kt"),
+            File(moduleDir, "kotlin/com/ghostlock/app/ui/PhantomComponents.kt"),
             File(moduleDir, "kotlin/com/ghostlock/app/ui/ManagerLockGate.kt"),
         )
         val directVisible = listOf(

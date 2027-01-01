@@ -1,4 +1,6 @@
-# Unified UI checkpoint
+# Manager UI history
+
+These records describe earlier test builds. See the [release checklist](docs/development/pass39-release-acceptance.md) for the latest recorded acceptance results.
 
 ## Pass 32 UI checkpoint
 

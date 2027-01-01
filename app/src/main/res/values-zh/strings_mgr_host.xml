@@ -22,7 +22,7 @@
     <string name="mgr_host_theme_light">浅色</string>
     <string name="mgr_host_theme_dark">深色</string>
     <string name="mgr_host_use_wallpaper_colors">使用壁纸颜色</string>
-    <string name="mgr_host_black_background">深色模式下使用纯黑背景</string>
+    <string name="mgr_host_black_background">深色模式使用纯黑背景</string>
     <string name="mgr_host_show_banners">显示服务状态横幅</string>
     <string name="mgr_host_language">语言</string>
     <string name="mgr_host_language_english">English</string>
@@ -31,7 +31,7 @@
     <string name="mgr_host_navigation">导航</string>
     <string name="mgr_host_nav_floating">悬浮</string>
     <string name="mgr_host_nav_standard">标准</string>
-    <string name="mgr_host_navigation_help">悬浮样式使用手势条上方的圆角胶囊。标准样式使用 Material 底部导航栏。</string>
+    <string name="mgr_host_navigation_help">悬浮样式位于手势条上方。标准样式横跨整个屏幕。</string>
     <string name="mgr_host_security">安全</string>
     <string name="mgr_host_require_unlock">打开 PhantomSU 需要解锁</string>
     <string name="mgr_host_set_screen_lock">请设置 Android 屏幕锁以启用管理器锁定。</string>

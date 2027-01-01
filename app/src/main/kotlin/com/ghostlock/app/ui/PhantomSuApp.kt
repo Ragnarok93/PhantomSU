@@ -8,14 +8,12 @@ import android.os.Build
 import android.os.LocaleList
 import android.view.WindowInsetsController
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +26,10 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,23 +38,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ghostlock.app.R
 import com.ghostlock.app.data.AppearancePreferences
 import com.ghostlock.app.data.ManagerLockPreferences
@@ -65,7 +63,6 @@ import com.srm.manager.ui.RepositoryScreen
 import com.srm.manager.ui.TemplateSettingsScreen
 import com.srm.manager.ui.riskProtectionText
 
-// Feature routes, not embedded applications. The host owns navigation and insets.
 internal enum class PhantomPage {
     Home, Apps, Modules, Settings,
     Repositories, Audit, Diagnostics,
@@ -137,7 +134,6 @@ internal fun PhantomSuApp(
     var language by remember(appearance, appearanceRevision) { mutableStateOf(appearance.language) }
     var navigationStyle by remember(appearance, appearanceRevision) { mutableStateOf(appearance.navigationStyle) }
     val settingsStore = remember(context) { ManagerSettingsStore(context) }
-    var auditRetentionDays by remember(settingsStore) { mutableStateOf(settingsStore.settings.auditRetentionDays) }
     var webUiDebug by remember(appearance, appearanceRevision) { mutableStateOf(appearance.webUiDebugLogging) }
     var lockEnabled by remember(lockPreferences) { mutableStateOf(lockPreferences.enabled) }
     var relockSeconds by remember(lockPreferences) { mutableStateOf(lockPreferences.relockSeconds) }
@@ -193,17 +189,18 @@ internal fun PhantomSuApp(
             }
         }
 
+        val density = LocalDensity.current
+        val showNavigation = !detail && WindowInsets.ime.getBottom(density) == 0
+        var navigationHeight by remember { mutableIntStateOf(0) }
         Box(Modifier.fillMaxSize()) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 topBar = {
                     TopAppBar(
                         title = {
-                            Text(
+                            PhantomTitle(
                                 if (page == PhantomPage.Profile) profileTitle(profileScreen) else phantomPageTitle(page),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                detail,
                             )
                         },
                         actions = {
@@ -245,7 +242,7 @@ internal fun PhantomSuApp(
                         RunLogsPage(state, actions, Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding))
                     } else savedPages.SaveableStateProvider(page.name) {
                         Column(
-                            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
                                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -258,21 +255,18 @@ internal fun PhantomSuApp(
                                 PhantomPage.Backup -> BackupSettingsScreen()
                                 PhantomPage.Templates -> TemplateSettingsScreen()
                                 PhantomPage.Settings -> {
-                                    PhantomGroup(stringResource(R.string.mgr_host_settings_appearance)) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PhantomGroup(stringResource(R.string.mgr_host_settings_appearance), Icons.Rounded.Palette) {
+                                        SettingChoices(
                                             listOf(
-                                                "system" to R.string.mgr_host_theme_system,
-                                                "light" to R.string.mgr_host_theme_light,
-                                                "dark" to R.string.mgr_host_theme_dark,
-                                            ).forEach { (key, label) ->
-                                                FilterChip(
-                                                    selected = themeMode == key,
-                                                    onClick = { themeMode = key; appearance.themeMode = key },
-                                                    label = { Text(stringResource(label)) },
-                                                )
-                                            }
+                                                "system" to stringResource(R.string.mgr_host_theme_system),
+                                                "light" to stringResource(R.string.mgr_host_theme_light),
+                                                "dark" to stringResource(R.string.mgr_host_theme_dark),
+                                            ),
+                                            themeMode,
+                                        ) { key ->
+                                            themeMode = key
+                                            appearance.themeMode = key
                                         }
-                                        HorizontalDivider()
                                         AppearanceToggle(stringResource(R.string.mgr_host_use_wallpaper_colors), dynamicColors) {
                                             dynamicColors = it
                                             appearance.dynamicColors = it
@@ -288,42 +282,36 @@ internal fun PhantomSuApp(
                                             appearance.bannersEnabled = it
                                         }
                                     }
-                                    PhantomGroup(stringResource(R.string.mgr_host_language)) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            listOf(
-                                                "system" to R.string.mgr_host_theme_system,
-                                                "en" to R.string.mgr_host_language_english,
-                                                "zh" to R.string.mgr_host_language_chinese,
-                                            ).forEach { (key, label) ->
-                                                FilterChip(
-                                                    selected = language == key,
-                                                    onClick = {
-                                                        language = key
-                                                        appearance.language = key
-                                                        applyLanguagePreference(context, key)
-                                                    },
-                                                    label = { Text(stringResource(label)) },
-                                                )
+                                    PhantomGroup(stringResource(R.string.mgr_host_language), Icons.Rounded.Language) {
+                                        if (Build.VERSION.SDK_INT >= 33) {
+                                            SettingChoices(
+                                                listOf(
+                                                    "system" to stringResource(R.string.mgr_host_theme_system),
+                                                    "en" to stringResource(R.string.mgr_host_language_english),
+                                                    "zh" to stringResource(R.string.mgr_host_language_chinese),
+                                                ),
+                                                language,
+                                            ) { key ->
+                                                language = key
+                                                appearance.language = key
+                                                applyLanguagePreference(context, key)
                                             }
-                                        }
-                                        if (Build.VERSION.SDK_INT < 33) {
+                                        } else {
                                             Text(stringResource(R.string.mgr_host_language_android13),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
-                                    PhantomGroup(stringResource(R.string.mgr_host_navigation)) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PhantomGroup(stringResource(R.string.mgr_host_navigation), Icons.Rounded.ViewCarousel) {
+                                        SettingChoices(
                                             listOf(
-                                                "floating" to R.string.mgr_host_nav_floating,
-                                                "standard" to R.string.mgr_host_nav_standard,
-                                            ).forEach { (key, label) ->
-                                                FilterChip(
-                                                    selected = navigationStyle == key,
-                                                    onClick = { navigationStyle = key; appearance.navigationStyle = key },
-                                                    label = { Text(stringResource(label)) },
-                                                )
-                                            }
+                                                "floating" to stringResource(R.string.mgr_host_nav_floating),
+                                                "standard" to stringResource(R.string.mgr_host_nav_standard),
+                                            ),
+                                            navigationStyle,
+                                        ) { key ->
+                                            navigationStyle = key
+                                            appearance.navigationStyle = key
                                         }
                                         Text(
                                             stringResource(R.string.mgr_host_navigation_help),
@@ -331,7 +319,7 @@ internal fun PhantomSuApp(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    PhantomGroup(stringResource(R.string.mgr_host_security)) {
+                                    PhantomGroup(stringResource(R.string.mgr_host_security), Icons.Rounded.Lock) {
                                         AppearanceToggle(
                                             stringResource(R.string.mgr_host_require_unlock),
                                             lockEnabled,
@@ -348,21 +336,16 @@ internal fun PhantomSuApp(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         if (lockEnabled) {
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            SettingChoices(
                                                 listOf(
-                                                    0 to R.string.mgr_host_immediately,
-                                                    60 to R.string.mgr_host_1_minute,
-                                                    300 to R.string.mgr_host_5_minutes,
-                                                ).forEach { (seconds, label) ->
-                                                    FilterChip(
-                                                        selected = relockSeconds == seconds,
-                                                        onClick = {
-                                                            relockSeconds = seconds
-                                                            lockPreferences.relockSeconds = seconds
-                                                        },
-                                                        label = { Text(stringResource(label)) },
-                                                    )
-                                                }
+                                                    0 to stringResource(R.string.mgr_host_immediately),
+                                                    60 to stringResource(R.string.mgr_host_1_minute),
+                                                    300 to stringResource(R.string.mgr_host_5_minutes),
+                                                ),
+                                                relockSeconds,
+                                            ) { seconds ->
+                                                relockSeconds = seconds
+                                                lockPreferences.relockSeconds = seconds
                                             }
                                             Text(stringResource(R.string.mgr_host_relock_help), style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -402,21 +385,20 @@ internal fun PhantomSuApp(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        // Re-read on entry because Backup can restore this preference while Settings is offscreen.
+                                        var auditRetentionDays by remember(settingsStore) {
+                                            mutableStateOf(settingsStore.settings.auditRetentionDays)
+                                        }
+                                        SettingChoices(
                                             listOf(
-                                                7 to R.string.mgr_host_days_7,
-                                                30 to R.string.mgr_host_days_30,
-                                                90 to R.string.mgr_host_days_90,
-                                            ).forEach { (days, label) ->
-                                                FilterChip(
-                                                    selected = auditRetentionDays == days,
-                                                    onClick = {
-                                                        auditRetentionDays = days
-                                                        settingsStore.settings = settingsStore.settings.copy(auditRetentionDays = days)
-                                                    },
-                                                    label = { Text(stringResource(label)) },
-                                                )
-                                            }
+                                                7 to stringResource(R.string.mgr_host_days_7),
+                                                30 to stringResource(R.string.mgr_host_days_30),
+                                                90 to stringResource(R.string.mgr_host_days_90),
+                                            ),
+                                            auditRetentionDays,
+                                        ) { days ->
+                                            auditRetentionDays = days
+                                            settingsStore.settings = settingsStore.settings.copy(auditRetentionDays = days)
                                         }
                                     }
                                     PhantomGroup(stringResource(R.string.mgr_host_developer_options)) {
@@ -445,28 +427,24 @@ internal fun PhantomSuApp(
                                 }
                                 PhantomPage.Profile, PhantomPage.RunLogs, PhantomPage.Repositories -> Unit
                             }
-                            Spacer(Modifier.height(106.dp))
+                            if (showNavigation) Spacer(Modifier.height(with(density) { navigationHeight.toDp() }))
                         }
                     }
                 }
             }
-        if (!detail) {
-            if (navigationStyle == "standard") {
-                StandardNavigationBar(
-                    page = page,
+            if (showNavigation) {
+                PhantomNavigation(
+                    items = primaryPages.map { (route, label, icon) -> NavItem(route, stringResource(label), icon) },
+                    selected = page,
+                    floating = navigationStyle != "standard",
                     onNavigate = navigate,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            } else {
-                FloatingNavigationBar(
-                    page = page,
-                    onNavigate = navigate,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                        .onSizeChanged { navigationHeight = it.height },
                 )
             }
         }
-        }
-                                PhantomProfileDialogs(state, actions)
+        PhantomProfileDialogs(state, actions)
         }
         if (showOnboarding) {
             AlertDialog(
@@ -494,168 +472,6 @@ internal fun PhantomSuApp(
                     }) { Text(stringResource(R.string.mgr_host_onboarding_accept)) }
                 },
             )
-        }
-    }
-}
-
-@Composable
-private fun StandardNavigationBar(
-    page: PhantomPage,
-    onNavigate: (PhantomPage) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val fontScale = LocalDensity.current.fontScale
-    val largeFont = fontScale >= 1.5f
-    if (!largeFont) {
-        NavigationBar(modifier = modifier, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-            primaryPages.forEach { (route, label, icon) ->
-                NavigationBarItem(
-                    selected = route == page,
-                    onClick = { onNavigate(route) },
-                    icon = { Icon(icon, contentDescription = null) },
-                    label = { Text(stringResource(label), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                )
-            }
-        }
-        return
-    }
-    val itemHeight = if (fontScale >= 1.9f) 76.dp else 68.dp
-    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            primaryPages.forEach { (route, label, icon) ->
-                val active = route == page
-                Surface(
-                    selected = active,
-                    onClick = { onNavigate(route) },
-                    modifier = Modifier.weight(1f).height(itemHeight),
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                ) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            stringResource(label),
-                            fontSize = 8.sp,
-                            lineHeight = 10.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FloatingNavigationBar(
-    page: PhantomPage,
-    onNavigate: (PhantomPage) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    // Detached from Scaffold's bottomBar so page content scrolls behind the pill.
-    val fontScale = LocalDensity.current.fontScale
-    val largeFont = fontScale >= 1.5f
-    val itemHeight = when {
-        fontScale >= 1.9f -> 76.dp
-        largeFont -> 68.dp
-        else -> 64.dp
-    }
-    val pillShape = RoundedCornerShape(26.dp)
-    val itemShape = RoundedCornerShape(17.dp)
-    val pillPadding = if (largeFont) 5.dp else 7.dp
-    val itemSpacing = if (largeFont) 2.dp else 4.dp
-    Box(
-        modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(horizontal = if (largeFont) 4.dp else 8.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.widthIn(max = if (largeFont) 480.dp else 340.dp).fillMaxWidth().clip(pillShape)) {
-            // Paint the pill and selected highlight together, then fade them as one
-            // layer so every part of the navigation background has 90% opacity.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer { alpha = 0.9f }
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
-            ) {
-                Row(
-                    Modifier.fillMaxSize().padding(pillPadding),
-                    horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-                ) {
-                    primaryPages.forEach { (route, _, _) ->
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height(itemHeight)
-                                .clip(itemShape)
-                                .background(
-                                    if (route == page) MaterialTheme.colorScheme.secondaryContainer
-                                    else Color.Transparent,
-                                ),
-                        )
-                    }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(pillPadding),
-                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-            ) {
-                primaryPages.forEach { (route, label, icon) ->
-                    val active = route == page
-                    Surface(
-                        selected = active,
-                        onClick = { onNavigate(route) },
-                        modifier = Modifier.weight(1f).height(itemHeight),
-                        shape = itemShape,
-                        color = Color.Transparent,
-                    ) {
-                        Column(
-                            Modifier.fillMaxSize().padding(vertical = 6.dp, horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(
-                                icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp),
-                                tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                stringResource(label),
-                                fontSize = if (largeFont) 8.sp else 9.sp,
-                                lineHeight = if (largeFont) 10.sp else 11.sp,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (active) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -738,20 +554,6 @@ private fun RootStatus(
 }
 
 @Composable
-internal fun PhantomGroup(title: String?, content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (title != null) Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            content()
-        }
-    }
-}
-
-@Composable
 private fun PhantomDetail(label: String, value: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -784,23 +586,6 @@ internal fun PhantomSuTheme(content: @Composable () -> Unit) {
     )
 }
 
-@Composable
-private fun AppearanceToggle(
-    label: String,
-    checked: Boolean,
-    enabled: Boolean = true,
-    onChange: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
-    }
-}
-
 private fun applyLanguagePreference(context: android.content.Context, language: String) {
     if (Build.VERSION.SDK_INT >= 33) {
         val locales = when (language) {
@@ -829,27 +614,7 @@ private fun PhantomSuTheme(
     val context = LocalContext.current
     val colors = if (dynamicColors) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else if (dark) darkColorScheme(
-        primary = Color(0xFF94B7FF), onPrimary = Color(0xFF00305F),
-        primaryContainer = Color(0xFF243D5D), onPrimaryContainer = Color(0xFFD5E5FF),
-        secondaryContainer = Color(0xFF404861), onSecondaryContainer = Color(0xFFD7E6FB),
-        background = Color(0xFF1E1E21), onBackground = Color(0xFFF1F1F4),
-        surface = Color(0xFF404044), onSurface = Color(0xFFF1F1F4),
-        surfaceVariant = Color(0xFF292A30), onSurfaceVariant = Color(0xFFBFC0C8),
-        surfaceContainer = Color(0xFF272A32), outline = Color(0xFF82848D),
-        error = Color(0xFFFFB4AB), errorContainer = Color(0xFF532422),
-        onErrorContainer = Color(0xFFFFDAD6),
-    ) else lightColorScheme(
-        primary = Color(0xFF1263D8), onPrimary = Color.White,
-        primaryContainer = Color(0xFFDCEAFF), onPrimaryContainer = Color(0xFF12417C),
-        secondaryContainer = Color(0xFFE1ECFC), onSecondaryContainer = Color(0xFF203D62),
-        background = Color(0xFFF4F4F7), onBackground = Color(0xFF16171B),
-        surface = Color.White, onSurface = Color(0xFF16171B),
-        surfaceVariant = Color(0xFFE9E9EF), onSurfaceVariant = Color(0xFF60626C),
-        surfaceContainer = Color(0xFFF0F0F4), outline = Color(0xFF777983),
-        error = Color(0xFFB3261E), errorContainer = Color(0xFFFFDAD6),
-        onErrorContainer = Color(0xFF410002),
-    )
+    } else phantomColors(dark)
     val palette = if (dark && blackBackground) colors.copy(background = Color.Black) else colors
     val view = LocalView.current
     val activity = LocalContext.current.findActivity()

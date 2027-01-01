@@ -30,7 +30,7 @@
 
     <string name="mgr_overview_active">Root 会话活动</string>
     <string name="mgr_overview_inactive">没有活动的 root 会话</string>
-    <string name="mgr_overview_pending_sessions">%1$s · Manager 会话：%2$d</string>
+    <string name="mgr_overview_pending_sessions">%1$s\n管理器会话：%2$d</string>
     <string name="mgr_overview_superusers">超级用户</string>
     <string name="mgr_overview_device">设备</string>
     <string name="mgr_overview_model">型号</string>

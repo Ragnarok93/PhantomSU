@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -136,6 +137,9 @@ import com.ghostlock.app.ui.LocalNavigate
 import com.ghostlock.app.ui.LocalPhantomPage
 import com.ghostlock.app.R
 import com.ghostlock.app.data.AppearancePreferences
+import com.ghostlock.app.ui.DeviceFact
+import com.ghostlock.app.ui.OverviewCounts
+import com.ghostlock.app.ui.OverviewStatus
 import com.ghostlock.app.ui.PhantomGroup
 import com.srm.manager.data.DiagnosticsArchive
 import com.srm.manager.data.DownloadProgress
@@ -203,7 +207,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
-// When hosted, inherit the one PhantomSU Material 3 theme.
 @Composable
 fun ManagerTheme(content: @Composable () -> Unit) {
     if (LocalPhantomPage.current != null) content() else PhantomSuTheme(content)
@@ -352,8 +355,7 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
     var page by rememberSaveable { mutableStateOf(Page.Superuser) }
     val pageScroll = rememberScrollState()
 
-    // Re-query when a page is opened so a service that stopped while another page
-    // was on screen cannot leave stale data (or hide the down banner) here.
+    // A service can stop while another page is visible.
     LaunchedEffect(page) {
         pageScroll.scrollTo(0)
         controller.refresh()
@@ -469,82 +471,44 @@ private fun currentGrants(snapshot: ManagerSnapshot): List<PolicyRule> {
 private fun ManagerOverview(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
     val go = LocalNavigate.current
-    val colors = MaterialTheme.colorScheme
     val live = snapshot.sessionLive && !snapshot.serviceDown
-    Surface(color = if (live) colors.primary else colors.secondaryContainer,
-        shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(when {
-                snapshot.serviceDown -> serviceHeadline(snapshot.service)
-                live -> stringResource(R.string.mgr_overview_active)
-                else -> stringResource(R.string.mgr_overview_inactive)
-            }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            val managerSessions = snapshot.sessions.count {
-                it.pkg == state.sessionPkg && it.uid == snapshot.actorUid
-            }
-            val pending = snapshot.requests.size
-            val requests = pluralStringResource(R.plurals.pending_requests, pending, pending)
-            Text(
-                when {
-                    snapshot.serviceDown -> serviceDetail(snapshot.service, snapshot.serviceDetail)
-                    live && managerSessions > 0 -> stringResource(
-                        R.string.mgr_overview_pending_sessions,
-                        requests,
-                        managerSessions,
-                    )
-                    else -> requests
-                },
-            )
-        }
+    val managerSessions = snapshot.sessions.count {
+        it.pkg == state.sessionPkg && it.uid == snapshot.actorUid
     }
-    val largeFont = LocalDensity.current.fontScale >= 1.5f
-    val grants = currentGrants(snapshot)
-    val overviewCards = listOf(PhantomPage.Apps to grants.size,
-        PhantomPage.Modules to snapshot.modules.size.takeIf {
-            state.sessionId != null && snapshot.moduleError == null
-        })
+    val pending = snapshot.requests.size
+    val requests = pluralStringResource(R.plurals.pending_requests, pending, pending)
+    OverviewStatus(
+        headline = when {
+            snapshot.serviceDown -> serviceHeadline(snapshot.service)
+            live -> stringResource(R.string.mgr_overview_active)
+            else -> stringResource(R.string.mgr_overview_inactive)
+        },
+        detail = when {
+            snapshot.serviceDown -> serviceDetail(snapshot.service, snapshot.serviceDetail)
+            live && managerSessions > 0 ->
+                stringResource(R.string.mgr_overview_pending_sessions, requests, managerSessions)
+            else -> requests
+        },
+        active = live,
+        unavailable = snapshot.serviceDown,
+    )
     fun cardCount(count: Int?): String =
         if (snapshot.serviceDown || count == null) "—" else count.toString()
-    if (largeFont) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            overviewCards.forEach { (page, count) ->
-                Surface(onClick = { go(page) }, modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp), color = colors.secondaryContainer) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (page == PhantomPage.Apps) stringResource(R.string.mgr_overview_superusers)
-                            else pageTitle(Page.Modules),
-                            modifier = Modifier.weight(1f), maxLines = 2,
-                        )
-                        Text(cardCount(count), style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    } else {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            overviewCards.forEach { (page, count) ->
-                Surface(onClick = { go(page) }, modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp), color = colors.secondaryContainer) {
-                    Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            if (page == PhantomPage.Apps) stringResource(R.string.mgr_overview_superusers)
-                            else pageTitle(Page.Modules),
-                        )
-                        Text(cardCount(count), style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
+    OverviewCounts(
+        appsTitle = stringResource(R.string.mgr_overview_superusers),
+        appsCount = cardCount(currentGrants(snapshot).size),
+        onApps = { go(PhantomPage.Apps) },
+        modulesTitle = pageTitle(Page.Modules),
+        modulesCount = cardCount(snapshot.modules.size.takeIf {
+            state.sessionId != null && snapshot.moduleError == null
+        }),
+        onModules = { go(PhantomPage.Modules) },
+    )
     val modelName = if (Build.MODEL.isBlank()) stringResource(R.string.mgr_overview_unknown_device) else Build.MODEL
-    SectionCard(stringResource(R.string.mgr_overview_device)) {
-        InfoRow(stringResource(R.string.mgr_overview_model), modelName)
-        InfoRow(stringResource(R.string.mgr_overview_android), "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-        InfoRow(stringResource(R.string.mgr_overview_kernel), snapshot.kernel.release ?: stringResource(R.string.mgr_overview_unavailable))
+    PhantomGroup(stringResource(R.string.mgr_overview_device), Icons.Rounded.Smartphone) {
+        DeviceFact(stringResource(R.string.mgr_overview_model), modelName)
+        DeviceFact(stringResource(R.string.mgr_overview_android), "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        DeviceFact(stringResource(R.string.mgr_overview_kernel), snapshot.kernel.release ?: stringResource(R.string.mgr_overview_unavailable))
         ProviderStatus(snapshot)
         TextButton(onClick = { controller.refresh() }, enabled = !state.busy) {
             Text(stringResource(R.string.mgr_overview_refresh_status))
@@ -782,7 +746,7 @@ private fun MessageCard(message: String, isError: Boolean, onDismiss: () -> Unit
 
 @Composable
 private fun SectionCard(title: String?, content: @Composable () -> Unit) {
-    PhantomGroup(title, content)
+    PhantomGroup(title, content = content)
 }
 
 @Composable

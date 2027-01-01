@@ -1,6 +1,24 @@
 # Known issues and release blockers
 
-## Pass 49 core functionality parity and final Manager refinement decision (current)
+**Internal testing only. Closed alpha remains blocked.** The [release checklist](docs/development/pass39-release-acceptance.md)
+records the evidence and remaining decisions for each item.
+
+- Production signing, fresh installation, and an upgrade preserving existing app data still need verification.
+- Live warning delivery, interrupted module recovery and storage permissions remain open.
+- An earlier authorization has unresolved attribution. Keep its original evidence intact.
+- Device authentication, TalkBack, and the live service handoff still need testing.
+- The latest Manager presentation changes have only been checked offscreen. Older device results apply to the builds listed below.
+
+Read the [recovery guide](RECOVERY.md) before testing. Report sensitive findings through the [security policy](SECURITY.md).
+
+## Acceptance history
+
+The following records describe the working trees at the time of each test. Earlier results may have been superseded.
+
+<details>
+<summary>Show prior decisions, device observations and limitations</summary>
+
+## Pass 49 core functionality parity and final Manager refinement decision
 
 - **Closed alpha: BLOCKED — internal candidate only.** Pass 49 completed the core parity pass and final Manager refinement, and ran fresh host and isolated physical checks. Worktree remains uncommitted on `Release-Candidate` (HEAD `9261009823d5f79ddfe877715ebc650153a78fa3`), production signing and privileged code are unchanged, and publication is not approved. Installed `com.phantomsu.app` build 74 is unchanged (versionCode 74, firstInstallTime 2026-12-19 23:03:41, lastUpdateTime 2026-12-23 21:41:36); isolated `com.phantomsu.acceptance` v76 test pair and temporary files were removed; lock/fingerprint/settings values are unchanged (font_scale restored to 1.3). Evidence: `build/app/reports/pass49-parity/` (`pass49-final-acceptance-summary.json`); matrix in [docs/development/pass39-release-acceptance.md](docs/development/pass39-release-acceptance.md) ([中文](docs/development/pass39-release-acceptance_ZH.md)) and [docs/PARITY_MATRIX.md](docs/PARITY_MATRIX.md).
 - **P0 reload wording:** Diagnostics, confirmation dialog, operation label and provider strings now say `Reload module services` / `重新加载模块服务`; help says cleanup hooks, pending removals and module stages run and `Android does not restart`, with no `KernelSU-Next` or soft-restart wording in EN/ZH. Internal `srm soft-reboot`, `ManagerOperation.SoftRestart` and `SoftRestartState` are unchanged. Home userspace-reboot removal and the privileged jailbreak activation mechanism are unchanged. Physical reload wording passed for EN at 1.3 font and ZH at 1.3 and 2.0 font; action remains disabled while the service is unavailable; live reload not rerun.
@@ -534,3 +552,5 @@ It is not a release announcement.
 
 ## Pass 22 note
 - Instrumentation test APK signer does not match installed Manager signer; physical device execution blocked. No device changes.
+
+</details>
