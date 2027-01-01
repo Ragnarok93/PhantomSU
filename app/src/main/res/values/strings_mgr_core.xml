@@ -66,10 +66,10 @@
     <string name="mgr_review_advertised_version">Advertised: %1$s</string>
     <string name="mgr_review_source_host">Source host: %1$s</string>
     <string name="mgr_review_risk_protection">Risk scanner: %1$s</string>
-    <string name="mgr_risk_protection_enabled">Enabled — flagged packages can be paused for Volume Down within 5 seconds or blocked during install.</string>
+    <string name="mgr_risk_protection_enabled">Enabled. The scanner may block a flagged package or time out. The Manager shows only the final scan result.</string>
     <string name="mgr_risk_protection_disabled">Disabled — packages are not scanned before install.</string>
     <string name="mgr_risk_protection_unknown">Unknown — do not assume a package was scanned.</string>
-    <string name="mgr_review_installing_risk_note">Installing… If the scanner flags this package, the prompt and timeout happen inside the backend call; this Manager shows the final outcome only.</string>
+    <string name="mgr_review_installing_risk_note">Installing… There is no live countdown. A missing scan result does not mean the package is safe.</string>
     <string name="mgr_update_check_up_to_date">Up to date</string>
     <string name="mgr_update_check_unavailable">Update metadata unavailable</string>
     <string name="mgr_update_check_malformed">Update metadata is malformed</string>
@@ -126,8 +126,8 @@
     <string name="mgr_review_expected_digest_missing">Expected digest: not provided by the source (digest unavailable).</string>
     <string name="mgr_review_installation_blocked">Installation blocked</string>
     <string name="mgr_review_warnings">Warnings</string>
-    <string name="mgr_review_risk_reasons">Risk reasons</string>
-    <string name="mgr_review_unknown_evidence">Unknown evidence</string>
+    <string name="mgr_review_risk_reasons">Risks</string>
+    <string name="mgr_review_unknown_evidence">Unverified details</string>
     <string name="mgr_review_installing">Installing…</string>
     <string name="mgr_review_install">Install package</string>
     <string name="mgr_review_bullet">• %1$s</string>
