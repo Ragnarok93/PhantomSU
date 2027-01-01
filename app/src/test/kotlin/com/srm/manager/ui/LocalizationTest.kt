@@ -98,6 +98,23 @@ class LocalizationTest {
     }
 
     @Test
+    fun scanMessagesDistinguishFinalResultsFromMissingProtection() {
+        for (locale in listOf("values", "values-zh")) {
+            val entries = rawStrings(File(moduleDir, "res/$locale"))
+            val zh = locale == "values-zh"
+            val enabled = entries.getValue("mgr_risk_protection_enabled")
+            val pending = entries.getValue("mgr_review_installing_risk_note")
+            val disabled = entries.getValue("mgr_risk_protection_disabled")
+            val unknown = entries.getValue("mgr_risk_protection_unknown")
+            assertTrue(locale, enabled.contains(if (zh) "仅显示最终扫描结果" else "only the final scan result"))
+            assertTrue(locale, pending.contains(if (zh) "不显示实时倒计时" else "no live countdown"))
+            assertTrue(locale, pending.contains(if (zh) "并不代表安装包安全" else "does not mean the package is safe"))
+            assertTrue(locale, disabled.contains(if (zh) "不会扫描" else "not scanned"))
+            assertTrue(locale, unknown.contains(if (zh) "请勿假定" else "do not assume"))
+        }
+    }
+
+    @Test
     fun restartTerminologyDoesNotSaySoftRestartOrKernelSuNext() {
         val en = rawStrings(File(moduleDir, "res/values"))
         val zh = rawStrings(File(moduleDir, "res/values-zh"))

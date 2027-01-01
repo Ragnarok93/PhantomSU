@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Manager relocks when Android credentials become unavailable, including during a relock delay. Settings refreshes when you return from Android screen lock setup.
+- If the local decision history is damaged, the Manager preserves it and keeps the review open with an accessible error. Duplicate or late callbacks cannot replace a recorded outcome.
+- Scanner feedback appears once per review and explains that only final results are available. A missing result gives no assurance of safety.
+- The [release checklist](docs/development/pass39-release-acceptance.md) records the decisions on B3, B5 and B6. Closed alpha remains blocked.
 - Home separates session status, app and module counts, and device information. Light and dark themes use a consistent blue palette.
 - The translucent navigation pill stays above the system controls. Screen readers announce the selected tab even when labels cannot fit.
 - Settings stacks long choices, hides unsupported language controls on Android 12, and refreshes the audit history filter after restore.

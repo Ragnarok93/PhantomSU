@@ -2,6 +2,17 @@ English | [简体中文](pass37-risk-status-design_ZH.md)
 
 # Pass 37 design proposal: live module-install risk status
 
+**B3 scope decision · 2027-01-01.** The owner limited this milestone to final outcomes.
+The Manager can report scanner availability and the final result. Live warnings, scan
+progress and a countdown are outside this milestone. An unknown result remains unknown.
+
+The five design questions below belong to a deferred proposal. This decision leaves
+existing safeguards unchanged. Physical confirmation and production behavior still
+need [separate verification](pass39-release-acceptance.md).
+
+<details>
+<summary>Show the deferred Pass 37–38 design and historical tests</summary>
+
 Status: **provisional draft for owner approval; production contract not implemented.** No design approval is recorded. This is an L-level cross-layer contract because it adds native-to-Manager status data and timing semantics. The privileged install gate, match rules, denials, physical confirmation requirement, the existing 5 s timeout, access policy, kernel code and injection stay unchanged.
 
 The Manager-only tracker, dialog and render-timing simulation described here are **provisional review code**. They are not wired to production reads, writes, `srmd`, `ksud`, the shell gateway, `ManagerRepository`, `ManagerController` or `ModulesScreen`. Production behavior remains the Pass 37 behavior: scanner switch and final-result classification only.
@@ -171,3 +182,5 @@ Invariants:
 ## Current Pass 37 boundary
 
 Until approval, Manager shows the scanner switch and the final outcome only, and states that the prompt/timeout happen inside the backend call. The live prompt and remaining-time gap stays open in `KNOWN_ISSUES.md` and `docs/PARITY_MATRIX.md`.
+
+</details>

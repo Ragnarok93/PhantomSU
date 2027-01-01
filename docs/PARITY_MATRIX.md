@@ -4,7 +4,19 @@ Reference: KernelSU-Next v3.4.2 Manager and supported Jailbreak Mode behavior.
 Target: Galaxy S20+ `SM-G986U1`, Snapdragon 865, ARM64, Android 13,
 kernel `4.19.113-27095354`, locked bootloader, temporary sessions.
 
-## Pass 51 — userspace `su` options, root profiles and caller namespace (current worktree, 2026-12-30)
+## Current scope · 2027-01-01
+
+| Area | Coverage |
+| --- | --- |
+| Manager UI | The changes at `35fc661` were reviewed offscreen. Pass 49 recorded 538 host tests across 81 suites and 13 checks on the isolated test app v76. Pass 51 covered focused Manager host tests and separate device checks outside the UI. The installed Manager stayed at build 74. |
+| Risk feedback (B3) | The owner limited this milestone to final outcomes. Live prompts and countdowns are deferred. Physical confirmation and production behavior remain unverified. |
+| Storage (B5) | The owner accepted the Pass 45 end state of `0770` with GID `2000`. The earlier `0737` observations are historical. Pass 45 did not observe a migration. The 279 post-state hashes lack a matching baseline. Data preservation remains unproven. |
+| Audit attribution (B6) | The owner confirms initiating and approving the 2026-12-21 03:14:52 UTC Termux grant and accepts the limits of the evidence. B6 closed by attestation. The log alone cannot establish who acted, which screen was involved or whether the permission was used. |
+
+The [acceptance record](development/pass39-release-acceptance.md) tracks the decisions
+and open checks. The reports below describe the versions available at each pass.
+
+## Pass 51 — userspace `su` options, root profiles and caller namespace (2026-12-30)
 
 **Decision: KernelSU-Next Jailbreak Mode userspace parity added; production candidate remains internal.** Backend adds KernelSU-Next-compatible `su` options, caller environment propagation, caller/global/individual mount namespaces and userspace per-app/default root profiles. Manager adds profile parsing, feature availability and profile editors (host-tested; no APK installed). Kernel-enforced per-app profiles remain unsupported and are listed separately. Production build 74, policy and device settings were not changed.
 
@@ -21,7 +33,7 @@ kernel `4.19.113-27095354`, locked bootloader, temporary sessions.
 
 **Decision: CLOSED ALPHA REMAINS BLOCKED — internal candidate only.** Pass 49 completed the core parity pass: Diagnostics now says **Reload module services** (EN/ZH) with no KernelSU-Next reboot wording; ordinary WebUI downloads use explicit confirmation, Android's document picker, byte progress, cancel/failure cleanup and never open files automatically; independent Manager gaps (inactive Superuser presentation, template validation notice, persisted module lifecycle filter, backup preview excluded sections, feature availability in Diagnostics and archive) are complete; kernel profiles, live SELinux policy editing, kernel controls and secondary users are classified unsupported; host and isolated v76 physical checks pass. Release matrix: [pass39-release-acceptance.md](development/pass39-release-acceptance.md) ([中文](development/pass39-release-acceptance_ZH.md)); evidence: `build/app/reports/pass49-parity/` (`pass49-final-acceptance-summary.json`).
 
-### Feature-by-feature comparison (Pass 49 — definitive)
+### Feature-by-feature comparison (Pass 49)
 
 Reference: KernelSU-Next v3.4.2 Manager and supported Jailbreak Mode behavior. Target: Galaxy S20+ `SM-G986U1`, Android 13/API 33, kernel `4.19.113-27095354`, locked bootloader, temporary sessions, user 0 only.
 
@@ -774,7 +786,7 @@ checked with `uiautomator dump`). Key references:
 
 - Async "Pin again" eligibility now derives from `shortcutPinRetryEligible` (settled phase + exact current shortcut id); 352 Manager tests pass.
 - CI aggregate failure is deferred until SRM, JVM, lint and compile all finish; uploads require files.
-- Directory source remains `0770`/GID 2000; phone directories remain `0737`. Migration open.
+- At Pass 17 the source used `0770`/GID 2000 and the phone still showed `0737`. See the Pass 45 observation above.
 - Build stays internal. See `FINDINGS-pass17.md`.
 
 ## Pass 18 note (2026-12-22)
@@ -802,7 +814,7 @@ assemble remains blocked by missing NDK/Rust.
 | Manager Compose UI tests | KernelSU-Next Manager UI patterns | `HostSmokeComposeTest` + 3 `ShortcutRetryComposeTest` methods (delayed callback, timeout, late callback after dismissal) under Robolectric API 33; fake publisher/session, deterministic clocks | Source tree + clean-copy reports in `pass20/` | 356 tests/57 suites, 0 failures | **host tested** | No device/emulator run; accessibility/translated layouts pending |
 | Shortcut retry eligibility | KernelSU-Next shortcut patterns | `shortcutPinRetryEligible` authoritative for both label and retry; late callback after dismissal ignored; selection changes covered | Source tree | Unit + Compose regression | **host tested** | Samsung repeat-prompt behavior still pending on device |
 | CI aggregate failure handling | Workflow checks | Deferred aggregate step, strict uploads (`if-no-files-found: error`); local truth table matches (16 combos) | `.github/workflows/manager-checks.yml` + fixture | Local simulation | **local verified** | Fixture absent on `main`; runner verification blocked on authorization |
-| Directory permissions | Module framework | Source uses mode `0770` with GID 2000 | Source tree | Fixture-level | **partial** | Existing device dirs remain `0737`; migration unverified |
+| Directory permissions | Module framework | Source uses mode `0770` with GID 2000 | Source tree | Fixture-level | **partial at Pass 20** | The earlier phone observation was `0737`. See B5 above for the later record. |
 | Production release | Release process | Debug-signed internal artifacts only | Build 46 `2c0e6111...` | Host checks | **blocked** | Production signing, clean native rebuild, device verification open |
 
 Candidate remains internal.

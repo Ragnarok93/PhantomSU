@@ -137,17 +137,6 @@ internal fun PackageReviewDialog(
                         if (riskProtection != RiskProtectionState.ENABLED) error(scannerProtection)
                     },
                 )
-                Text(
-                    stringResource(
-                        when (riskProtection) {
-                            RiskProtectionState.ENABLED -> R.string.mgr_risk_protection_enabled
-                            RiskProtectionState.DISABLED -> R.string.mgr_risk_protection_disabled
-                            RiskProtectionState.UNKNOWN -> R.string.mgr_risk_protection_unknown
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 if (review.blockingReasons.isNotEmpty()) {
                     Text(
                         stringResource(R.string.mgr_review_installation_blocked),
@@ -173,7 +162,9 @@ internal fun PackageReviewDialog(
                         )
                     }
                 }
-                Text(stringResource(R.string.mgr_review_risk_reasons), style = MaterialTheme.typography.labelLarge)
+                if (review.riskReasons.isNotEmpty()) {
+                    Text(stringResource(R.string.mgr_review_risk_reasons), style = MaterialTheme.typography.labelLarge)
+                }
                 review.riskReasons.forEach { risk ->
                     Text(
                         stringResource(
@@ -183,7 +174,9 @@ internal fun PackageReviewDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Text(stringResource(R.string.mgr_review_unknown_evidence), style = MaterialTheme.typography.labelLarge)
+                if (review.unknownEvidence.isNotEmpty()) {
+                    Text(stringResource(R.string.mgr_review_unknown_evidence), style = MaterialTheme.typography.labelLarge)
+                }
                 review.unknownEvidence.forEach { evidence ->
                     Text(
                         stringResource(
@@ -201,13 +194,15 @@ internal fun PackageReviewDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    statusLine,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (review.confirmEnabled) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.error,
-                    modifier = Modifier.semantics { if (!review.confirmEnabled) error(statusLine) },
-                )
+                if (!busy || !review.confirmEnabled) {
+                    Text(
+                        statusLine,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (review.confirmEnabled) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { if (!review.confirmEnabled) error(statusLine) },
+                    )
+                }
             }
         },
         confirmButton = {

@@ -66,10 +66,10 @@
     <string name="mgr_review_advertised_version">声明版本：%1$s</string>
     <string name="mgr_review_source_host">来源主机：%1$s</string>
     <string name="mgr_review_risk_protection">风险扫描器：%1$s</string>
-    <string name="mgr_risk_protection_enabled">已启用 — 被标记的安装包可能会暂停 5 秒等待音量下键，或在安装期间被阻止。</string>
+    <string name="mgr_risk_protection_enabled">已启用。安装被标记的软件包时，操作可能超时或被阻止。管理器仅显示最终扫描结果。</string>
     <string name="mgr_risk_protection_disabled">已禁用 — 安装前不会扫描安装包。</string>
     <string name="mgr_risk_protection_unknown">未知 — 请勿假定已扫描安装包。</string>
-    <string name="mgr_review_installing_risk_note">正在安装… 如果扫描器标记此安装包，提示和超时发生在后端调用内部；此管理器仅显示最终结果。</string>
+    <string name="mgr_review_installing_risk_note">正在安装… 不显示实时倒计时。没有扫描结果并不代表安装包安全。</string>
     <string name="mgr_update_check_up_to_date">已是最新版本</string>
     <string name="mgr_update_check_unavailable">更新元数据不可用</string>
     <string name="mgr_update_check_malformed">更新元数据格式错误</string>
@@ -126,8 +126,8 @@
     <string name="mgr_review_expected_digest_missing">预期摘要：来源未提供（摘要不可用）。</string>
     <string name="mgr_review_installation_blocked">安装已被阻止</string>
     <string name="mgr_review_warnings">警告</string>
-    <string name="mgr_review_risk_reasons">风险原因</string>
-    <string name="mgr_review_unknown_evidence">未知证据</string>
+    <string name="mgr_review_risk_reasons">风险</string>
+    <string name="mgr_review_unknown_evidence">未验证的信息</string>
     <string name="mgr_review_installing">正在安装…</string>
     <string name="mgr_review_install">安装安装包</string>
     <string name="mgr_review_bullet">• %1$s</string>

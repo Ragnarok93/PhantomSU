@@ -17,6 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ghostlock.app.R
 import com.srm.manager.UiState
@@ -134,7 +138,17 @@ internal fun DecisionReviewDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                error?.let { Text(consentDialogErrorText(it), color = MaterialTheme.colorScheme.error) }
+                error?.let {
+                    val message = consentDialogErrorText(it)
+                    Text(
+                        message,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics {
+                            this.error(message)
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                    )
+                }
             }
         },
         dismissButton = {
@@ -144,7 +158,8 @@ internal fun DecisionReviewDialog(
         },
         confirmButton = {
             Button(
-                enabled = !state.busy && !inFlight && !snapshot.serviceDown && snapshot.sessionLive,
+                enabled = !state.busy && !inFlight && !snapshot.serviceDown && snapshot.sessionLive &&
+                    error != ConsentDialogError.JournalUpdateFailed,
                 onClick = {
                     if (!lock.compareAndSet(false, true)) return@Button
                     val currentPackages = runCatching {
@@ -197,7 +212,8 @@ internal fun DecisionReviewDialog(
                         }
                     }
                     when (outcome) {
-                        is ConsentOutcome.Submitted -> onSubmitted()
+                        // Consent validation can succeed even when the local journal rejected the write.
+                        is ConsentOutcome.Submitted -> if (error == null) onSubmitted()
                         is ConsentOutcome.Rejected -> {
                             lock.set(false)
                             error = ConsentDialogError.Rejected(outcome.reason, outcome.uid)

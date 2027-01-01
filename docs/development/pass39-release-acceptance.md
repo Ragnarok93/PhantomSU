@@ -4,7 +4,54 @@ English | [简体中文](pass39-release-acceptance_ZH.md)
 
 Status: **BLOCKED — internal candidate only. Do not publish, distribute or install a closed alpha.**
 
-## Pass 49 kernel-core functionality parity and final Manager refinement (current worktree)
+## Milestone decisions · 2027-01-01
+
+| Item | Decision | Limits of the evidence |
+| --- | --- | --- |
+| B3 · Risk feedback | **Closed by scope.** The owner chose [final outcomes only](pass37-risk-status-design.md). | Live warnings and countdowns are deferred. Physical confirmation and production behavior still need verification. |
+| B5 · Directory permissions | **Closed by limited acceptance.** The owner accepted the documented Pass 45 end state. | Pass 45 observed only the end state. There is no matching earlier file inventory with hashes. **Data preservation was not proven.** |
+| B6 · Audit attribution | **Closed by owner attestation.** The owner confirms initiating and approving the earlier Termux grant and accepts the limits of the evidence. | The log records the grant. It cannot independently identify the person or screen involved or establish use of the permission. |
+
+### Five open items
+
+| Item | Evidence still missing |
+| --- | --- |
+| B1 · Signing | Verified continuity between the installed build 74 signer and the production signer. The recorded debug certificate alone is insufficient. |
+| B2 · Installation | A fresh installation and an in-place upgrade retaining data for the actual production package. The separate v74 → v75 test used synthetic data. |
+| B4 · Recovery | A failed replacement can lose files or report success incorrectly. The proposed fix was tested in a disposable copy and remains unapplied. Recovery of existing data and policy is unverified. |
+| B7 · Device | Current build results for authentication, cancellation and relock, TalkBack, settings recovery, profile screens and live service handoff. See the [device checklist](../DEVICE_VALIDATION_CHECKLIST.md). |
+| B8 · Final verification | Artifact identity and integrity, complete tests, lint and approval for the same revision. |
+
+These decisions do not authorize changes to a device or its data.
+
+### Which build was tested?
+
+- Pass 49 recorded 538 host tests in 81 suites and 13 device checks on a separate
+  test app, version 76. The installed Manager stayed on build 74.
+- [Pass 51](../PARITY_MATRIX.md) recorded focused Manager host tests and separate
+  device checks outside the Manager UI. It left build 74 unchanged.
+- The presentation changes at `35fc661` were reviewed offscreen. Earlier results
+  apply to the builds named in each record.
+
+### Manager checks · 2027-01-01
+
+All 43 focused tests passed in an isolated Android library on the host. The
+seven suites covered the lock and activity lifecycle (19), consent and the
+local journal (22), and scanner messages (2). The checks used Robolectric
+API 33 and 35, synthetic state and no live services. Three credential-loss
+cases and a timer boundary failed against the earlier lock implementation.
+After the fixes, losing a credential overrides the grace period, a delayed
+success cannot unlock the screen, and a failed journal save keeps the review
+open without submitting an action.
+
+The separate preview project passed 8 component and 5 localization tests.
+Offscreen renders used sample data. No full app build, production upgrade,
+hardware authentication or TalkBack run was part of these checks.
+
+<details>
+<summary>Historical acceptance reports and decisions from Passes 41–49</summary>
+
+## Pass 49 kernel-core functionality parity and final Manager refinement
 
 **Decision: CLOSED ALPHA REMAINS BLOCKED — internal candidate only.** Pass 49 completed the core parity pass and final Manager refinement: Diagnostics now says **Reload module services** (EN/ZH) with no KernelSU-Next reboot wording; ordinary WebUI downloads use explicit confirmation, Android's document picker, byte progress, cancel/temp cleanup and never open files; independent Manager gaps and feature-availability reporting are complete; kernel-dependent features are classified unsupported; fresh host and isolated v76 physical checks pass. No commit, production signing, privileged change or publication was made. Evidence: `build/app/reports/pass49-parity/` (`pass49-final-acceptance-summary.json`). Pass 48 is superseded below; its evidence is retained. Definitive feature-by-feature comparison: [PARITY_MATRIX.md](../PARITY_MATRIX.md).
 
@@ -457,11 +504,13 @@ These are the only blockers for a closed alpha. **None is fully resolved.** Each
 | B7 | Physical acceptance on an approved device | **Outstanding** | Prepared instrumentation unchanged and fresh `:app:compileDebugAndroidTestKotlin` passes; runner tests 5/5; seven inert methods prepared only. No phone command, APK install or device change. Required: complete approved-device checklist (lock credentials, One UI Home, shortcuts, TalkBack/2.0 font, document provider/recovery, update review, rotation/process loss, provider/migration and risk gate) with synthetic fixtures and no data clear. |
 | B8 | Final release-candidate build and final checks | **Partially resolved** | Fresh worktree host gate passed (512 tests/77 suites, 96 required methods, lint 0 errors/70 warnings/9 hints, release + androidTest Kotlin compile, report checks, Python 20 + 5) and redacted reports updated. Required after B1–B7: build release-signed artifact with compatible versionCode, verify package/version/signer/v2+v3/payload hashes, re-run full release-tree host/lint gate and update reports/matrix. |
 
+</details>
+
 ## Signing and upgrade compatibility requirements
 
-Current recorded facts:
+Historical observations from the signing and upgrade review follow.
 
-| Item | Current value or state |
+| Item | Recorded value or state |
 | --- | --- |
 | Application identity | `applicationId` `com.phantomsu.app`; namespace `com.ghostlock.app`; minSdk 31, targetSdk 37; arm64-v8a only; versionName `0.1`. |
 | Version code | `git rev-list --count HEAD`; at HEAD `9261009` the count is **75**. Installed phone build is versionCode **74**. Pass 42 built isolated v75 (debug cert `c5228023…70b8ae`); earlier CI `63a805c9` was a dumpsys value, not a verified certificate digest. |
@@ -490,7 +539,7 @@ Data-preserving upgrade acceptance steps (Pass 42 ran an isolated synthetic v74�
 5. Run the fresh-install and lock/launcher/update-review/settings-recovery smoke checks on a disposable approved target.
 6. If the compatible signer or a higher-version prior build is unavailable, stop and keep the candidate internal. Rollback requires a same-signer build with a higher versionCode; downgrade is not supported.
 
-## Outstanding recovery, migration, audit attribution and physical acceptance requirements
+## Recovery, migration, audit attribution and physical acceptance
 
 ### Recovery
 
@@ -500,12 +549,34 @@ Data-preserving upgrade acceptance steps (Pass 42 ran an isolated synthetic v74�
 
 ### Migration
 
-- **Directory permissions:** Source creates module directories with mode `0770` and GID `2000`; existing phone directories are `0737`. **Required:** an owner-approved migration that preserves module contents and ownership, changes only the required permission bits, and is verified first on an isolated fixture and then on the approved device with before/after mode and content hashes. No deletion or recreation of module data.
+**B5 closed by limited acceptance on 2027-01-01.** [Pass 14](../../rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass14.md)
+recorded six directories with mode `0737`. Pass 45 later reported mode `0770` and
+GID `2000` on the module root, six directories and the configuration directory,
+plus access checks and 279 file hashes. Those hashes describe only the end state.
+The isolated fixture preserved its test files. Without paired device hashes, the
+records cannot show whether the contents survived the transition.
+
 - **App/settings data:** Backup schema stays 1. **Required:** the data-preserving upgrade in R5 verifies existing settings and backup data still load after upgrade; do not introduce a destructive migration in the alpha. The upgrade itself is the migration path for app data.
 
 ### Audit attribution
 
+**B6 closed by owner attestation on 2027-01-01.** The owner confirms initiating
+and approving the Termux grant at **2026-12-21 03:14:52 UTC** and accepts the
+remaining uncertainty. The incident timeline
+records revocation at 03:20:03 UTC and a separately authorized
+grant at 05:51:31 UTC that day. This attestation concerns the first grant only.
+
+Pass 45 recovered the original audit entry, superseding the earlier account
+based on quotations. It confirms the event. Attribution comes from the owner.
+The record alone cannot identify the person or screen involved or establish
+whether anyone used the permission. The original evidence remains unchanged.
+
+<details>
+<summary>Earlier assessment, superseded by the Pass 45 capture and the owner’s statement</summary>
+
 - **Historical 03:14:52Z Termux grant:** The original evidence shows `uid=2000 pid=18265 op=grant decision=allow com.termux via=root-delegation` with no Manager operation ID or confirmation field. Read-only investigation (`build/app/reports/pass39-audit-attribution.json`): on the Unix-socket transport used at incident time, srmd takes `pr.pid` from kernel `SO_PEERCRED`, so 18265 is a transient peer client process, not srmd (pass 1-3 daemon PID 20191). The Manager's `grant` path runs `gateway.sh` through Shizuku as uid 2000, so it logs exactly the same `via=root-delegation` line as any other uid-2000 gateway path; `via=manager-ui` is only for direct app-uid peers and does not label the Manager path. Build 37 had no confirmation journal or operation ID. `71-termux-revoke.txt` (SHA-256 `ba101f8a…`) does not contain line 8318; the line appears only in secondary quotations, and audit screenshots cover 02:09-02:16Z, not 03:14:52Z. Original evidence is unmodified (`71-termux-revoke.txt` SHA-256 `ba101f8a…`, incident record `22ea0e29…`; incident directory has no git diff). The human actor, intent and path remain unknown; revoking later does not attribute the grant. **Required:** obtain independent trusted evidence from retained device records (owner-authorized read-only capture; export no personal data) or record explicit owner acceptance of this as a documented residual release risk before closed alpha. Do not rewrite or delete audit history.
+
+</details>
 
 ### Physical acceptance
 
@@ -521,35 +592,33 @@ Required observations, recorded separately from host results:
 - **Update review:** real synthetic module download through remote provenance, cancel, conflict/stale case, rotation/process loss, double tap, at most one handoff, temporary archive cleanup.
 - **Settings recovery:** real document provider export/import, interrupted restore/process loss with one-time recovery and retained settings, corrupt journal error, no success on failure.
 - **Diagnostics and audit:** controlled document destination only, preview privacy switch, saved text matches preview, cancel sends nothing; no actual personal history exported.
-- **Risk gate:** scanner switch status, structural block, 5-second CLI timing, physical Volume Down confirm and timeout, blocked item with no confirm control, and no unconfirmed/exit-0 result treated as approval. If the timed prompt is approved and wired (B3), measure concurrent live reads independently and record simulated UI timing, live delivery, CLI timing and physical confirmation as four separate evidence rows. Until then, do not mark live delivery or physical confirmation passed.
-- **Provider rollback and directory migration:** synthetic-module observations for B4 and B5, before/after grant/policy checks and permission mode/content hashes.
+- **Risk feedback (B7).** The scanner status, final outcomes, physical confirmation and timeout behavior still need device verification. A missing result cannot establish approval.
+- **Recovery (B4).** Evidence that a failed update preserves existing data and access decisions remains outstanding. The B5 decision applies only to the observed directory permissions.
 
 Acceptance rule: mark a physical item passed only after it is observed on the approved device for the recorded build SHA-256 and signer. Host results, emulator results, activity recreation and fake data never count as physical acceptance.
 
 ## Owner authorization and physical device access map
 
-| Remaining check | Owner authorization | Physical device access | Host-only or already done |
+| Item | Owner authorization | Physical device access | Host-only or already done |
 | --- | --- | --- | --- |
 | B1 certificate continuity and signing material | **Required:** authorize existing signing material matching build 74, or approve a v3 rotation lineage; supply signing values only through the approved private secret path. | Conditional: only if the full installed build 74 certificate must be read from the device; the owner may supply it from owner-controlled records. | Read-only local certificate metadata and signing guard check are done; no keystore was opened. Production build waits for signing material. |
 | B2 data-preserving upgrade | **Required:** approve `adb install -r` on an approved target or clone and the synthetic data-preservation plan. | **Required:** compatible release-signed artifact installed over build 74 (or approved clone), with data-survival checks. | None; cannot be proven on host. |
-| B3 timed-warning decisions | **Required:** record all five design decisions (or explicitly narrow the closed-alpha claim). | Not required for the decision. If approved for implementation, physical confirmation remains part of B7. | Provisional fixture/model tests done; production wiring, if approved, is host work. |
+| B3 risk feedback | **Decided.** Final outcomes only. | Physical checks remain under B7. | The timed warning is a deferred prototype. |
 | B4 provider rollback | **Required:** approve synthetic-module device check and preserve grants/policy. | **Required:** observation on approved device with synthetic provider/module. | Implementation/isolated-fixture proof is host work and still required. |
-| B5 directory migration | **Required:** confirm/accept the observed post-state and authorize the migration/verification record, or authorize a synthetic-module before/after check. | **Required:** before/after mode and content-hash proof if a new before baseline is demanded; current device already shows target `0770`/GID `2000` post-state (Pass 45). | Read-only post-state captured in Pass 45; no Pass 45 migration run; before baseline missing, so still open. |
-| B6 audit attribution | **Required:** provide independent trusted attribution evidence or accept residual risk explicitly. | Conditional: only if retained process/automation records can link actor to PID 18265; even then human attribution may remain impossible. | Pass 45 read-only capture of retained device `audit.log` line 8318 and context done; original evidence preserved; attribution unresolved. |
-| B7 physical acceptance | **Required:** approve the reversible device test plan and any credential interaction. | **Required:** lock/biometrics/credentials, One UI Home, shortcuts, TalkBack/2.0 font, update review, settings recovery/document provider, process loss, rotation, risk gate, provider/migration observations. | Host fixtures are done but never count as physical acceptance. |
+| B5 directory permissions | **Accepted.** Pass 45 end state only. | No new device check was part of this decision. | Host fixtures cannot establish data preservation on the device. |
+| B6 audit attribution | **Closed.** The owner attested to the first grant and accepted the evidence limits. | No new device check was part of this decision. | Pass 45 confirmed the event. The log cannot independently establish attribution. |
+| B7 physical acceptance | A reversible device test plan and any credential use require approval. | Open items include authentication, accessibility, recovery and risk feedback on the target build. | Host fixtures cover isolated behavior only. |
 | B8 final release build and gate | **Required:** same signing authorization as B1 for a production-signed artifact. | Not required for build/host checks; install/upgrade verification belongs to B2. | Release build, `apksigner`/payload verification, `:app:testDebugUnitTest :app:lintDebug :app:compileReleaseKotlin`, report checks and report regeneration are host work. |
 
 No check requires credential replacement, keystore regeneration, uninstall, app-data clear, commit, push or publication.
 
-## Minimum remaining work for a closed alpha
+## Closed-alpha decisions and remaining checks
 
-No optional feature work is required. Owner decisions on B3, B1 signing material and B6 residual-risk acceptance can be recorded first; they unblock the device pass. Then run the B4/B5 fixture work and the B2/B7 device pass in one coordinated session, followed by B8:
-
-1. **B3 — Record the timed-warning decision.** Owner approves the design document's five decisions (recommended baseline: 5,000 ms park-start, one active record, `session_id`, `confirmed_elapsed_ms`, 8 KiB/string bounds, 30,000 ms stale scan, read-only gateway; no production render acknowledgement), or explicitly narrows the closed-alpha claim to Pass 37 final-outcome-only behavior. If approved for implementation, wire the production status record, read path and prompt without changing the 5,000 ms baseline; keep the grace model provisional and separate; add no confirmation control in Manager. If narrowed, keep the provisional code unwired and remove live-prompt claims from alpha scope.
+1. **B3 and B5 — Closed within scope.** The owner limited risk feedback to final outcomes and accepted the observed permissions. This leaves physical acceptance and data preservation unproven.
 2. **B1 — Establish signing continuity.** Use `build/app/reports/pass39-certificate-metadata.json` for the recorded gaps. Owner supplies or authorizes signing material that continues the installed build 74 certificate (or an approved v3 rotation lineage) and confirms the full installed certificate SHA-256 in the owner record. Build a release-signed APK with versionCode greater than 74 and any installed test build, v2/v3 verified and payload hashes checked. Do not replace credentials or create a new unrelated release key.
 3. **B2 — Prove the data-preserving upgrade.** On an approved target/clone, install the compatible release artifact with `adb install -r`, confirm data/settings/journal/repository/template/policy/module survival, and run a fresh-install check on a disposable target. Never uninstall or clear data.
-4. **B4 and B5 — Close provider rollback and directory migration.** B4: after owner approval, apply the Pass 40 patch, rebuild and verify the provider rollback path on host and approved device with a synthetic module, preserving grants, policy and module data. B5: owner confirms/accepts the Pass 45 read-only post-state (`0770`/GID `2000`, access checks, 279 hashes), or authorizes a before/after synthetic-module migration check if a new baseline is required.
-5. **B6 — Close audit attribution.** The read-only investigation (`pass39-audit-attribution.json`) and Pass 45 retained raw-audit capture (`b6-audit-raw-capture.txt`) are complete, but attribution remains unresolved. Obtain independent attribution evidence linking the actor to the 03:14:52Z grant, or record explicit owner acceptance of the residual risk with original evidence preserved.
+4. **B4 — Provider recovery.** Interrupted updates still lack end-to-end evidence that existing data and access decisions survive a failure.
+5. **B6 — Closed by owner attestation.** The decision covers only the 03:14:52 UTC grant. The revocation and later authorization remain separate events.
 6. **B7 — Complete physical acceptance.** Execute the approved-device observations above for the release artifact, including real lock, launcher, shortcuts, TalkBack/large text, update review, settings recovery/document provider, rotation/process loss and risk gate. Record each result separately from host checks.
 7. **B8 — Run the final release gate.** Build the release artifact, verify package/version/signer/signature/payload, re-run `:app:testDebugUnitTest :app:lintDebug :app:compileReleaseKotlin` on the release tree (including a fresh lint run), regenerate redacted reports, verify the report checker profiles and update this matrix. Only then may the owner move the candidate out of internal status.
 
