@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.error
@@ -36,9 +35,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ghostlock.app.R
 
 private sealed interface LockError {
@@ -88,7 +89,29 @@ internal class LockPromptState {
 }
 
 internal fun relockElapsed(relockSeconds: Int, elapsedMillis: Long): Boolean =
-    relockSeconds <= 0 || elapsedMillis >= relockSeconds * 1000L
+    relockSeconds <= 0 || elapsedMillis < 0L || elapsedMillis >= relockSeconds * 1000L
+
+private fun KeyguardManager?.hasCredential(): Boolean = try {
+    this?.isDeviceSecure == true
+} catch (_: RuntimeException) {
+    false
+}
+
+/** Settings can stay composed while the user changes the screen lock in Android. */
+@Composable
+internal fun rememberDeviceCredentialAvailable(): Boolean {
+    val keyguard = LocalContext.current.getSystemService(KeyguardManager::class.java)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var available by remember(keyguard) { mutableStateOf(keyguard.hasCredential()) }
+    DisposableEffect(lifecycle, keyguard) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) available = keyguard.hasCredential()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return available
+}
 
 /**
  * Gates Manager access behind the device credential/biometric prompt. Process
@@ -109,7 +132,7 @@ internal fun ManagerLockGate(
     val context = LocalContext.current
     val activity: Activity? = context.findLockActivity()
     val keyguard = context.getSystemService(KeyguardManager::class.java)
-    var credentialAvailable by remember(keyguard) { mutableStateOf(keyguard?.isDeviceSecure == true) }
+    var credentialAvailable by remember(keyguard) { mutableStateOf(keyguard.hasCredential()) }
     var locked by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<LockError?>(null) }
     val promptState = remember(activity) { LockPromptState() }
@@ -117,6 +140,17 @@ internal fun ManagerLockGate(
     val currentClock = rememberUpdatedState(clock)
     val lifecycleOwner = LocalLifecycleOwner.current
     val promptTitle = stringResource(R.string.mgr_lock_prompt_title)
+
+    fun refreshCredential(): Boolean {
+        val available = keyguard.hasCredential()
+        if (credentialAvailable != available) error = null
+        credentialAvailable = available
+        if (!available) {
+            locked = true
+            promptState.cancel()
+        }
+        return available
+    }
 
     // Keep the locked screen out of Recents thumbnails and screenshots while the
     // Manager lock is enabled. Existing window flags are preserved on exit.
@@ -132,16 +166,16 @@ internal fun ManagerLockGate(
             }
         }
     }
-    DisposableEffect(lifecycleOwner, relockSeconds, promptState) {
+    DisposableEffect(lifecycleOwner, relockSeconds, promptState, keyguard) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
                     if (backgroundAt == null) backgroundAt = currentClock.value()
                     promptState.cancel()
-                    if (relockSeconds == 0) locked = true
+                    if (relockSeconds <= 0) locked = true
                 }
                 Lifecycle.Event.ON_START -> {
-                    credentialAvailable = keyguard?.isDeviceSecure == true
+                    refreshCredential()
                     val stoppedAt = backgroundAt
                     if (stoppedAt != null &&
                         relockElapsed(relockSeconds, currentClock.value() - stoppedAt)
@@ -150,6 +184,7 @@ internal fun ManagerLockGate(
                     }
                     backgroundAt = null
                 }
+                Lifecycle.Event.ON_RESUME -> refreshCredential()
                 else -> Unit
             }
         }
@@ -176,6 +211,7 @@ internal fun ManagerLockGate(
                 modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
             )
             Text(
                 stringResource(
@@ -184,6 +220,7 @@ internal fun ManagerLockGate(
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
             )
             error?.let {
@@ -191,6 +228,7 @@ internal fun ManagerLockGate(
                 Text(
                     message,
                     color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.padding(bottom = 12.dp).semantics {
                         this.error(message)
                         liveRegion = LiveRegionMode.Polite
@@ -200,8 +238,7 @@ internal fun ManagerLockGate(
             Button(
                 enabled = !promptState.active,
                 onClick = {
-                    credentialAvailable = keyguard?.isDeviceSecure == true
-                    if (!credentialAvailable) {
+                    if (!refreshCredential()) {
                         error = LockError.CredentialUnavailable
                         return@Button
                     }
@@ -222,7 +259,7 @@ internal fun ManagerLockGate(
                             context.mainExecutor,
                             object : BiometricPrompt.AuthenticationCallback() {
                                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
-                                    if (!promptState.finish(signal)) return
+                                    if (!promptState.finish(signal) || !refreshCredential()) return
                                     locked = false
                                     error = null
                                 }

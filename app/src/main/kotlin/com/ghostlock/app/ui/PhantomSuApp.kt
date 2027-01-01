@@ -1,7 +1,6 @@
 package com.ghostlock.app.ui
 
 import android.app.Activity
-import android.app.KeyguardManager
 import android.app.LocaleManager
 import android.content.ContextWrapper
 import android.os.Build
@@ -148,9 +147,6 @@ internal fun PhantomSuApp(
             webUiDebug = appearance.webUiDebugLogging
             applyLanguagePreference(context, appearance.language)
         }
-    }
-    val credentialAvailable = remember(context) {
-        context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
     }
     PhantomSuTheme(dynamicColors, blackBackground, themeMode) {
         ManagerLockGate(enabled = lockEnabled, relockSeconds = relockSeconds) {
@@ -320,6 +316,7 @@ internal fun PhantomSuApp(
                                         )
                                     }
                                     PhantomGroup(stringResource(R.string.mgr_host_security), Icons.Rounded.Lock) {
+                                        val credentialAvailable = rememberDeviceCredentialAvailable()
                                         AppearanceToggle(
                                             stringResource(R.string.mgr_host_require_unlock),
                                             lockEnabled,

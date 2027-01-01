@@ -13,7 +13,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,7 +21,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -30,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ghostlock.app.R
 import java.util.concurrent.Executor
 import org.junit.After
@@ -63,6 +63,10 @@ class ManagerLockGateTest {
 
         fun stop() = registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
 
+        fun pause() = registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+
+        fun resume() = registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+
         fun restart() {
             registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
             registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
@@ -88,9 +92,9 @@ class ManagerLockGateTest {
 
     private fun label(id: Int): String = compose.activity.getString(id)
 
-    private fun secureDevice() {
+    private fun secureDevice(secure: Boolean = true) {
         val keyguard = compose.activity.getSystemService(KeyguardManager::class.java)
-        shadowOf(keyguard).setIsDeviceSecure(true)
+        shadowOf(keyguard).setIsDeviceSecure(secure)
     }
 
     private fun setControlledGate(
@@ -186,6 +190,7 @@ class ManagerLockGateTest {
 
     @Test
     fun relockElapsedBoundariesMatchSupportedChoices() {
+        assertTrue(relockElapsed(300, -1L))
         assertTrue(relockElapsed(0, 0L))
         assertTrue(relockElapsed(0, 1L))
         assertFalse(relockElapsed(60, 59_999L))
@@ -235,6 +240,85 @@ class ManagerLockGateTest {
         compose.waitForIdle()
         compose.onNodeWithText(waiting).assertDoesNotExist()
         compose.onNodeWithText("private content").assertExists()
+    }
+
+    @Test
+    fun credentialLossOverridesGraceAndRestoringItRequiresFreshAuthentication() {
+        val owner = TestLifecycleOwner().apply { start() }
+        setControlledGate(owner, relockSeconds = 300, clock = { 1L })
+        unlockWithBiometric()
+        compose.runOnIdle {
+            owner.stop()
+            secureDevice(false)
+            owner.restart()
+        }
+        compose.onNodeWithText("private content").assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.mgr_lock_no_credential)).assertExists()
+        compose.onNodeWithText(label(R.string.mgr_lock_unlock)).performClick()
+        compose.onNodeWithText(label(R.string.mgr_lock_credential_unavailable)).assertExists()
+        compose.runOnIdle {
+            owner.stop()
+            secureDevice()
+            owner.restart()
+        }
+        compose.onNodeWithText("private content").assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.mgr_lock_credential_unavailable)).assertDoesNotExist()
+        unlockWithBiometric()
+    }
+
+    @Test
+    fun settingsRefreshesWhileReturningFromAndroidScreenLockSetup() {
+        val owner = TestLifecycleOwner().apply { start() }
+        secureDevice(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                Text(if (rememberDeviceCredentialAvailable()) "available" else "unavailable")
+            }
+        }
+        compose.onNodeWithText("unavailable").assertExists()
+        compose.runOnIdle {
+            owner.stop()
+            secureDevice()
+            owner.restart()
+        }
+        compose.onNodeWithText("available").assertExists()
+        compose.runOnIdle {
+            owner.pause()
+            secureDevice(false)
+            owner.resume()
+        }
+        compose.onNodeWithText("unavailable").assertExists()
+    }
+
+    @Test
+    fun resumingWithoutStopAlsoChecksForRemovedCredential() {
+        val owner = TestLifecycleOwner().apply { start() }
+        setControlledGate(owner, relockSeconds = 60, clock = { 10L })
+        unlockWithBiometric()
+        compose.runOnIdle {
+            owner.pause()
+            secureDevice(false)
+            owner.resume()
+        }
+        compose.onNodeWithText("private content").assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.mgr_lock_no_credential)).assertExists()
+    }
+
+    @Test
+    fun queuedSuccessCannotUnlockAfterCredentialRemoval() {
+        val owner = TestLifecycleOwner().apply { start() }
+        val queue = QueueingExecutor()
+        setControlledGate(owner, relockSeconds = 60, clock = { 10L }, executor = queue)
+        compose.onNodeWithText(label(R.string.mgr_lock_unlock)).performClick()
+        compose.waitForIdle()
+        ShadowBiometricPrompt.authenticateCurrentSessionSuccessfully()
+        compose.runOnIdle {
+            secureDevice(false)
+            queue.drain()
+        }
+        compose.onNodeWithText("private content").assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.mgr_lock_no_credential)).assertExists()
+        compose.onNodeWithText(label(R.string.mgr_lock_unlock)).assertIsEnabled()
     }
 
     @Test

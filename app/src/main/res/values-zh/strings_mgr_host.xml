@@ -114,7 +114,7 @@
 
     <string name="mgr_lock_title">PhantomSU 已锁定</string>
     <string name="mgr_lock_unlock_biometric">使用设备凭据或生物识别解锁。</string>
-    <string name="mgr_lock_no_credential">未配置设备凭据。请在 Android 设置中设置屏幕锁，然后解锁。</string>
+    <string name="mgr_lock_no_credential">屏幕锁不可用。请在 Android 设置中配置屏幕锁，然后返回解锁 PhantomSU。</string>
     <string name="mgr_lock_credential_unavailable">设备凭据不可用。</string>
     <string name="mgr_lock_requires_screen">身份验证需要活动的屏幕。</string>
     <string name="mgr_lock_prompt_title">解锁 PhantomSU</string>
