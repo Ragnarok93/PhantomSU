@@ -22,7 +22,7 @@
     <string name="mgr_host_theme_light">Light</string>
     <string name="mgr_host_theme_dark">Dark</string>
     <string name="mgr_host_use_wallpaper_colors">Use wallpaper colors</string>
-    <string name="mgr_host_black_background">Black background in dark mode</string>
+    <string name="mgr_host_black_background">Pure black in dark mode</string>
     <string name="mgr_host_show_banners">Show service status banners</string>
     <string name="mgr_host_language">Language</string>
     <string name="mgr_host_language_english">English</string>
@@ -31,7 +31,7 @@
     <string name="mgr_host_navigation">Navigation</string>
     <string name="mgr_host_nav_floating">Floating</string>
     <string name="mgr_host_nav_standard">Standard</string>
-    <string name="mgr_host_navigation_help">Floating uses the rounded pill above the gesture bar. Standard uses the Material bottom bar.</string>
+    <string name="mgr_host_navigation_help">Floating sits above the gesture bar. Standard spans the screen.</string>
     <string name="mgr_host_security">Security</string>
     <string name="mgr_host_require_unlock">Require unlock to open PhantomSU</string>
     <string name="mgr_host_set_screen_lock">Set an Android screen lock to enable the Manager lock.</string>

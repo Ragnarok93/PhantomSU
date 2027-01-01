@@ -1,11 +1,6 @@
 package com.ghostlock.app.ui
 
-/**
- * First-run warning acknowledgment. The "seen" boolean is the legacy key from
- * build 37; build 4c8d435 and older had no onboarding at all. A materially
- * revised warning raises ONBOARDING_VERSION, which asks for a new acknowledgment
- * while keeping older completed acknowledgments valid for their version.
- */
+/** The legacy seen flag acknowledges version one. Increase this when the warning changes materially. */
 internal const val ONBOARDING_VERSION = 1
 internal const val ONBOARDING_PREFS = "phantomsu_onboarding"
 internal const val ONBOARDING_SEEN_KEY = "seen"

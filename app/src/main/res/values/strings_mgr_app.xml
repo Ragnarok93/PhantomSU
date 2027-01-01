@@ -30,7 +30,7 @@
 
     <string name="mgr_overview_active">Root session active</string>
     <string name="mgr_overview_inactive">No active root session</string>
-    <string name="mgr_overview_pending_sessions">%1$s · Manager sessions: %2$d</string>
+    <string name="mgr_overview_pending_sessions">%1$s\nManager sessions: %2$d</string>
     <string name="mgr_overview_superusers">Superusers</string>
     <string name="mgr_overview_device">Device</string>
     <string name="mgr_overview_model">Model</string>
