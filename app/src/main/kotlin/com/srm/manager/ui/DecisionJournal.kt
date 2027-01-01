@@ -2,14 +2,13 @@ package com.srm.manager.ui
 
 import android.content.Context
 import com.srm.manager.data.CommandResult
-import java.util.concurrent.atomic.AtomicBoolean
 import com.typesafe.config.ConfigException
 import com.typesafe.config.ConfigFactory
 import com.typesafe.config.ConfigParseOptions
 import com.typesafe.config.ConfigRenderOptions
 import com.typesafe.config.ConfigSyntax
-import com.typesafe.config.ConfigValueType
 import com.typesafe.config.ConfigValueFactory
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal enum class DecisionOutcome { PENDING, SUCCEEDED, FAILED, REJECTED, UNKNOWN }
 
@@ -72,9 +71,23 @@ internal object DecisionRecordCodec {
     private const val MAX_DETAIL = 240
     private val JSON = ConfigRenderOptions.concise().setJson(true)
 
+    private val fields = setOf(
+        "operationId", "action", "uid", "packageName", "scopeAtConfirmation", "confirmedAtMs",
+        "updatedAtMs", "outcome", "detail", "requestId", "durationSpec", "actorUid", "sessionId",
+    )
+
+    private fun validate(record: DecisionRecord) {
+        require(record.operationId.isNotBlank() && record.operationId.length <= 80)
+        require(record.uid >= 0 && record.packageName.isNotBlank())
+        require(record.scopeAtConfirmation.all { it.isNotBlank() })
+        // Legacy entries used wall time, which can move backwards between callbacks.
+        require(record.confirmedAtMs >= 0 && record.updatedAtMs >= 0)
+    }
+
     fun encode(records: List<DecisionRecord>): String = ConfigValueFactory.fromMap(
         mapOf(
             "records" to records.takeLast(MAX_RECORDS).map { record ->
+                validate(record)
                 linkedMapOf<String, Any>(
                     "operationId" to record.operationId,
                     "action" to record.action.name,
@@ -95,37 +108,45 @@ internal object DecisionRecordCodec {
         ),
     ).render(JSON)
 
+    /** A partial decode would drop evidence on the next read-modify-write. */
     fun decode(raw: String): List<DecisionRecord> {
-        if (raw.isBlank()) return emptyList()
         val root = try {
-            ConfigFactory.parseString(raw, ConfigParseOptions.defaults().setSyntax(ConfigSyntax.JSON)).resolve()
+            ConfigFactory.parseString(raw, ConfigParseOptions.defaults().setSyntax(ConfigSyntax.JSON)).root()
         } catch (_: ConfigException) {
             throw IllegalArgumentException("Invalid decision journal.")
         }
-        if (!root.hasPath("records") || root.getValue("records").valueType() != ConfigValueType.LIST) return emptyList()
-        return root.getList("records").take(MAX_RECORDS).mapNotNull { item ->
-            val map = item.unwrapped() as? Map<*, *> ?: return@mapNotNull null
-            val operationId = (map["operationId"] as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val action = runCatching { ConsentAction.valueOf(map["action"] as String) }.getOrNull() ?: return@mapNotNull null
-            val outcome = runCatching { DecisionOutcome.valueOf(map["outcome"] as String) }.getOrNull()
-                ?: DecisionOutcome.UNKNOWN
+        require(root.keys == setOf("records"))
+        val items = requireNotNull(root["records"]?.unwrapped() as? List<*>)
+        require(items.size <= MAX_RECORDS)
+        val ids = mutableSetOf<String>()
+        return items.map { item ->
+            val map = requireNotNull(item as? Map<*, *>)
+            require(map.keys.all { it is String && it in fields })
+            val id = requireNotNull(map["operationId"] as? String)
+            require(ids.add(id))
+            val scope = requireNotNull(map["scopeAtConfirmation"] as? List<*>)
             DecisionRecord(
-                operationId = operationId.take(80),
-                action = action,
-                uid = (map["uid"] as? Number)?.toInt() ?: -1,
-                packageName = (map["packageName"] as? String).orEmpty().take(180),
-                scopeAtConfirmation = (map["scopeAtConfirmation"] as? List<*>)
-                    .orEmpty().mapNotNull { it as? String }.map { it.take(180) }.distinct().sorted(),
-                requestId = (map["requestId"] as? Number)?.toInt(),
-                durationSpec = (map["durationSpec"] as? String)?.take(32),
-                actorUid = (map["actorUid"] as? Number)?.toInt(),
-                sessionId = (map["sessionId"] as? Number)?.toLong(),
-                confirmedAtMs = (map["confirmedAtMs"] as? Number)?.toLong() ?: 0L,
-                updatedAtMs = (map["updatedAtMs"] as? Number)?.toLong() ?: 0L,
-                outcome = outcome,
-                detail = (map["detail"] as? String).orEmpty().take(MAX_DETAIL),
-            )
+                operationId = id,
+                action = ConsentAction.valueOf(requireNotNull(map["action"] as? String)),
+                uid = requireNotNull(map["uid"] as? Int),
+                packageName = requireNotNull(map["packageName"] as? String),
+                scopeAtConfirmation = scope.map { requireNotNull(it as? String) }.distinct().sorted(),
+                requestId = map["requestId"] as Int?,
+                durationSpec = map["durationSpec"] as String?,
+                actorUid = map["actorUid"] as Int?,
+                sessionId = map["sessionId"]?.let(::timestampOrId),
+                confirmedAtMs = timestampOrId(map["confirmedAtMs"]),
+                updatedAtMs = timestampOrId(map["updatedAtMs"]),
+                outcome = DecisionOutcome.valueOf(requireNotNull(map["outcome"] as? String)),
+                detail = requireNotNull(map["detail"] as? String).also { require(it.length <= MAX_DETAIL) },
+            ).also(::validate)
         }
+    }
+
+    private fun timestampOrId(value: Any?): Long = when (value) {
+        is Int -> value.toLong()
+        is Long -> value
+        else -> throw IllegalArgumentException("Invalid decision journal number.")
     }
 }
 
@@ -136,26 +157,39 @@ internal class DecisionJournal(
     private val prefs = context.applicationContext
         .getSharedPreferences("phantomsu_decisions", Context.MODE_PRIVATE)
 
-    fun records(): List<DecisionRecord> = runCatching {
-        DecisionRecordCodec.decode(prefs.getString(KEY_RECORDS, "").orEmpty())
-    }.getOrDefault(emptyList())
+    fun records(): List<DecisionRecord> = load().orEmpty()
 
-    /** Synchronous commit before dispatch. False means the decision must not be sent. */
-    fun record(record: DecisionRecord): Boolean {
-        val existing = records().filterNot { it.operationId == record.operationId }
-        return save((existing + record).takeLast(50))
+    // A missing key is a new journal. An unreadable value must survive for recovery.
+    private fun load(): List<DecisionRecord>? = try {
+        prefs.getString(KEY_RECORDS, null)?.let(DecisionRecordCodec::decode) ?: emptyList()
+    } catch (_: Exception) {
+        null
     }
 
-    fun update(operationId: String, outcome: DecisionOutcome, detail: String, nowMs: Long = System.currentTimeMillis()): Boolean {
-        val current = records()
-        val updated = current.map { record ->
-            if (record.operationId == operationId) {
-                record.copy(outcome = outcome, detail = detail.take(240), updatedAtMs = nowMs)
-            } else {
-                record
-            }
+    /** Synchronous commit before dispatch. False means the decision must not be sent. */
+    fun record(record: DecisionRecord): Boolean = synchronized(mutationLock) {
+        val current = load() ?: return false
+        if (record.outcome != DecisionOutcome.PENDING || record.updatedAtMs < record.confirmedAtMs ||
+            current.any { it.operationId == record.operationId }
+        ) {
+            return false
         }
-        return save(updated)
+        save(current + record)
+    }
+
+    fun update(
+        operationId: String,
+        outcome: DecisionOutcome,
+        detail: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = synchronized(mutationLock) {
+        val current = load()?.toMutableList() ?: return false
+        val index = current.indexOfFirst { it.operationId == operationId }
+        if (index < 0 || outcome == DecisionOutcome.PENDING) return false
+        val record = current[index]
+        if (record.outcome != DecisionOutcome.PENDING || nowMs < record.updatedAtMs) return false
+        current[index] = record.copy(outcome = outcome, detail = detail, updatedAtMs = nowMs)
+        save(current)
     }
 
     private fun save(records: List<DecisionRecord>): Boolean = try {
@@ -167,6 +201,8 @@ internal class DecisionJournal(
     }
 
     private companion object {
+        // Each dialog creates a journal instance over the same process-local preferences.
+        val mutationLock = Any()
         const val KEY_RECORDS = "records"
     }
 }
