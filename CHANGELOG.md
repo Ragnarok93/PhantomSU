@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Home separates session status, app and module counts, and device information. Light and dark themes use a consistent blue palette.
+- The translucent navigation pill stays above the system controls. Screen readers announce the selected tab even when labels cannot fit.
+- Settings stacks long choices, hides unsupported language controls on Android 12, and refreshes the audit history filter after restore.
+- The [Manager preview workflow](.github/workflows/manager-release-previews.yml) tests shared Compose components and renders six example views with sample data.
+
+## Earlier development records
+
+<details>
+<summary>Show prior changes and test evidence</summary>
+
 ## Unreleased · Pass 49 — core functionality parity and final Manager refinement (closed alpha blocked)
 
 - **Decision:** **BLOCKED; candidate stays internal.** Worktree remains uncommitted on `Release-Candidate` (HEAD `9261009823d5f79ddfe877715ebc650153a78fa3`). Pass 49 finished the core parity pass and final Manager refinement, and ran fresh host and isolated physical checks. Production signing, privileged changes and publication remain separate acceptance. Installed `com.phantomsu.app` build 74 unchanged (versionCode 74, firstInstallTime 2026-12-19 23:03:41, lastUpdateTime 2026-12-23 21:41:36); isolated `com.phantomsu.acceptance` v76 and temporary files removed; font restored to 1.3; rotation/accessibility/lock/fingerprint state unchanged. Evidence: `build/app/reports/pass49-parity/` (`pass49-final-acceptance-summary.json`); matrix in [docs/development/pass39-release-acceptance.md](docs/development/pass39-release-acceptance.md) ([中文](docs/development/pass39-release-acceptance_ZH.md)), [docs/PARITY_MATRIX.md](docs/PARITY_MATRIX.md) and [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
@@ -541,3 +553,5 @@ For the limits of each result, see [pass 25](rootmgr/evidence/phantom/psu-rc-202
   module directories, modules root and bpf directory instead of `0737`/`0777`.
   Existing device directories remain unchanged and still need migration.
 - Updated pass-15 findings, parity matrix, known issues and device checklist.
+
+</details>
