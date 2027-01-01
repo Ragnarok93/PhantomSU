@@ -98,6 +98,11 @@ class ManagerRepository(
         val sessions = if (sessionsReply.exit == 0) SrmFormat.parseSessions(sessionsReply.stdout) else emptyList()
         val ownSessions = sessions.filter { it.uid == clientUid && it.pkg == sessionPkg }
         val activeSession = ownSessions.firstOrNull { it.id == moduleSessionId } ?: ownSessions.firstOrNull()
+        // The device root executor serves one root command at a time. A long
+        // authorized session shell can hold it for minutes, while these status
+        // probes also wait on it; skip them so the session list and Extend stay
+        // usable instead of blocking refresh behind unrelated diagnostics.
+        val otherSessionActive = sessions.any { it.id != activeSession?.id }
         val modulesReply = activeSession?.let { gateway.srm(it.id, "modules") }
         val modules = modulesReply?.takeIf { it.exit == 0 }
             ?.let { SrmFormat.parseModules(it.stdout) }.orEmpty()
@@ -122,11 +127,15 @@ class ManagerRepository(
         }
         val diag = SrmFormat.parseDiag(gateway.srm(null, "diag").stdout)
         val probe = SrmFormat.parseProbe(gateway.srm(null, "probe").stdout)
-        val jailbreakReply = gateway.srm(null, "jailbreak", "status")
-        val jailbreak = if (jailbreakReply.exit == 0) {
-            SrmFormat.parseJailbreak(jailbreakReply.stdout) ?: JailbreakState()
-        } else {
+        val jailbreak = if (otherSessionActive) {
             JailbreakState()
+        } else {
+            val jailbreakReply = gateway.srm(null, "jailbreak", "status")
+            if (jailbreakReply.exit == 0) {
+                SrmFormat.parseJailbreak(jailbreakReply.stdout) ?: JailbreakState()
+            } else {
+                JailbreakState()
+            }
         }
         val bpfDiagReply = gateway.srm(null, "bpf-diag", "status")
         val bpfDiag = if (bpfDiagReply.exit == 0) {
@@ -142,15 +151,19 @@ class ManagerRepository(
         } else {
             SoftRestartStatus()
         }
-        val zygiskReply = gateway.srm(null, "zygisk", "status")
-        val zygisk = if (zygiskReply.exit == 0) {
-            SrmFormat.parseZygiskState(zygiskReply.stdout)
-                ?: ZygiskState(detail = "Zygisk status reply could not be parsed.")
+        val zygisk = if (otherSessionActive) {
+            ZygiskState()
         } else {
-            ZygiskState(
-                detail = zygiskReply.stderr.trim().ifBlank { zygiskReply.stdout.trim() }
-                    .ifBlank { "Zygisk status failed with exit ${zygiskReply.exit}." },
-            )
+            val zygiskReply = gateway.srm(null, "zygisk", "status")
+            if (zygiskReply.exit == 0) {
+                SrmFormat.parseZygiskState(zygiskReply.stdout)
+                    ?: ZygiskState(detail = "Zygisk status reply could not be parsed.")
+            } else {
+                ZygiskState(
+                    detail = zygiskReply.stderr.trim().ifBlank { zygiskReply.stdout.trim() }
+                        .ifBlank { "Zygisk status failed with exit ${zygiskReply.exit}." },
+                )
+            }
         }
         val moduleError = when {
             sessionsReply.exit != 0 -> "Could not verify the manager session."
@@ -284,6 +297,10 @@ class ManagerRepository(
     }
 
     suspend fun closeSession(id: Long): CommandResult = gateway.srm(null, "close", id.toString())
+
+    /** Asks srmd for a new finite consent window; the daemon caps it by the grant. */
+    suspend fun extendSession(id: Long, seconds: Long): CommandResult =
+        gateway.srm(null, "extend", id.toString(), seconds.toString())
 
     /**
      * Reads or changes the device SELinux mode through srmd.

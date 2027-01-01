@@ -128,6 +128,10 @@ After a reboot, repeat steps 1 and 3. The service does not survive a reboot.
 - **`sepolicy.rule` is merged when valid.** Invalid merges fall back to the base
   policy. `disable` keeps module files; `remove` runs `uninstall.sh`.
 - **One user.** Policy and sessions assume user 0.
+- **Sessions have no inactivity expiry by default.** A session ends at reboot,
+  explicit close or revocation, or an explicit finite consent deadline or timed
+  grant cap. `srmd --ttl SEC` can enable an inactivity limit; `0` (the default)
+  disables it.
 - **Root profiles are userspace `su` profiles.** Kernel-enforced `ksud profile`
   hooks stay unsupported.
 - **Power menu is unavailable in normal installs.** It needs a privileged

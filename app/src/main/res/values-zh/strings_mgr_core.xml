@@ -260,6 +260,7 @@
     <string name="mgr_op_reject">拒绝请求</string>
     <string name="mgr_op_undeny">解除拒绝</string>
     <string name="mgr_op_close_session">关闭会话</string>
+    <string name="mgr_op_extend_session">延长会话</string>
     <string name="mgr_op_selinux">SELinux %1$s</string>
     <string name="mgr_op_bpf_start">启动 BPF 跟踪</string>
     <string name="mgr_op_bpf_stop">停止 BPF 跟踪</string>

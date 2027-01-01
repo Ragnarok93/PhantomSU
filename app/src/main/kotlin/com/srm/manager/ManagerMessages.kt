@@ -19,6 +19,7 @@ enum class JailbreakOperation {
 sealed interface ManagerOperation {
     data class Access(val action: AccessOperation) : ManagerOperation
     data object CloseSession : ManagerOperation
+    data object ExtendSession : ManagerOperation
     data class Selinux(val mode: String) : ManagerOperation
     data class Bpf(val start: Boolean) : ManagerOperation
     data class Jailbreak(val operation: JailbreakOperation) : ManagerOperation

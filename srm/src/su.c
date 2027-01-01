@@ -589,6 +589,8 @@ int main(int argc, char **argv) {
                 }
                 fflush(stdout);
             }
+            const char *tr = strstr(resp, "truncated=1");
+            if (tr && (!out || tr < out)) fprintf(stderr, "su: output truncated\n");
         }
         char sid[16];
         snprintf(sid, sizeof(sid), "%u", session);

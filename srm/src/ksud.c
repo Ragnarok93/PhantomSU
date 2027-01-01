@@ -821,7 +821,7 @@ static void srm_path(const char *argv0, char *out, size_t cap) {
 }
 
 /* Session minted by auto_session(), so the shim can close it again instead of
- * leaving it to the daemon's TTL. */
+ * leaving it open after the module call. */
 static char g_session[32];
 
 /* Opens a session for this uid+package and exports SRM_SESSION, because srmd
@@ -862,7 +862,7 @@ static void close_session(const char *srm) {
         return;
     char cmd[PATH_MAX + 64];
     snprintf(cmd, sizeof cmd, "%s close '%s' >/dev/null 2>&1", srm, g_session);
-    if (system(cmd) != 0) { /* TTL still bounds a failed close */ }
+    if (system(cmd) != 0) { /* a failed close leaves the session for later cleanup */ }
 }
 
 /* Runs the plan in a child and closes the session the shim opened, so a module

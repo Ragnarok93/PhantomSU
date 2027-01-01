@@ -60,6 +60,26 @@ class ManagerRepositoryTest {
     }
 
     @Test
+    fun refreshSkipsRootStatusProbesWhileAnotherSessionIsOpen() = runBlocking {
+        val gateway = FakeGateway().apply {
+            sessions = CommandResult(
+                0,
+                "count=2 4:2000:com.phantomsu.app 5:10098:app.luminux.android",
+                "",
+            )
+            jailbreakStatus = CommandResult(0, "zygote_pid=926 jailbreak=active", "")
+        }
+
+        val snapshot = ManagerRepository(gateway).refresh(moduleSessionId = 4)
+
+        assertEquals(2, snapshot.sessions.size)
+        assertEquals(4L, snapshot.moduleSessionId)
+        assertTrue(gateway.jailbreakCalls.isEmpty())
+        assertTrue(gateway.zygiskCalls.isEmpty())
+        assertTrue(gateway.bpfDiagCalls.isNotEmpty())
+    }
+
+    @Test
     fun jailbreakStatusAndActionReachGateway() = runBlocking {
         val gateway = FakeGateway().apply {
             jailbreakStatus = CommandResult(
@@ -280,6 +300,7 @@ class ManagerRepositoryTest {
         var execResult = CommandResult(0, "", "")
         val moduleReads = mutableListOf<Long>()
         val jailbreakCalls = mutableListOf<String>()
+        val zygiskCalls = mutableListOf<String>()
         val bpfDiagCalls = mutableListOf<String>()
         val softRestartCalls = mutableListOf<String>()
         val webrootCalls = mutableListOf<String>()
@@ -308,6 +329,10 @@ class ManagerRepositoryTest {
                 val call = args.drop(1).joinToString(" ")
                 jailbreakCalls.add(call)
                 if (args.getOrNull(1) == "status") jailbreakStatus else CommandResult(0, "OK", "")
+            }
+            "zygisk" -> {
+                zygiskCalls.add(args.drop(1).joinToString(" "))
+                CommandResult(0, "phase=unsupported", "")
             }
             "bpf-diag" -> {
                 val action = args.getOrNull(1) ?: "status"

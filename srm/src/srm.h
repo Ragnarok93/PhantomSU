@@ -20,7 +20,8 @@
 #define SRM_PKG_MAX 128
 #define SRM_PATH_MAX 512
 #define SRM_MAX_SESSIONS 64
-#define SRM_DEFAULT_TTL 300       /* seconds of inactivity */
+#define SRM_DEFAULT_TTL 0         /* seconds of inactivity; 0 = no inactivity expiry */
+#define SRM_MAX_SESSION_LIFETIME 86400L /* max explicit consent window per extension */
 
 /* Paths. SRM_DB_DIR may be overridden for tests and for devices without /data/adb.
  *
@@ -346,7 +347,7 @@ struct srm_pending {
     int want_once;    /* caller asked for a single use */
 };
 
-/* Sessions are boot-scoped: the table lives in the daemon's memory only. */
+/* Sessions are persisted in sessions.state and restored after a daemon restart. */
 struct srm_session {
     uint32_t id;
     uid_t uid;
@@ -354,6 +355,11 @@ struct srm_session {
     char pkg[SRM_PKG_MAX];
     time_t started;
     time_t last_used;
+    /* Explicit finite consent deadline (0 = no approved deadline; the optional
+     * --ttl inactivity limit applies when configured, otherwise none). */
+    time_t approved_until;
+    /* Policy allow-rule deadline observed at open/extend (0 = permanent grant). */
+    time_t grant_expires_at;
 };
 
 #endif /* SRM_H */

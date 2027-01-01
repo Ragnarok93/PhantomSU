@@ -27,6 +27,29 @@ class SrmFormatTest {
     }
 
     @Test
+    fun sessionsParseExpiryMetadataAndIgnoreLegacyOrBadTokens() {
+        val sessions = SrmFormat.parseSessions(
+            "OK count=3 1:2000:com.example.app 7:0:com.srm.manager 9:2000:com.example.default " +
+                "meta:1:left=900:reason=approved meta:7:left=45:reason=idle " +
+                "meta:9:left=0:reason=unlimited meta:bad:left=x:reason=oops "
+        )
+        assertEquals(
+            listOf(
+                SessionInfo(1, 2000, "com.example.app", 900L, "approved"),
+                SessionInfo(7, 0, "com.srm.manager", 45L, "idle"),
+                SessionInfo(9, 2000, "com.example.default", 0L, "unlimited"),
+            ),
+            sessions,
+        )
+        val policy = SrmFormat.parseSessions(
+            "OK count=1 3:1000:com.example.policy meta:3:left=0:reason=policy "
+        )
+        assertEquals(listOf(SessionInfo(3, 1000, "com.example.policy", 0L, "policy")), policy)
+        val legacy = SrmFormat.parseSessions("OK count=1 1:2000:com.example.app ")
+        assertEquals(listOf(SessionInfo(1, 2000, "com.example.app")), legacy)
+    }
+
+    @Test
     fun modulesParseStateAndVersion() {
         val modules = SrmFormat.parseModules("OK count=2 m3probe:enabled:1.0 m3trim:disabled:2.1.3-beta ")
         assertEquals(2, modules.size)
@@ -122,12 +145,14 @@ class SrmFormatTest {
 
     @Test
     fun diagFields() {
-        val diag = SrmFormat.parseDiag("OK db=/data/local/tmp/srm/db euid=2000 sessions=3 ttl=300 token=present")!!
+        val diag = SrmFormat.parseDiag("OK db=/data/local/tmp/srm/db euid=2000 sessions=3 ttl=0 token=present")!!
         assertEquals("/data/local/tmp/srm/db", diag.db)
         assertEquals(2000, diag.euid)
         assertEquals(3, diag.sessions)
-        assertEquals(300, diag.ttl)
+        assertEquals(0, diag.ttl)
         assertTrue(diag.tokenPresent)
+        val explicit = SrmFormat.parseDiag("OK db=/data/local/tmp/srm/db euid=2000 sessions=1 ttl=60 token=present")!!
+        assertEquals(60, explicit.ttl)
     }
 
     @Test

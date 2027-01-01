@@ -179,9 +179,9 @@ static int rpc_profile_set(struct conn *c, const char *key, const char *spec,
 }
 
 /* Ends the session this one `su` opened. The command already returned, so the
- * session has no work left; leaving it to the TTL made every su add a live
- * session to the daemon. A fresh connection is used because the shell reply may
- * have closed the previous one. */
+ * session has no work left; leaving it open made every su add a live session to
+ * the daemon. A fresh connection is used because the shell reply may have closed
+ * the previous one. */
 static void end_session(struct conn *c, unsigned session) {
     if (!session) return;
     char sid[16];
@@ -292,6 +292,8 @@ static int cmd_su(struct conn *c, int argc, char **argv) {
             }
             fflush(stdout);
         }
+        const char *tr = strstr(resp, "truncated=1");
+        if (tr && (!out || tr < out)) fprintf(stderr, "srm: output truncated\n");
         end_session(c, session);
         return code;
     }
@@ -396,7 +398,7 @@ int main(int argc, char **argv) {
                 "usage: srm <ping|diag|auth PKG|grant UID PKG|deny UID PKG|revoke UID|\n"
                 "            request PKG [SEC|once]|pending|approve ID [SEC|once]|reject ID|\n"
                 "            undeny PKG|\n"
-                "            open PKG|sessions|close ID|modules|moduleinfo ID|install DIR|remove ID [now]|\n"
+                "            open PKG|sessions|close ID|extend ID SEC|modules|moduleinfo ID|install DIR|remove ID [now]|\n"
                 "            restore ID|enable ID|disable ID|action ID|webroot [--base64] ID [PATH]|\n"
                 "            selinux [get|permissive|enforcing]|\n"
                 "            jailbreak [status|activate|generate|save|overlay on|off|adb-root on|off]|\n"
@@ -552,6 +554,8 @@ int main(int argc, char **argv) {
         rc = rpc(&c, "open", argv[2], NULL, resp, sizeof(resp));
     else if (!strcmp(cmd, "close") && argc >= 3)
         rc = rpc(&c, "close", argv[2], NULL, resp, sizeof(resp));
+    else if (!strcmp(cmd, "extend") && argc >= 4)
+        rc = rpc(&c, "session-extend", argv[2], argv[3], resp, sizeof(resp));
     else if (!strcmp(cmd, "moduleinfo") && argc >= 3)
         rc = rpc(&c, "module-info", argv[2], NULL, resp, sizeof(resp));
     else if (!strcmp(cmd, "install") && argc >= 3) {

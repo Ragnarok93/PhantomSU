@@ -19,8 +19,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Covers the stale-session case seen on device: srmd reaps the manager session
- * after its idle TTL while the app still holds its id, then refuses module-*
+ * Covers the stale-session case seen on device: the manager session is closed
+ * externally while the app still holds its id, then srmd refuses module-*
  * requests with `ERR module actions need an authorized session (SRM_SESSION)`.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -96,7 +96,7 @@ class ManagerSessionRecoveryTest {
                 "probe" -> CommandResult(0, "mounted=0 skipped=0 ok=1 why=ok", "")
                 "diag" -> CommandResult(
                     0,
-                    "db=/data/local/tmp/srm/db euid=2000 sessions=${liveSessions.size} ttl=300 token=present",
+                    "db=/data/local/tmp/srm/db euid=2000 sessions=${liveSessions.size} ttl=0 token=present",
                     "",
                 )
                 "selinux" -> CommandResult(0, "OK mode=Enforcing value=1 effective=enforcing", "")

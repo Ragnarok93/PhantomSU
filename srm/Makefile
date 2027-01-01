@@ -112,6 +112,7 @@ test: $(TESTBIN) $(test_jailbreak_policy) $(test_ksud) $(test_risk) $(test_selin
 	./$(test_soft_reboot)
 	bash tests/module_install_test.sh
 	bash tests/integration.sh ./srmd ./srm
+	bash tests/session_lifetime_output_test.sh ./srmd ./srm
 	$(MAKE) manager-test
 
 # C-only subset: no Android SDK needed.
@@ -126,6 +127,7 @@ test-c: $(TESTBIN) $(test_jailbreak_policy) $(test_ksud) $(test_risk) $(test_sel
 	./$(test_soft_reboot)
 	bash tests/module_install_test.sh
 	bash tests/integration.sh ./srmd ./srm
+	bash tests/session_lifetime_output_test.sh ./srmd ./srm
 
 # Cross-compile for the device; needs NDK_ROOT pointing at an NDK install.
 NDK_ROOT ?=

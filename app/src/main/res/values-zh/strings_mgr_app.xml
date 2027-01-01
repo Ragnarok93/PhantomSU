@@ -153,6 +153,17 @@
     <string name="mgr_superuser_no_open_sessions">没有打开的会话。</string>
     <string name="mgr_superuser_session_line">会话 #%1$d · %2$s</string>
     <string name="mgr_superuser_session_uid_line">uid %1$d · 打开</string>
+    <string name="mgr_superuser_session_expiry_line">剩余 %1$s · %2$s</string>
+    <string name="mgr_superuser_session_expiry_idle">无活动限制</string>
+    <string name="mgr_superuser_session_expiry_approved">已批准时长</string>
+    <string name="mgr_superuser_session_expiry_policy">授权到期</string>
+    <string name="mgr_superuser_session_expiry_unlimited">无活动期限</string>
+    <string name="mgr_superuser_extend">延长</string>
+    <string name="mgr_superuser_extend_title">延长会话 #%1$d</string>
+    <string name="mgr_superuser_extend_message">为 %1$s 设置有限的会话时长？请选择时间。每次更改都需要重新确认，且不能超过授权期限。</string>
+    <string name="mgr_superuser_extend_minutes">%1$d 分钟</string>
+    <string name="mgr_superuser_extend_note">默认会话不会因无活动而过期。有限时长会在截止时间结束，即使命令仍在运行，且不能超过授权期限。</string>
+    <string name="mgr_superuser_extend_confirm">允许 %1$d 分钟</string>
     <string name="mgr_superuser_details">详情</string>
     <string name="mgr_superuser_umount_note">对此应用隐藏模块 overlay（提供程序拒绝列表）</string>
     <string name="mgr_profile_section">默认 Root 配置</string>
@@ -291,7 +302,7 @@
     <string name="mgr_diag_refused">已拒绝：%1$s</string>
     <string name="mgr_diag_mounted_skipped">mounted=%1$s skipped=%2$s</string>
     <string name="mgr_diag_db">db</string>
-    <string name="mgr_diag_session_ttl">会话 TTL</string>
+    <string name="mgr_diag_session_ttl">会话无活动限制</string>
     <string name="mgr_diag_developer">开发者诊断</string>
     <string name="mgr_diag_webui_debug">WebUI 调试日志</string>
     <string name="mgr_diag_webui_debug_summary">默认关闭。启用模块 WebUI 的控制台、资源和命令日志。</string>
@@ -344,7 +355,7 @@
 
     <string name="mgr_about_root_service">根服务</string>
     <string name="mgr_about_connection">连接</string>
-    <string name="mgr_about_session_timeout">会话超时</string>
+    <string name="mgr_about_session_timeout">会话无活动限制</string>
     <string name="mgr_about_seconds">%1$d 秒</string>
     <string name="mgr_about_about_app">关于 PhantomSU</string>
     <string name="mgr_about_app_version">应用版本</string>

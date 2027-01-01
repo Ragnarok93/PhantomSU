@@ -176,6 +176,10 @@ class ManagerController(
 
     fun closeSession(id: Long) = act(ManagerOperation.CloseSession) { repository.closeSession(id) }
 
+    /** Requests a new finite lifetime for one session after explicit user confirmation. */
+    fun extendSession(id: Long, seconds: Long) =
+        act(ManagerOperation.ExtendSession) { repository.extendSession(id, seconds) }
+
     /**
      * Sets the device SELinux mode through the root service ("permissive" or
      * "enforcing"). The message reports the mode the device answers with after

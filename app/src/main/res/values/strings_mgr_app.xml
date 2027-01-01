@@ -154,6 +154,17 @@
     <string name="mgr_superuser_no_open_sessions">No open sessions.</string>
     <string name="mgr_superuser_session_line">session #%1$d · %2$s</string>
     <string name="mgr_superuser_session_uid_line">uid %1$d · open</string>
+    <string name="mgr_superuser_session_expiry_line">Expires in %1$s · %2$s</string>
+    <string name="mgr_superuser_session_expiry_idle">inactivity limit</string>
+    <string name="mgr_superuser_session_expiry_approved">approved duration</string>
+    <string name="mgr_superuser_session_expiry_policy">grant expiry</string>
+    <string name="mgr_superuser_session_expiry_unlimited">No inactivity expiry</string>
+    <string name="mgr_superuser_extend">Extend</string>
+    <string name="mgr_superuser_extend_title">Extend session #%1$d</string>
+    <string name="mgr_superuser_extend_message">Give %1$s a finite session duration? Choose a time. Each change needs a new confirmation, and the session cannot outlast its grant.</string>
+    <string name="mgr_superuser_extend_minutes">%1$d minutes</string>
+    <string name="mgr_superuser_extend_note">Default sessions have no inactivity expiry. A finite duration ends at its deadline even while a command runs, and cannot outlast its grant.</string>
+    <string name="mgr_superuser_extend_confirm">Allow %1$d minutes</string>
     <string name="mgr_superuser_details">Details</string>
     <string name="mgr_superuser_umount_note">Hide the module overlay from this app (provider deny-list)</string>
     <string name="mgr_profile_section">Default root profile</string>
@@ -293,7 +304,7 @@
     <string name="mgr_diag_refused">refused: %1$s</string>
     <string name="mgr_diag_mounted_skipped">mounted=%1$s skipped=%2$s</string>
     <string name="mgr_diag_db">db</string>
-    <string name="mgr_diag_session_ttl">session ttl</string>
+    <string name="mgr_diag_session_ttl">session inactivity limit</string>
     <string name="mgr_diag_developer">Developer diagnostics</string>
     <string name="mgr_diag_webui_debug">WebUI debug logging</string>
     <string name="mgr_diag_webui_debug_summary">Off by default. Enables console, asset and command logs for module WebUI.</string>
@@ -346,7 +357,7 @@
 
     <string name="mgr_about_root_service">Root service</string>
     <string name="mgr_about_connection">Connection</string>
-    <string name="mgr_about_session_timeout">Session timeout</string>
+    <string name="mgr_about_session_timeout">Session inactivity limit</string>
     <string name="mgr_about_seconds">%1$d seconds</string>
     <string name="mgr_about_about_app">About PhantomSU</string>
     <string name="mgr_about_app_version">App version</string>

@@ -5,7 +5,9 @@
  * token, (b) present their own real uid (checked with SO_PEERCRED) and (c) hold
  * an allow rule in the policy for the package they claim. Every decision is
  * appended to audit.log. Sessions are written to <db>/sessions.state after every
- * change, so a daemon restart keeps them; the TTL, not the restart, ends a grant.
+ * change, so a daemon restart keeps them. Revocation, explicit close, policy
+ * grant expiry, an explicit finite consent deadline or an optional --ttl
+ * inactivity bound end a session; by default there is no inactivity expiry.
  */
 #include "srm.h"
 #include "zygisk.h"
@@ -81,7 +83,7 @@ static int zygisk_probe_provider(const struct zygisk_provider *p,
                                  struct zygisk_provider_status *out,
                                  char *err, size_t errlen);
 static int zygisk_znext_start(const struct zygisk_provider *p, char *err, size_t errlen);
-static int g_ttl = SRM_DEFAULT_TTL;
+static int g_ttl = SRM_DEFAULT_TTL;  /* --ttl SEC; 0 = no inactivity expiry */
 static int g_req_timeout = SRM_DEFAULT_REQUEST_TIMEOUT;  /* --request-timeout SEC */
 static uint32_t g_next_session = 1;
 static struct srm_pending g_pending[SRM_MAX_PENDING];
@@ -518,17 +520,20 @@ static int session_terminate(uint32_t id, const char *why) {
 }
 
 /* ---- session table persistence -----------------------------------------
- * A session is a root grant scoped to a client and a TTL. It used to live only
- * in the daemon's memory, so a restart silently dropped every grant an app
- * already held, and nothing a client did could outlive one daemon run. The
- * table is small and flat: it is written to <db>/sessions.state after every
- * change and read back at startup.
+ * A session is a root grant scoped to a client. It used to live only in the
+ * daemon's memory, so a restart silently dropped every grant an app already
+ * held, and nothing a client did could outlive one daemon run. The table is
+ * small and flat: it is written to <db>/sessions.state after every change and
+ * read back at startup.
  *
  * A restored session carries no live root work (its shell died with the previous
  * daemon), so sessions.state is a grant and an audit trail, not a promise that a
- * stale process is still there. TTL keeps working on the original timestamps: a
- * session that expired while the daemon was down is gone by the next reaper tick
- * (200 ms), with or without a request. */
+ * stale process is still there. Explicit approved and policy deadlines keep
+ * working on the original timestamps, and an explicit --ttl inactivity bound
+ * keeps sliding from last_used: a session whose deadline passed while the daemon
+ * was down is gone by the next reaper tick (200 ms), with or without a request.
+ * With the default unlimited policy only revocation, close, eviction or a
+ * policy/consent deadline ends a restored session. */
 static void sessions_path(char out[SRM_PATH_MAX + 32]) {
     snprintf(out, SRM_PATH_MAX + 32, "%s/sessions.state", g_paths.db);
 }
@@ -544,6 +549,38 @@ static int write_loop(int fd, const char *p, size_t n) {
     return 0;
 }
 
+/* Effective deadline and the reason that wins: an explicit consent window is
+ * absolute (not renewed by traffic); a configured --ttl keeps the sliding idle
+ * limit; default sessions have no inactivity expiry. A timed grant always caps
+ * the session so it cannot outlive the policy. Deadline 0 means unlimited. */
+static void session_expiry(const struct srm_session *s, time_t *deadline,
+                           const char **reason) {
+    time_t d = 0;
+    const char *r = "unlimited";
+    if (s->approved_until > 0) {
+        d = s->approved_until;
+        r = "approved";
+    } else if (g_ttl > 0) {
+        d = s->last_used + g_ttl;
+        r = "idle";
+    }
+    if (s->grant_expires_at > 0 && (d == 0 || s->grant_expires_at <= d)) {
+        d = s->grant_expires_at;
+        r = "policy";
+    }
+    if (deadline) *deadline = d;
+    if (reason) *reason = r;
+}
+
+static int session_is_expired(const struct srm_session *s, time_t now) {
+    time_t d = 0;
+    const char *r = "unlimited";
+    session_expiry(s, &d, &r);
+    if (d <= 0) return 0;   /* no deadline: unlimited default session */
+    /* Keep the historical idle comparison (strictly greater than the TTL). */
+    return !strcmp(r, "idle") ? now > d : now >= d;
+}
+
 /* Caller holds the lock: the table it writes must be the one it locked. */
 static void sessions_save_locked(void) {
     char path[SRM_PATH_MAX + 32], tmp[SRM_PATH_MAX + 48];
@@ -551,12 +588,14 @@ static void sessions_save_locked(void) {
     snprintf(tmp, sizeof(tmp), "%s.tmp", path);
     int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd < 0) return;
-    char line[SRM_PKG_MAX + 96];
+    char line[SRM_PKG_MAX + 128];
     int ok = 1;
     for (size_t i = 0; i < g_session_count; i++) {
-        int n = snprintf(line, sizeof(line), "v1 %u %u %s %ld %ld\n", g_sessions[i].id,
-                         (unsigned)g_sessions[i].uid, g_sessions[i].pkg,
-                         (long)g_sessions[i].started, (long)g_sessions[i].last_used);
+        int n = snprintf(line, sizeof(line), "v1 %u %u %s %ld %ld %ld %ld\n",
+                         g_sessions[i].id, (unsigned)g_sessions[i].uid,
+                         g_sessions[i].pkg, (long)g_sessions[i].started,
+                         (long)g_sessions[i].last_used, (long)g_sessions[i].approved_until,
+                         (long)g_sessions[i].grant_expires_at);
         if (n <= 0 || (size_t)n >= sizeof(line) || write_loop(fd, line, (size_t)n) != 0) {
             ok = 0;
             break;
@@ -579,9 +618,10 @@ static int sessions_load(void) {
         if (nl) *nl = 0;
         unsigned id = 0, uid = 0;
         char pkg[SRM_PKG_MAX] = {0};
-        long started = 0, last = 0;
-        if (sscanf(line, "v1 %u %u %127s %ld %ld", &id, &uid, pkg, &started, &last) == 5 &&
-            id > 0) {
+        long started = 0, last = 0, approved = 0, grant_exp = 0;
+        int fields = sscanf(line, "v1 %u %u %127s %ld %ld %ld %ld", &id, &uid, pkg,
+                            &started, &last, &approved, &grant_exp);
+        if (fields >= 5 && id > 0) {
             /* The id is used even when the rest of the line is refused: otherwise a
              * malformed high id could be handed out again to a live session. */
             if (id > maxid) maxid = id;
@@ -599,6 +639,16 @@ static int sessions_load(void) {
                 /* A record stamped in the future would never expire. The clock is
                  * the authority here, so a future stamp counts from now instead. */
                 s->last_used = (time_t)(last > (long)now ? now : last);
+                s->approved_until = 0;
+                s->grant_expires_at = 0;
+                if (fields >= 6 && approved > 0) {
+                    long cap = (long)now + SRM_MAX_SESSION_LIFETIME;
+                    s->approved_until = (time_t)(approved > cap ? cap : approved);
+                }
+                if (fields >= 7 && grant_exp > 0) {
+                    long cap = (long)now + SRM_MAX_SESSION_LIFETIME;
+                    s->grant_expires_at = (time_t)(grant_exp > cap ? cap : grant_exp);
+                }
             }
         }
         if (!nl) break;
@@ -609,24 +659,29 @@ static int sessions_load(void) {
     return (int)n;
 }
 
-/* Expired sessions are removed *and* torn down: the TTL is a lifetime for the
- * root grant, so both the running command and the staged view must go with it.
+/* Sessions past a finite deadline are removed *and* torn down: an explicit
+ * consent, policy grant or configured idle deadline is a lifetime for the root
+ * grant, so both the running command and the staged view must go with it.
  * Collected under the lock, acted on after unlocking (cancellation and view
  * removal both sleep). */
 static void sessions_reap(void) {
     uint32_t expired[SRM_MAX_SESSIONS];
     uid_t owners[SRM_MAX_SESSIONS];
     char pkgs[SRM_MAX_SESSIONS][SRM_PKG_MAX];
+    char reasons[SRM_MAX_SESSIONS][16];
     size_t nexp = 0;
     lock_state();
     time_t now = time(NULL);
     size_t out = 0;
     for (size_t i = 0; i < g_session_count; i++) {
-        if (now - g_sessions[i].last_used > g_ttl) {
+        if (session_is_expired(&g_sessions[i], now)) {
             if (nexp < SRM_MAX_SESSIONS) {
                 expired[nexp] = g_sessions[i].id;
                 owners[nexp] = g_sessions[i].uid;
                 snprintf(pkgs[nexp], SRM_PKG_MAX, "%s", g_sessions[i].pkg);
+                const char *why = "unlimited";
+                (void)session_expiry(&g_sessions[i], NULL, &why);
+                snprintf(reasons[nexp], sizeof(reasons[nexp]), "%s", why);
                 nexp++;
             }
             continue;
@@ -640,8 +695,8 @@ static void sessions_reap(void) {
     for (size_t i = 0; i < nexp; i++) {
         char det[160];
         int st = cancel_session_shell(expired[i], SRM_CANCEL_GRACE_MS, det, sizeof(det));
-        char line[SRM_PKG_MAX + 192];
-        snprintf(line, sizeof(line), "%s %s", pkgs[i], det);
+        char line[SRM_PKG_MAX + 256];
+        snprintf(line, sizeof(line), "%s reason=%s %s", pkgs[i], reasons[i], det);
         (void)srm_audit(g_paths.audit, owners[i], 0, "session-expired", "allow", line);
         if (st < 0)
             (void)srm_audit(g_paths.audit, owners[i], 0, "session-shell-survived", "deny",
@@ -650,11 +705,13 @@ static void sessions_reap(void) {
     }
 }
 
-/* The TTL is a hard lifetime, not a check that happens when someone next asks:
- * an idle client's command must not hold uid 0 past it. This thread is the clock
- * — it reaps expired sessions even when no request ever arrives. Reaping from a
- * thread is safe because the session table is behind g_lock and the slow parts
- * (cancelling the shell, dropping the view) run outside it. */
+/* A finite deadline is a hard lifetime, not a check that happens when someone
+ * next asks: a session with an approved, policy or configured idle deadline must
+ * not hold uid 0 past it. This thread is the clock — it reaps expired sessions
+ * even when no request ever arrives. Unlimited sessions have deadline 0 and are
+ * never reaped for inactivity. Reaping from a thread is safe because the session
+ * table is behind g_lock and the slow parts (cancelling the shell, dropping the
+ * view) run outside it. */
 #define SRM_REAPER_TICK_MS 200
 
 /* A request that nobody answered inside the window is denied, and the denial is
@@ -1052,7 +1109,7 @@ static void child_credentials(int escalate) {
  * exactly like the TCP path (build_watched_cmd): same session tag, same `.live`
  * marker and its own process group, so a teardown can cancel the whole tree over
  * this transport too. Without it the spawn had nothing for teardown to record, so
- * close/revoke/eviction/TTL reported tree=none and left the command running.
+ * close/revoke/eviction/deadline reported tree=none and left the command running.
  * Only stdio differs: the caller's fds are inherited instead of captured. */
 static int spawn_with_fds(int fds[3], const char *command, uid_t peer, uint32_t sid,
                           int as_su, const struct srm_su_exec *su) {
@@ -1063,7 +1120,10 @@ static int spawn_with_fds(int fds[3], const char *command, uid_t peer, uint32_t 
          * group kill from here can never reach the daemon's own group. */
         (void)setpgid(0, 0);
         for (int i = 0; i < 3; i++) {
-            if (fds[i] >= 0) dup2(fds[i], i);
+            if (fds[i] >= 0) {
+                if (fds[i] != i) dup2(fds[i], i);
+                if (fds[i] > 2) close(fds[i]);
+            }
         }
         /* Delegate to the root service when configured; otherwise escalate
          * ourselves (the historical path, still used on hosts and by tests). */
@@ -1088,8 +1148,38 @@ struct shell_end {
     int client_gone;      /* the caller's socket closed or EOFed mid-command */
     int cancelled;        /* the in-session wrapper acknowledged cancellation */
     int forced;           /* the direct child had to be SIGKILLed here */
+    size_t retained;      /* bytes kept in the reply buffer */
+    unsigned long long total; /* all merged bytes drained from the pipe */
+    int truncated;        /* total > retained: output was dropped deliberately */
     char detail[160];     /* "shell_pid=… pgid=… tree=gone|survived|none" */
 };
+
+/* Reads whatever is available from the non-blocking pipe. After the retained
+ * buffer is full it keeps draining into a sink so the child never blocks on a
+ * full pipe. EOF clears pipe_open; EAGAIN returns until poll reports more. */
+static void drain_capture_pipe(int fd, char *out, size_t cap, size_t *off,
+                               unsigned long long *total, int *pipe_open) {
+    char sink[4096];
+    /* Bound one drain pass so a fast writer cannot starve the child/client
+     * checks in the poll loop. The next pass continues after those checks. */
+    size_t budget = 64 * 1024;
+    while (*pipe_open && budget > 0) {
+        ssize_t n;
+        if (*off + 1 < cap) n = read(fd, out + *off, cap - 1 - *off);
+        else n = read(fd, sink, sizeof(sink));
+        if (n > 0) {
+            if (*off + 1 < cap) *off += (size_t)n;
+            *total += (unsigned long long)n;
+            budget = (size_t)n >= budget ? 0 : budget - (size_t)n;
+            continue;
+        }
+        if (n == 0) { *pipe_open = 0; break; }
+        if (errno == EINTR) continue;
+        if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+        *pipe_open = 0;
+        break;
+    }
+}
 
 /* Runs the command and returns its exit status while watching the client
  * connection. A client that disappears (a killed `srm su`) takes its root work
@@ -1121,8 +1211,12 @@ static int spawn_capture_watch(const char *command, char *out, size_t cap, int c
         execl("/bin/sh", "sh", "-c", child_cmd, (char *)NULL);
         _exit(127);
     }
+    if (pid < 0) { close(p[0]); close(p[1]); return -1; }
     close(p[1]);
+    (void)fcntl(p[0], F_SETFL, O_NONBLOCK);
     size_t off = 0;
+    unsigned long long total = 0;
+    int pipe_open = 1;
     int status = 0, child_done = 0;
     for (;;) {
         if (!child_done) {
@@ -1131,41 +1225,58 @@ static int spawn_capture_watch(const char *command, char *out, size_t cap, int c
             else if (w < 0 && errno != EINTR) child_done = 1;
         }
         if (child_done) {
-            /* Drain what the shell already wrote, then return. A daemon the
-             * command backgrounded may still hold the write end; the shell is
-             * done, so it must not keep the session open. */
-            (void)fcntl(p[0], F_SETFL, O_NONBLOCK);
-            while (off + 1 < cap) {
-                ssize_t n = read(p[0], out + off, cap - 1 - off);
-                if (n <= 0) break;
-                off += (size_t)n;
-            }
+            /* The shell is done; drain what it already wrote, then return. A
+             * background process may still hold the write end, but it must not
+             * keep the session open or make the daemon spin on POLLHUP. */
+            drain_capture_pipe(p[0], out, cap, &off, &total, &pipe_open);
             break;
         }
         struct pollfd pf[2];
-        pf[0].fd = (off + 1 < cap) ? p[0] : -1;
-        pf[0].events = POLLIN;
-        pf[0].revents = 0;
-        pf[1].fd = cfd;
-        pf[1].events = POLLIN;
-        pf[1].revents = 0;
-        int pr = poll(pf, 2, 200);
+        int nfds = 0;
+        int pipe_idx = -1;
+        if (pipe_open) {
+            pipe_idx = nfds;
+            pf[nfds].fd = p[0];
+            pf[nfds].events = POLLIN;
+            pf[nfds].revents = 0;
+            nfds++;
+        }
+        int cfd_idx = nfds;
+        pf[nfds].fd = cfd;
+        pf[nfds].events = POLLIN;
+        pf[nfds].revents = 0;
+        nfds++;
+        int pr = poll(pf, (nfds_t)nfds, 200);
         if (pr < 0) { if (errno == EINTR) continue; break; }
         if (pr == 0) continue;
-        if (pf[1].revents & (POLLHUP | POLLERR | POLLNVAL)) { end->client_gone = 1; break; }
-        if (pf[1].revents & POLLIN) {
-            char sink[64];
-            ssize_t r = recv(cfd, sink, sizeof(sink), MSG_DONTWAIT);
-            if (r == 0) { end->client_gone = 1; break; }
+        if (pf[cfd_idx].revents & (POLLHUP | POLLERR | POLLNVAL)) {
+            end->client_gone = 1;
+            break;
         }
-        if (pf[0].revents & (POLLIN | POLLHUP)) {
-            ssize_t n = read(p[0], out + off, cap - 1 - off);
-            if (n <= 0) { /* EOF: keep watching only for the child */ }
-            else off += (size_t)n;
+        if (pf[cfd_idx].revents & POLLIN) {
+            char csink[64];
+            for (;;) {
+                ssize_t r = recv(cfd, csink, sizeof(csink), MSG_DONTWAIT);
+                if (r > 0) continue;   /* ignore unexpected trailing bytes */
+                if (r < 0 && errno == EINTR) continue;
+                if (r == 0) end->client_gone = 1;
+                else if (errno != EAGAIN && errno != EWOULDBLOCK) end->client_gone = 1;
+                break;
+            }
+            if (end->client_gone) break;
+        }
+        if (pipe_idx >= 0 &&
+            (pf[pipe_idx].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL))) {
+            drain_capture_pipe(p[0], out, cap, &off, &total, &pipe_open);
+            /* HUP/ERR means no writer remains; do not poll a dead descriptor. */
+            if (pf[pipe_idx].revents & (POLLHUP | POLLERR | POLLNVAL)) pipe_open = 0;
         }
     }
     out[off] = 0;
     close(p[0]);
+    end->total = total;
+    end->retained = off;
+    end->truncated = total > (unsigned long long)off;
     if (!end->client_gone) {
         if (!child_done) {
             pid_t w = waitpid(pid, &status, 0);
@@ -3419,6 +3530,7 @@ static int bpf_diag_stop(char *out, size_t cap, char *err, size_t errlen) {
  * provider selection, firmware/session/policy checks, confirmation, rollback
  * and the persistent supervisor. */
 static pthread_mutex_t g_zygisk_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t g_jb_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void zygisk_state_path(char *out, size_t cap) {
     snprintf(out, cap, "%s/zygisk/state", g_paths.db);
@@ -4836,7 +4948,7 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
             return;
         }
         /* Every `srm su` opens its own session, so a busy chain can reach the
-         * table limit within the TTL. Evict the least recently used session (and
+         * table limit. Evict the least recently used session (and
          * its staged view) instead of refusing new root requests; the eviction is
          * audited like any other teardown. The victim is picked and dropped under
          * the lock; its cancellation runs outside it. The check-and-append is one
@@ -4853,7 +4965,14 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
                  * the root child pid is transient and is not what a session is. */
                 s->pid = pr.pid;
                 snprintf(s->pkg, sizeof(s->pkg), "%s", pkg);
-                s->started = s->last_used = time(NULL);
+                time_t open_now = time(NULL);
+                s->started = s->last_used = open_now;
+                s->approved_until = 0;
+                s->grant_expires_at = 0;
+                struct srm_rule open_rule;
+                if (srm_policy_rule(&g_policy, actor, pkg, &open_rule) == 0 &&
+                    open_rule.expires_at > open_now)
+                    s->grant_expires_at = open_rule.expires_at;
                 sessions_save_locked();
                 unlock_state();
                 break;
@@ -4891,6 +5010,90 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
         (void)srm_audit(g_paths.audit, peer, pr.pid, "open", "allow", pkg);
         reply(fd, "OK", "session=%u uid=%u pkg=%s pid=%d%s", newid, (unsigned)actor, pkg,
               (int)pr.pid, consumed ? " consumed=once" : "");
+        return;
+    }
+    if (!strcmp(req->op, "session-extend")) {
+        /* Explicit, finite consent for one session. Only the manager app (or an
+         * administrative shell) may ask; ordinary app peers cannot extend their
+         * own lifetime, and traffic never extends anything implicitly. The new
+         * deadline never shortens an existing deadline and is always capped by
+         * the current allow-rule expiry and the maximum consent window. */
+        if (app_peer && !consent_ui) {
+            (void)srm_audit(g_paths.audit, peer, pr.pid, req->op, "deny", "manager_only");
+            reply(fd, "ERR", "session extension is performed by the manager app");
+            return;
+        }
+        char *end = NULL;
+        unsigned long sid_ul = strtoul(req->arg1, &end, 10);
+        if (!req->arg1[0] || !end || *end || sid_ul == 0 || sid_ul > 0xffffffffUL) {
+            (void)srm_audit(g_paths.audit, peer, pr.pid, req->op, "deny", "bad_session");
+            reply(fd, "ERR", "invalid session id");
+            return;
+        }
+        uint32_t id = (uint32_t)sid_ul;
+        long secs = 0;
+        int once = 0;
+        if (parse_duration(req->arg2, &secs, &once) != 0 || once || secs <= 0) {
+            (void)srm_audit(g_paths.audit, peer, pr.pid, req->op, "deny", "bad_duration");
+            reply(fd, "ERR", "duration must be a positive number of seconds");
+            return;
+        }
+        if (secs > SRM_MAX_SESSION_LIFETIME) {
+            (void)srm_audit(g_paths.audit, peer, pr.pid, req->op, "deny", "too_long");
+            reply(fd, "ERR", "duration exceeds maximum session lifetime (%lds)",
+                  (long)SRM_MAX_SESSION_LIFETIME);
+            return;
+        }
+        time_t now = time(NULL);
+        lock_state();
+        struct srm_session *s = NULL;
+        for (size_t i = 0; i < g_session_count; i++)
+            if (g_sessions[i].id == id) { s = &g_sessions[i]; break; }
+        if (!s || (app_peer && s->uid != actor)) {
+            unlock_state();
+            (void)srm_audit(g_paths.audit, peer, pr.pid, req->op, "deny", "not_owner");
+            reply(fd, "ERR", "no such session");
+            return;
+        }
+        if (session_is_expired(s, now)) {
+            unlock_state();
+            (void)srm_audit(g_paths.audit, peer, pr.pid, req->op, "deny", "expired");
+            reply(fd, "ERR", "session expired");
+            return;
+        }
+        struct srm_rule rule;
+        int have_rule = srm_policy_rule(&g_policy, s->uid, s->pkg, &rule) == 0;
+        enum srm_decision d = srm_policy_lookup(&g_policy, s->uid, s->pkg);
+        if (!have_rule || d != SRM_ALLOW || (rule.expires_at > 0 && now >= rule.expires_at)) {
+            unlock_state();
+            (void)srm_audit(g_paths.audit, peer, pr.pid, req->op, "deny", "no_grant");
+            reply(fd, "ERR", "session has no active grant");
+            return;
+        }
+        time_t requested = now + secs;
+        time_t approved = s->approved_until > requested ? s->approved_until : requested;
+        s->grant_expires_at = rule.expires_at > 0 ? rule.expires_at : 0;
+        if (s->grant_expires_at > 0 && approved >= s->grant_expires_at)
+            approved = s->grant_expires_at;
+        s->approved_until = approved;
+        sessions_save_locked();
+        time_t deadline = 0;
+        const char *reason = "approved";
+        session_expiry(s, &deadline, &reason);
+        long remaining = (long)(deadline - now);
+        if (remaining < 0) remaining = 0;
+        char why[16];
+        snprintf(why, sizeof(why), "%s", reason);
+        uid_t owner = s->uid;
+        char spkg[SRM_PKG_MAX];
+        snprintf(spkg, sizeof(spkg), "%s", s->pkg);
+        unlock_state();
+        char detail[SRM_PKG_MAX + 128];
+        snprintf(detail, sizeof(detail), "%s session=%u seconds=%ld remaining=%ld reason=%s",
+                 spkg, id, secs, remaining, why);
+        (void)srm_audit(g_paths.audit, owner, pr.pid, "session-extend", "allow", detail);
+        reply(fd, "OK", "session=%u expires_at=%ld remaining=%ld reason=%s capped=%d", id,
+              (long)deadline, remaining, why, strcmp(why, "approved") != 0);
         return;
     }
     if (!strcmp(req->op, "request")) {
@@ -5154,10 +5357,17 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
         char out[SRM_MAX_LINE * 4] = {0};
         char result[SRM_MAX_LINE] = {0};
         int rc;
+        /* The root executor is single-slot: a status call can wait for a long
+         * authorized session's shell. Release the global session lock so ping,
+         * sessions, extend and close stay responsive while that call runs. */
+        unlock_state();
+        pthread_mutex_lock(&g_jb_lock);
         if (!strcmp(act, "activate"))
             rc = jb_activate_sequence(0, result, sizeof(result));
         else
             rc = jb_run(act, out, sizeof(out), result, sizeof(result));
+        pthread_mutex_unlock(&g_jb_lock);
+        lock_state();
         if (rc == 0 && !strcmp(act, "activate") && !strcmp(req->arg2, "allow-shell")) {
             size_t rl = strlen(result);
             if (rl + 16 < sizeof(result))
@@ -5361,7 +5571,8 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
         /* Staging the view is a root round trip; the session can expire (or be
          * revoked, or evicted) while it runs. Re-check before any root work
          * starts, otherwise the command would run with no session left to stop
-         * it — the TTL would silently leak a uid-0 process. */
+         * it — a session that expired before start would silently leak a uid-0
+         * process. */
         lock_state();
         struct srm_session *live_s = session_find(id);
         int still = live_s && live_s->uid == actor;
@@ -5377,8 +5588,10 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
         int code;
         if (fds[0] < 0 && fds[1] < 0 && fds[2] < 0) {
             /* No SCM_RIGHTS (TCP transport): run it and return the output.
-             * Per-connection buffer: workers run concurrently. */
-            char outbuf[8192] = {0};
+             * Per-connection buffer: workers run concurrently. Retain at most
+             * SRM_SHELL_CAPTURE_MAX bytes so the escaped reply always fits the
+             * 4096-byte protocol body, but keep draining the pipe to EOF. */
+            char outbuf[1537] = {0};
             struct shell_end end;
             code = spawn_capture_watch(command, outbuf, sizeof(outbuf), fd, id, 1,
                                        &su_exec, &end);
@@ -5392,36 +5605,63 @@ static void handle_locked(int fd, const struct srm_request *req, int fds[3]) {
             }
             char esc[sizeof(outbuf) * 2];
             size_t o = 0;
-            for (size_t i = 0; outbuf[i] && o + 3 < sizeof(esc); i++) {
-                if (outbuf[i] == '\n') { esc[o++] = '\\'; esc[o++] = 'n'; }
-                else esc[o++] = outbuf[i];
+            for (size_t i = 0; i < end.retained && o + 3 < sizeof(esc); i++) {
+                unsigned char c = (unsigned char)outbuf[i];
+                if (c == '\n') { esc[o++] = '\\'; esc[o++] = 'n'; }
+                else if (c == 0) esc[o++] = '?';
+                else esc[o++] = (char)c;
             }
             esc[o] = 0;
-            (void)srm_audit(g_paths.audit, peer, 0, "shell", "allow", command);
+            char adet[160];
+            snprintf(adet, sizeof(adet), "session=%u exit=%d truncated=%d bytes=%llu", id, code,
+                     end.truncated, end.total);
+            (void)srm_audit(g_paths.audit, peer, 0, "shell", "allow", adet);
             /* A root shell that had to be killed is not a session any more: the
              * grant dies with it, so the staged module view goes too. */
             int killed = code < 0 && session_terminate(id, "shell child killed");
-            reply(fd, "OK", "exit=%d session=%u terminated=%d out=%s", code, id,
-                  killed ? 1 : 0, esc);
+            reply(fd, "OK", "exit=%d session=%u terminated=%d truncated=%d total=%llu out=%s",
+                  code, id, killed ? 1 : 0, end.truncated, end.total, esc);
             return;
         }
         code = spawn_with_fds(fds, command, peer, id, 1, &su_exec);
-        (void)srm_audit(g_paths.audit, peer, 0, "shell", "allow", command);
+        char fdet[80];
+        snprintf(fdet, sizeof(fdet), "session=%u exit=%d", id, code);
+        (void)srm_audit(g_paths.audit, peer, 0, "shell", "allow", fdet);
         int killed = code < 0 && session_terminate(id, "shell child killed");
         reply(fd, "OK", "exit=%d session=%u terminated=%d", code, id, killed ? 1 : 0);
         return;
     }
     if (!strcmp(req->op, "sessions")) {
+        /* Old clients read only "id:uid:pkg" rows. Remaining time and the reason
+         * ride in separate "meta:<id>:left=<sec>:reason=<why>" tokens that an
+         * old parser ignores. Unlimited sessions report left=0 and
+         * reason=unlimited. */
         char line[SRM_MAX_LINE] = {0};
-        size_t off = 0;
-        for (size_t i = 0; i < g_session_count && off < sizeof(line); i++) {
+        size_t off = 0, listed = 0;
+        time_t now = time(NULL);
+        for (size_t i = 0; i < g_session_count; i++) {
             /* An app sees only its own sessions; the administrative path sees all. */
             if (app_peer && g_sessions[i].uid != actor) continue;
             int n = snprintf(line + off, sizeof(line) - off, "%u:%u:%s ",
                              g_sessions[i].id, (unsigned)g_sessions[i].uid,
                              g_sessions[i].pkg);
-            if (n < 0) break;
+            if (n < 0 || (size_t)n >= sizeof(line) - off) break;
             off += (size_t)n;
+            listed++;
+        }
+        size_t metas = 0;
+        for (size_t i = 0; i < g_session_count && metas < listed; i++) {
+            if (app_peer && g_sessions[i].uid != actor) continue;
+            time_t deadline = 0;
+            const char *reason = "unlimited";
+            session_expiry(&g_sessions[i], &deadline, &reason);
+            long left = (long)(deadline - now);
+            if (left < 0) left = 0;
+            int n = snprintf(line + off, sizeof(line) - off, "meta:%u:left=%ld:reason=%s ",
+                             g_sessions[i].id, left, reason);
+            if (n < 0 || (size_t)n >= sizeof(line) - off) break;
+            off += (size_t)n;
+            metas++;
         }
         reply(fd, "OK", "count=%zu %s", g_session_count, line);
         return;
@@ -5861,7 +6101,10 @@ int main(int argc, char **argv) {
     const char *db = NULL;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--db") && i + 1 < argc) db = argv[++i];
-        else if (!strcmp(argv[i], "--ttl") && i + 1 < argc) g_ttl = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--ttl") && i + 1 < argc) {
+            g_ttl = atoi(argv[++i]);
+            if (g_ttl < 0) g_ttl = 0;   /* 0 = no inactivity expiry */
+        }
         else if (!strcmp(argv[i], "--request-timeout") && i + 1 < argc)
             g_req_timeout = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--allow-unpriv")) g_unpriv_test = 1;
@@ -5876,7 +6119,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--zygisk-poll") && i + 1 < argc) g_zygisk_poll = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--zygisk-wait-ms") && i + 1 < argc) g_zygisk_wait_ms = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--version")) { puts("srmd " SRM_VERSION); return 0; }
-        else { fprintf(stderr, "usage: srmd [--db DIR] [--ttl SEC] [--request-timeout SEC] "
+        else { fprintf(stderr, "usage: srmd [--db DIR] [--ttl SEC|0] [--request-timeout SEC] "
                              "[--allow-unpriv] "
                              "[--no-app-clients] [--manager-pkg PKG] "
                              "[--tcp PORT] [--root-exec CLIENT] [--root-env FILE]\n"

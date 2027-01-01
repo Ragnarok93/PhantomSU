@@ -78,6 +78,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.ScrollableTabRow
@@ -890,6 +891,26 @@ private fun dispatchConsent(
     }
 }
 
+private fun formatSessionRemaining(seconds: Long): String {
+    val total = seconds.coerceAtLeast(0)
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
+    val secs = total % 60
+    return when {
+        hours > 0 -> "${hours}h ${minutes}m"
+        minutes > 0 -> "${minutes}m ${secs}s"
+        else -> "${secs}s"
+    }
+}
+
+@Composable
+private fun sessionExpiryReasonText(reason: String): String = when (reason) {
+    "approved" -> stringResource(R.string.mgr_superuser_session_expiry_approved)
+    "policy" -> stringResource(R.string.mgr_superuser_session_expiry_policy)
+    "unlimited" -> stringResource(R.string.mgr_superuser_session_expiry_unlimited)
+    else -> stringResource(R.string.mgr_superuser_session_expiry_idle)
+}
+
 @Composable
 private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     val snapshot = state.snapshot
@@ -913,6 +934,8 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
     var detailRule by remember { mutableStateOf<PolicyRule?>(null) }
     var reviewConsent by remember { mutableStateOf<PendingConsent?>(null) }
     var profileEditorKey by remember { mutableStateOf<String?>(null) }
+    var extendSession by remember { mutableStateOf<SessionInfo?>(null) }
+    var extendMinutes by remember { mutableIntStateOf(15) }
     val navigate = LocalNavigate.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { picking = true }) { Text(stringResource(R.string.mgr_superuser_choose_app)) }
@@ -1327,13 +1350,92 @@ private fun SuperuserScreen(state: UiState, controller: ManagerController) {
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (session.expiryReason == "unlimited") {
+                            Text(
+                                stringResource(R.string.mgr_superuser_session_expiry_unlimited),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            session.remainingSeconds?.let { remaining ->
+                                Text(
+                                    stringResource(
+                                        R.string.mgr_superuser_session_expiry_line,
+                                        formatSessionRemaining(remaining),
+                                        sessionExpiryReasonText(session.expiryReason),
+                                    ),
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
                     }
+                    OutlinedButton(
+                        onClick = {
+                            extendMinutes = 15
+                            extendSession = session
+                        },
+                        enabled = !state.busy,
+                    ) {
+                        Text(stringResource(R.string.mgr_superuser_extend))
+                    }
+                    Spacer(Modifier.width(8.dp))
                     OutlinedButton(onClick = { controller.closeSession(session.id) }, enabled = !state.busy) {
                         Text(stringResource(R.string.mgr_common_close))
                     }
                 }
             }
         }
+    }
+    extendSession?.let { target ->
+        AlertDialog(
+            onDismissRequest = { extendSession = null },
+            title = { Text(stringResource(R.string.mgr_superuser_extend_title, target.id)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.mgr_superuser_extend_message, target.pkg))
+                    listOf(5, 15, 30, 60).forEach { mins ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .toggleable(
+                                    value = extendMinutes == mins,
+                                    role = Role.RadioButton,
+                                    onValueChange = { extendMinutes = mins },
+                                )
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = extendMinutes == mins,
+                                onClick = { extendMinutes = mins },
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.mgr_superuser_extend_minutes, mins))
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.mgr_superuser_extend_note),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val seconds = extendMinutes.toLong() * 60L
+                        extendSession = null
+                        controller.extendSession(target.id, seconds)
+                    },
+                    enabled = !state.busy,
+                ) { Text(stringResource(R.string.mgr_superuser_extend_confirm, extendMinutes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { extendSession = null }) {
+                    Text(stringResource(R.string.mgr_action_cancel))
+                }
+            },
+        )
     }
     profileEditorKey?.let { editorKey ->
         val customProfile = snapshot.profiles.firstOrNull { it.key == editorKey }
@@ -3087,7 +3189,15 @@ internal fun DiagnosticsScreen(state: UiState, controller: ManagerController) {
                 if (probe?.refused == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
             InfoRow(stringResource(R.string.mgr_diag_db), snapshot.diag?.db ?: "-")
-            InfoRow(stringResource(R.string.mgr_diag_session_ttl), snapshot.diag?.ttl?.toString() ?: "-")
+            val sessionTtl = snapshot.diag?.ttl
+            InfoRow(
+                stringResource(R.string.mgr_diag_session_ttl),
+                when {
+                    sessionTtl == null -> "-"
+                    sessionTtl <= 0 -> stringResource(R.string.mgr_superuser_session_expiry_unlimited)
+                    else -> stringResource(R.string.mgr_about_seconds, sessionTtl)
+                },
+            )
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -3378,8 +3488,11 @@ private fun AboutScreen(state: UiState) {
         val ttl = state.snapshot.diag?.takeUnless { state.snapshot.serviceDown }?.ttl
         InfoRow(
             stringResource(R.string.mgr_about_session_timeout),
-            if (ttl != null) stringResource(R.string.mgr_about_seconds, ttl)
-            else stringResource(R.string.mgr_overview_unavailable),
+            when {
+                ttl == null -> stringResource(R.string.mgr_overview_unavailable)
+                ttl <= 0 -> stringResource(R.string.mgr_superuser_session_expiry_unlimited)
+                else -> stringResource(R.string.mgr_about_seconds, ttl)
+            },
         )
     }
     Spacer(Modifier.height(12.dp))

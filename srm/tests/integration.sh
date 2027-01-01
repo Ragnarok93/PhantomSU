@@ -530,9 +530,10 @@ if pgrep -f 'sleep 53' >/dev/null; then
 fi
 kill -9 $TP 2>/dev/null
 
-note "the TTL kills an idle client's work with no request at all (M5 hard lifetime)"
-# ttl is 4 s and the session is touched once at t=1 s; nothing speaks to this
-# daemon afterwards, so only its own reaper clock can end the command.
+note "an explicit idle TTL kills an idle client's work with no request at all (M5 hard lifetime)"
+# --ttl 4 enables the inactivity limit; the session is touched once at t=1 s;
+# nothing speaks to this daemon afterwards, so only its own reaper clock can end
+# the command. Without --ttl, default sessions have no inactivity expiry.
 DB9="$TMP/db9"
 mkdir -p "$DB9"
 SRM_DB="$DB9" "$SRMD" --db "$DB9" --allow-unpriv --ttl 4 --tcp 0 --root-exec "$EXEC" 2>"$TMP/srmd9.err" &
@@ -546,7 +547,7 @@ IDLE=$!
 sleep 1
 SRM_DB="$DB9" "$SRM" sessions >"$TMP/idle0.out" 2>&1
 grep -q "count=1" "$TMP/idle0.out" || bad "idle session was never opened"
-# No request for the next 6 s: the TTL (4 s) is crossed with the daemon idle.
+# No request for the next 6 s: the configured TTL (4 s) is crossed with the daemon idle.
 sleep 6
 grep -q "op=session-expired decision=allow .*tree=gone" "$DB9/audit.log" || bad "idle TTL kill not audited as tree=gone"
 TTL_LINE=$(grep "op=session-expired decision=allow .*tree=gone" "$DB9/audit.log" | tail -1)

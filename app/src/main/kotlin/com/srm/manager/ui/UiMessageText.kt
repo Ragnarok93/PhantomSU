@@ -30,6 +30,7 @@ private fun operationLabel(operation: ManagerOperation): String = when (operatio
         },
     )
     ManagerOperation.CloseSession -> stringResource(R.string.mgr_op_close_session)
+    ManagerOperation.ExtendSession -> stringResource(R.string.mgr_op_extend_session)
     is ManagerOperation.Selinux -> stringResource(R.string.mgr_op_selinux, operation.mode)
     is ManagerOperation.Bpf -> stringResource(
         if (operation.start) R.string.mgr_op_bpf_start else R.string.mgr_op_bpf_stop,

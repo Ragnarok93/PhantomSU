@@ -90,7 +90,7 @@ internal class FakeManagerGateway : SrmGateway {
             "probe" -> CommandResult(0, "mounted=0 skipped=0 ok=1 why=ok", "")
             "diag" -> CommandResult(
                 0,
-                "db=/data/local/tmp/srm/db euid=2000 sessions=${liveSessions.size} ttl=300 token=present",
+                "db=/data/local/tmp/srm/db euid=2000 sessions=${liveSessions.size} ttl=0 token=present",
                 "",
             )
             "selinux" -> CommandResult(0, "OK mode=Enforcing value=1 effective=enforcing", "")

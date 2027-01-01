@@ -1,7 +1,14 @@
 package com.srm.manager.data
 
-/** One row of `srm sessions`: "1:2000:com.example.app". */
-data class SessionInfo(val id: Long, val uid: Int, val pkg: String)
+/** One row of `srm sessions`: "1:2000:com.example.app". Expiry metadata is optional;
+ * reason=unlimited means the session has no inactivity expiry (remaining=0). */
+data class SessionInfo(
+    val id: Long,
+    val uid: Int,
+    val pkg: String,
+    val remainingSeconds: Long? = null,
+    val expiryReason: String = "",
+)
 
 /** One row of `srm modules`: "m3probe:enabled:1.0[:metamodule][:action][:webroot]". */
 data class ModuleInfo(
@@ -72,6 +79,7 @@ data class DiagInfo(
     val db: String,
     val euid: Int,
     val sessions: Int,
+    /** Configured inactivity limit in seconds; 0 means no inactivity expiry. */
     val ttl: Int,
     val tokenPresent: Boolean,
 )
@@ -177,12 +185,33 @@ object SrmFormat {
         return text.substring(i).trim().split(' ').filter { it.isNotEmpty() }
     }
 
-    fun parseSessions(text: String): List<SessionInfo> = payloadAfterCount(text).mapNotNull { token ->
-        val parts = token.split(':')
-        if (parts.size < 3) return@mapNotNull null
-        val id = parts[0].toLongOrNull() ?: return@mapNotNull null
-        val uid = parts[1].toIntOrNull() ?: return@mapNotNull null
-        SessionInfo(id, uid, parts.drop(2).joinToString(":"))
+    fun parseSessions(text: String): List<SessionInfo> {
+        val meta = mutableMapOf<Long, Pair<Long?, String>>()
+        val rows = mutableListOf<SessionInfo>()
+        for (token in payloadAfterCount(text)) {
+            val parts = token.split(':')
+            if (parts.size >= 3 && parts[0] == "meta") {
+                val id = parts[1].toLongOrNull() ?: continue
+                var left: Long? = null
+                var reason = ""
+                for (part in parts.drop(2)) {
+                    when {
+                        part.startsWith("left=") -> left = part.removePrefix("left=").toLongOrNull()
+                        part.startsWith("reason=") -> reason = part.removePrefix("reason=")
+                    }
+                }
+                meta[id] = left to reason
+                continue
+            }
+            if (parts.size < 3) continue
+            val id = parts[0].toLongOrNull() ?: continue
+            val uid = parts[1].toIntOrNull() ?: continue
+            rows += SessionInfo(id, uid, parts.drop(2).joinToString(":"))
+        }
+        return rows.map { row ->
+            val m = meta[row.id]
+            if (m == null) row else row.copy(remainingSeconds = m.first, expiryReason = m.second)
+        }
     }
 
     fun parseModules(text: String): List<ModuleInfo> = payloadAfterCount(text).mapNotNull { token ->

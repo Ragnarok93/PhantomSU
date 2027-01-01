@@ -260,6 +260,7 @@
     <string name="mgr_op_reject">reject</string>
     <string name="mgr_op_undeny">undeny</string>
     <string name="mgr_op_close_session">Close session</string>
+    <string name="mgr_op_extend_session">Extend session</string>
     <string name="mgr_op_selinux">SELinux %1$s</string>
     <string name="mgr_op_bpf_start">BPF trace start</string>
     <string name="mgr_op_bpf_stop">BPF trace stop</string>
