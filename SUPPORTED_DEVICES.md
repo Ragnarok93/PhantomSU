@@ -4,11 +4,18 @@
 
 PhantomSU is an internal research build. No device has completed public-release acceptance.
 
-| Device | SoC / ABI | Android | Kernel | Bootloader | Last recorded Manager |
+| Device | SoC / ABI | Android | Kernel | Bootloader | Last recorded installed Manager |
 | --- | --- | --- | --- | --- | --- |
-| Samsung Galaxy S20+ `SM-G986U1` | Snapdragon 865 / arm64-v8a | 13 (API 33) | Stock `4.19.113-27095354` | Locked | Build 45, SHA-256 `889dc2b6…2477` |
+| Samsung Galaxy S20+ `SM-G986U1` | Snapdragon 865 / arm64-v8a | 13 (API 33) | Stock `4.19.113-27095354` | Locked | Build 74 (internal) |
 
-- [Pass 14](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass14.md) recorded an inventory of six modules, measured storage and a WebUI reopening on the test phone. This is evidence for specific operations on one installation.
+[Pass 49](docs/DEVICE_VALIDATION_CHECKLIST.md) used a separate test app, version 76,
+for 13 physical checks. [Pass 51](docs/PARITY_MATRIX.md) covered focused Manager
+tests on the host and isolated device checks outside the UI. Neither replaced
+the installed Manager. The interface at `35fc661` was reviewed offscreen.
+
+### Earlier device records
+
+- [Pass 14](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass14.md) recorded an inventory of six modules, measured storage and a WebUI reopening on build 45 (SHA-256 `889dc2b6…2477`). This is evidence for specific operations on one installation.
 - [Pass 25](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass25.md) exercised a separate shortcut fixture with an in-memory publisher. The installed Manager remained unchanged.
 - [Pass 27](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass27.md) confirmed matching certificates but an incompatible host version, debug flag and test activity. The full Manager instrumentation methods did not run.
 - [Pass 32](rootmgr/evidence/phantom/psu-rc-2026-12-21/FINDINGS-pass32.md) separates host verification from the [remaining physical checks](docs/DEVICE_VALIDATION_CHECKLIST.md). Matching a bundled profile does not establish support for other devices or software versions.

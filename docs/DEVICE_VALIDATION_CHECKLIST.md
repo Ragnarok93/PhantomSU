@@ -1,6 +1,44 @@
 # SM-G986U1 device validation checklist
 
-## Pass 49 core functionality parity and final Manager refinement status (current)
+## Current evidence · 2027-01-01
+
+The installed Manager remained at build 74. Pass 49 recorded 13 successful device
+checks using a separate test app (v76) and 538 host tests across 81 suites.
+[Pass 51](PARITY_MATRIX.md) covered focused Manager tests on the host and isolated
+device checks outside the Manager UI. The interface at `35fc661` was reviewed
+offscreen. Physical acceptance for the current interface remains open.
+
+- **B3 closed by scope.** The owner chose final outcomes only. Physical confirmation
+  and production behavior still need verification. Historical live-warning tests
+  describe a deferred prototype.
+- **B5 closed by limited acceptance.** The owner accepted the directory permissions
+  recorded in Pass 45 (`0770`, GID `2000`). The check observed the end state only.
+  With no matching baseline for its 279 hashes, data preservation remains unproven.
+- **B6 closed by owner attestation.** The owner confirms initiating and approving
+  the 2026-12-21 03:14:52 UTC Termux grant and accepts the evidence limits.
+  Pass 45 confirmed the event. The log cannot identify the person or screen
+  involved or show whether the permission was used. The revocation and later
+  authorization are separate events.
+
+### Current Manager UI checks
+
+- [ ] The selected tab remains accessible in both navigation styles, including large text.
+- [ ] Scrolling reaches the last item with the keyboard open and after it closes.
+- [ ] Theme, language and navigation choices fit on narrow screens in both languages.
+- [ ] After restoring preferences, Settings shows the restored audit history selection.
+- [ ] Device credential and biometric success, cancellation, failure and interruption leave the Manager in the expected lock state. Check immediate, one-minute and five-minute relocking.
+- [ ] On a test profile with no usable credential, protected content stays hidden even within a relock delay. Restoring availability requires fresh authentication.
+- [ ] TalkBack announces an unsuccessful decision save. The review remains open and no action is submitted. Use an isolated fixture with synthetic history.
+- [ ] The scanner status is announced once, the pending state shows no countdown and a missing result never implies safety.
+- [ ] Verify the current profile UI, launcher entry points, restore flow and service handoff on the same candidate. Record the build and any skipped tests.
+
+The [acceptance record](development/pass39-release-acceptance.md) lists the remaining
+checks. The checkmarks in the following archive apply only to the earlier builds.
+
+<details>
+<summary>Previous device checks and historical acceptance criteria</summary>
+
+## Pass 49 core functionality parity and final Manager refinement status
 
 - **Closed alpha remains BLOCKED — internal candidate only.** Pass 49 renamed the Diagnostics soft restart to **Reload module services** (EN/ZH) with no misleading KernelSU-Next reboot wording, added ordinary WebUI downloads with explicit confirmation and Android's document picker (progress, cancel, filename validation, failure reporting, temp cleanup, no auto-open), completed independent Manager gaps, and classified kernel profiles, live SELinux policy editing, kernel feature controls and secondary users as unsupported. Fresh host gate passed: **538 tests / 81 suites** (0 failures/errors/skipped), **111 required methods once**, lint **0/70/9**, release + androidTest Kotlin compile, current + pass34 report checks, Python 20 + 9 + 5 (WSL). Device prerequisites remain unchanged (`locksettings get-disabled=true`, fingerprint count 0; credentials unchanged). Isolated `com.phantomsu.acceptance` v76 (debug cert `c5228023…70b8ae`, host SHA-256 `4eb77f8d…0658d`, test SHA-256 `b3543442…8bf94`) physical checks PASS: on-device instrumentation **13/13** (including persisted module lifecycle filter at large font, WebUI download dialogs at 2.0 font, feature availability EN/ZH at 2.0 font, backup preview excluded sections at 2.0 font, WebUI history/external links/download policy and static shortcut contract); manual checks verified reload wording/help (EN at 1.3 font; ZH at 1.3 and 2.0 font), feature availability unsupported rows, template validation/local-only notices, Chinese switch, Home without power/userspace controls and small-screen scrolling; font restored to 1.3. The isolated nonprivileged Modules page shows unavailable-service guidance without filter chips (persisted filter is covered by the on-device instrumented test). Isolated packages/temp files removed; production `com.phantomsu.app` build 74 preserved (versionCode 74, firstInstallTime 2026-12-19 23:03:41, lastUpdateTime 2026-12-23 21:41:36); lock/fingerprint/settings unchanged. Pass 47/48 evidence, Pass 40 patch/fixtures, 5,000 ms warning baseline and B6 originals preserved. B1–B4/B8 BLOCKED, B5/B6/B7 PARTIAL. B1–B8 matrix and exact owner inputs: [pass39-release-acceptance.md](development/pass39-release-acceptance.md) ([中文](development/pass39-release-acceptance_ZH.md)); evidence: `build/app/reports/pass49-parity/` (`pass49-final-acceptance-summary.json`).
 
@@ -590,8 +628,9 @@ Related documents: [PARITY_MATRIX.md](PARITY_MATRIX.md),
 Fifteenth-pass source and host result (2026-12-22): shortcut pinning now checks
 the exact stable shortcut ID before submission and shows "Already pinned." for a
 known pinned shortcut without an automatic second request. Mode `0737` source
-was changed to `0770` with daemon group; existing phone directories remain
-`0737` and still need migration verification. No new device install was made.
+was changed to `0770` with the daemon group. The recorded phone directories
+still showed `0737` at that time. See B5 above for the later Pass 45 observation.
+No new device install was made in that pass.
 
 ## Pass 17 note (2026-12-22)
 
@@ -625,3 +664,5 @@ was changed to `0770` with daemon group; existing phone directories remain
 - Deployed harness `/data/local/tmp/srm`: `srmd` `b17f84fd...`, `srm` `df45ce55...`, `ksud` `cf526e6e...`, `libexecshim32.so` `952ac21c...`. The rebuilt prebuilts for this pass (`srmd` `5e56d8a3...`, `srm` `f96033fe...`) were not deployed.
 - Host verification: `make -C srm test-c` passed (`test_srm` 194 checks, `test_ksud` 86, `test_selinux_stage` 100, `test_bpf_diag` 29, `test_zygisk` 171, `test_soft_reboot` 65, integration ok). Manager JVM/Robolectric: 438 tests in 66 suites, 0 failures/errors/skipped; lint 0 errors / 70 warnings / 9 hints; `:app:compileReleaseKotlin` passed; `:app:assembleRelease -PallowDebugSignedRelease=true` passed in 8m 6s and built `build/app/outputs/apk/release/PhantomSU-v0.1(74)-arm64-v8a-release.apk` (4,473,472 bytes, SHA-256 `9f7568a7…971eb8`), v2-signed with one signer, `CN=Android Debug`, cert SHA-256 `c5228023…70b8ae` (not the installed build 74 signer `77de8d0…`). Packaged `srmd` (`5e56d8a3…`), `srm` (`f96033fe…`), `ksud` (`cf526e6e…`) and `libexecshim32.so` (`952ac21c…`) match `srm/prebuilt/android/SHA256SUMS`.
 - New device checks still open: module card updates from `actionIcon`/`webuiIcon`; shortcut pinning with a module icon; `updateJson` badge, release notes, reviewed update install and failure states on a real module; `ksud module config` from inside a module and `--internal`; single-metamodule refusal and `metauninstall.sh` during a real removal; Manager Diagnostics soft restart on real modules; and a live 32-bit Zygisk app check on the newly built shim (the prior shim was checked on the S20+).
+
+</details>

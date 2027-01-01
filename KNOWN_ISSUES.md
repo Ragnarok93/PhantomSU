@@ -3,11 +3,25 @@
 **Internal testing only. Closed alpha remains blocked.** The [release checklist](docs/development/pass39-release-acceptance.md)
 records the evidence and remaining decisions for each item.
 
-- Production signing, fresh installation, and an upgrade preserving existing app data still need verification.
-- Live warning delivery, interrupted module recovery and storage permissions remain open.
-- An earlier authorization has unresolved attribution. Keep its original evidence intact.
-- Device authentication, TalkBack, and the live service handoff still need testing.
-- The latest Manager presentation changes have only been checked offscreen. Older device results apply to the builds listed below.
+## Open checks · 2027-01-01
+
+| Item | What remains |
+| --- | --- |
+| B4 · Recovery | A failed module replacement can lose existing files or report a successful recovery incorrectly. The proposed repair remains unapplied. |
+| B1 · Signing | Production signer continuity with the installed build 74 remains unverified. |
+| B2 · Installation | Fresh installation and an in-place production upgrade preserving data remain unverified. The isolated upgrade used synthetic data. |
+| B7 · Device | The current Manager still needs real authentication and relock, TalkBack, recovery and live service handoff checks on an approved device. |
+| B8 · Final verification | The final artifact and complete test and lint results for that same revision remain outstanding. |
+
+## Decisions for this milestone
+
+- **B3** covers final scan outcomes only. Live warnings and countdowns are deferred.
+- **B5** accepts the observed directory permissions only. Without a matching baseline for the 279 hashes, data preservation remains unproven.
+- **B6** closed on the owner's attestation for the earlier Termux grant. The log does not independently establish who approved it, which screen was used or whether the permission was exercised.
+
+If the local decision history is unreadable, the Manager blocks new decisions
+that need to be recorded. It leaves the damaged record in place. A failed
+save does not repair the history or establish what happened in an earlier session.
 
 Read the [recovery guide](RECOVERY.md) before testing. Report sensitive findings through the [security policy](SECURITY.md).
 

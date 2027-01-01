@@ -48,6 +48,11 @@ different device or firmware. See [device coverage](SUPPORTED_DEVICES.md).
 
 ## Protect your data
 
+- **Manager lock** uses your Android screen lock. If the credential becomes
+  unavailable, the Manager locks on return, even within the grace period.
+  Restoring a screen lock still requires a fresh unlock.
+- **If the Manager cannot save a decision**, the review stays open and the
+  action is blocked. Preserve the app data when reporting the problem.
 - **Before an update**, use **Settings → Backup and restore** to save your
   preferences, repository sources, and local permission templates. Review the
   changes before restoring. Backups exclude grants, credentials, sessions, and
@@ -61,11 +66,12 @@ different device or firmware. See [device coverage](SUPPORTED_DEVICES.md).
 
 ## Release status
 
-Production signing and an in-place upgrade that preserves existing data still
-need verification. Open checks include device authentication, recovery after an
-interrupted module operation, and the source of an earlier authorization. The
-[release checklist](docs/development/pass39-release-acceptance.md) tracks these
-separately from [physical device tests](docs/DEVICE_VALIDATION_CHECKLIST.md).
+**Closed alpha is blocked.** An interrupted module replacement can lose data
+or report recovery incorrectly. Production signing, fresh installation, an
+upgrade that preserves data, [physical device tests](docs/DEVICE_VALIDATION_CHECKLIST.md)
+and verification of the final build are still open. The
+[release checklist](docs/development/pass39-release-acceptance.md) records
+the accepted limits on scan feedback, storage evidence and audit attribution.
 
 For a visual review, run the [Manager preview workflow](.github/workflows/manager-release-previews.yml)
 manually in GitHub Actions. It uses Compose Desktop to render sample screens
