@@ -13,6 +13,24 @@ internal class AppearancePreferences(context: Context) {
         internal fun notifyChanged() {
             _revision.value += 1
         }
+
+        private val BOOLEAN_KEYS = setOf(
+            "dynamic_colors", "black_background", "banners_enabled", "webui_debug_logging",
+        )
+        private val THEME_MODES = setOf("system", "light", "dark")
+        private val LANGUAGES = setOf("system", "en", "zh")
+        private val NAVIGATION_STYLES = setOf("floating", "standard")
+
+        /** Every supplied key must be supported and carry a valid stored value. */
+        fun backupValuesValid(values: Map<String, String>): Boolean = values.all { (key, value) ->
+            when (key) {
+                in BOOLEAN_KEYS -> value.toBooleanStrictOrNull() != null
+                "theme_mode" -> value in THEME_MODES
+                "language" -> value in LANGUAGES
+                "navigation_style" -> value in NAVIGATION_STYLES
+                else -> false
+            }
+        }
     }
 
     private val preferences = context.applicationContext
@@ -64,6 +82,7 @@ internal class AppearancePreferences(context: Context) {
 
     /** Applies validated values atomically with a single commit. */
     fun restoreBackup(values: Map<String, String>): Boolean {
+        if (!backupValuesValid(values)) return false
         val editor = preferences.edit()
         values["dynamic_colors"]?.toBooleanStrictOrNull()?.let { editor.putBoolean("dynamic_colors", it) }
         values["black_background"]?.toBooleanStrictOrNull()?.let { editor.putBoolean("black_background", it) }

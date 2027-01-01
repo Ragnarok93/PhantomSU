@@ -440,6 +440,22 @@ object SettingsCodec {
         KEY_AUDIT_RETENTION_DAYS to settings.auditRetentionDays.toString(),
     )
 
+    /** Strict validation for values read from a backup; local reads remain lenient. */
+    fun backupValuesValid(values: Map<String, String>): Boolean {
+        val allowed = setOf(KEY_USE_DIRECT_GATEWAY, KEY_AUTO_CLOSE_MINUTES, KEY_AUDIT_RETENTION_DAYS)
+        if (values.keys.any { it !in allowed }) return false
+        values[KEY_USE_DIRECT_GATEWAY]?.let { if (it.toBooleanStrictOrNull() == null) return false }
+        values[KEY_AUTO_CLOSE_MINUTES]?.let {
+            val minutes = it.toIntOrNull() ?: return false
+            if (minutes !in 0..120) return false
+        }
+        values[KEY_AUDIT_RETENTION_DAYS]?.let {
+            val days = it.toIntOrNull() ?: return false
+            if (days !in 1..365) return false
+        }
+        return true
+    }
+
     /** Unknown or malformed values fall back to the default, never crash. */
     fun decode(values: Map<String, String?>): ManagerSettings {
         val useDirectGateway = values[KEY_USE_DIRECT_GATEWAY]?.toBooleanStrictOrNull() ?: DEFAULTS.useDirectGateway

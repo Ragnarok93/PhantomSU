@@ -149,7 +149,8 @@ internal fun ManagerSnapshot.softRestartState(): SoftRestartState = when {
     !softRestart.available -> SoftRestartState.NOT_IMPLEMENTED
     softRestart.running -> SoftRestartState.RUNNING
     softRestart.failed -> SoftRestartState.FAILED
-    softRestart.complete -> SoftRestartState.COMPLETE
+    softRestart.complete && softRestart.ok -> SoftRestartState.COMPLETE
+    softRestart.complete -> SoftRestartState.FAILED
     else -> SoftRestartState.READY
 }
 

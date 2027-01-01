@@ -30,7 +30,19 @@ internal class ManagerSettingsStore(context: Context) {
     fun backupValues(): Map<String, String> = SettingsCodec.encode(settings)
 
     fun restoreBackup(values: Map<String, String>): Boolean {
-        val restored = SettingsCodec.decode(values)
+        if (!SettingsCodec.backupValuesValid(values)) return false
+        val current = settings
+        // Missing keys in an older or partial backup preserve current values.
+        val restored = SettingsCodec.decode(
+            mapOf(
+                SettingsCodec.KEY_USE_DIRECT_GATEWAY to
+                    (values[SettingsCodec.KEY_USE_DIRECT_GATEWAY] ?: current.useDirectGateway.toString()),
+                SettingsCodec.KEY_AUTO_CLOSE_MINUTES to
+                    (values[SettingsCodec.KEY_AUTO_CLOSE_MINUTES] ?: current.autoCloseMinutes.toString()),
+                SettingsCodec.KEY_AUDIT_RETENTION_DAYS to
+                    (values[SettingsCodec.KEY_AUDIT_RETENTION_DAYS] ?: current.auditRetentionDays.toString()),
+            ),
+        )
         return preferences.edit()
             .putString(SettingsCodec.KEY_USE_DIRECT_GATEWAY, restored.useDirectGateway.toString())
             .putString(SettingsCodec.KEY_AUTO_CLOSE_MINUTES, restored.autoCloseMinutes.toString())

@@ -14,6 +14,7 @@ import com.srm.manager.data.ShortcutConfirmResult
 import com.srm.manager.data.ShortcutRequest
 import com.srm.manager.data.SrmFormat
 import com.srm.manager.data.confirmShortcutRequest
+import com.srm.manager.data.installResultSucceeded
 import com.srm.manager.data.parseRiskProtectionStatus
 import com.srm.manager.data.WebrootAsset
 import java.io.ByteArrayOutputStream
@@ -461,7 +462,7 @@ class ManagerController(
                         }
                         val second = open() ?: return@withContext false to PackageInstallFailure.ReopenFailed
                         val result = second.use { input -> repository.installModuleZip(session, input) }
-                        if (result.exit == 0) {
+                        if (installResultSucceeded(result)) {
                             true to null
                         } else {
                             val detail = result.stderr.trim().ifBlank { result.stdout.trim() }
@@ -543,7 +544,7 @@ class ManagerController(
                         return@withContext
                     }
                     val result = second.use { input -> repository.installModuleZip(session, input) }
-                    ok = result.exit == 0
+                    ok = installResultSucceeded(result)
                     if (!ok) {
                         val detail = result.stderr.trim().ifBlank { result.stdout.trim() }
                         failure = if (detail.isNotEmpty()) {

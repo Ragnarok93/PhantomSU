@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Final readiness defensive validation (2027-01-01):** Manager reload and install paths no longer report success for failed status, an unreadable reply, `complete ok=0`, an idle-after-start reply or a polling timeout; an install failure marker overrides exit status 0. Settings backups reject invalid value domains before writing and preserve unspecified settings on partial restore. Diagnostics redacts two-label package names. A pending decision survives a backwards wall-clock correction without replay. Fresh host gate: 568 tests / 86 suites, 0 failures; lint 70 warnings / 9 hints / 0 errors. Isolated physical app v82 passed 13/13 instrumentation and UI checks; credential, biometric, TalkBack, live profile and SAF prerequisites remain BLOCKED. B4 production recovery remains open and the production patch stays unapplied. Closed alpha remains NO-GO.
+- Added `ManagerMigrationCompatibilityTest` with synthetic prior-version preferences, lock settings, repository sources, permission templates, backup schema 1, legacy/corrupt decision journals, duplicate operation ids, backward clock corrections and interrupted-restore retry comparisons.
 - The Manager relocks when Android credentials become unavailable, including during a relock delay. Settings refreshes when you return from Android screen lock setup.
 - If the local decision history is damaged, the Manager preserves it and keeps the review open with an accessible error. Duplicate or late callbacks cannot replace a recorded outcome.
 - Scanner feedback appears once per review and explains that only final results are available. A missing result gives no assurance of safety.

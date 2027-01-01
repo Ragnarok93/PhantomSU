@@ -20,9 +20,9 @@ operations as part of a Manager recovery step.
 | Update-check state and preferences (`phantomsu_update`) | Manager SharedPreferences | Local only; opt-in launch check, prerelease channel and last success/attempt timestamps are not restored |
 | Downloaded update APK (app cache `updates/`) | Manager app cache | Temporary; removed on failure/cancel and before each new check |
 | Backup recovery journal (`files/phantomsu-backup-journal.json`) | Manager app files | Local only; written atomically before a restore and removed after it completes or rolls back |
-| Repository sources and catalog cache | `CatalogueStore`, `module_catalog` prefs and app cache | Sources included; cache is re-downloaded |
+| Repository sources and catalog cache | `CatalogStore`, `module_catalog` prefs and app cache | Sources included; cache is re-downloaded |
 | Local permission templates (`phantomsu_templates`) | Manager SharedPreferences | Included in settings backup; optional remote-refresh copies keep provenance and cache in `phantomsu_template_cache`; not applied automatically |
-| Manager lock preference (`phantomsu_lock`, existing store) | Manager SharedPreferences | Local only; not in settings backup |
+| Manager lock preference (`phantomsu_manager_lock`, existing store) | Manager SharedPreferences | Local only; not in settings backup |
 | Audit log (`audit.log`) | Root service data | Not managed by settings backup; not cleared by the Manager |
 | Authorization grants, live sessions, module inventory | Root service | Never exported or restored by settings backup |
 | Credentials/tokens/signing keys | Not stored by Manager backup | Must never be placed in backups or diagnostics |
@@ -38,8 +38,9 @@ operations as part of a Manager recovery step.
    effect. Uninstalling clears all app data; see below.
 2. **Interrupted backup import.** Cancelling before confirmation or failing validation leaves settings untouched. Before writing, Manager saves and checks a snapshot of the previous settings. If a section fails, Manager attempts to restore the affected sections. If a valid journal remains, opening Manager or Backup retries recovery. A corrupt journal blocks import. Preserve it and record the error without sharing its contents.
 3. **Invalid or tampered backup.** The app rejects the file on schema, identity,
-   size, integrity or secret-key validation. No settings are changed. Export a
-   fresh backup and try again.
+   size, integrity, secret-key or value-domain validation (for example an
+   unsupported theme, language, navigation style or out-of-range setting).
+   No settings are changed. Export a fresh backup and try again.
 4. **Insufficient storage or failed export.** The export reports a failure and
    does not claim success. Free storage or choose another document location.
 5. **Interrupted repository cache write.** Catalog writes use `AtomicFile`; an

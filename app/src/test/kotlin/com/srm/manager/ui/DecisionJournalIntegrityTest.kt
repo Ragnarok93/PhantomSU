@@ -118,16 +118,39 @@ class DecisionJournalIntegrityTest {
         assertFalse(prefs.contains("records"))
         val first = pending("first")
         assertTrue(journal.record(first))
-        assertFalse(journal.update("first", DecisionOutcome.SUCCEEDED, "stale", 99L))
         assertFalse(journal.update("first", DecisionOutcome.PENDING, "pending", 101L))
-        assertFalse(DecisionJournal(context) { false }.update("first", DecisionOutcome.FAILED, "failed", 103L))
-        assertEquals(listOf(first), journal.records())
         assertTrue(journal.update("first", DecisionOutcome.SUCCEEDED, "ok", 110L))
-        assertFalse(DecisionJournal(context).update("first", DecisionOutcome.FAILED, "late", 200L))
+        assertFalse(journal.update("first", DecisionOutcome.FAILED, "late", 200L))
         assertEquals(
             first.copy(outcome = DecisionOutcome.SUCCEEDED, detail = "ok", updatedAtMs = 110L),
             journal.records().single(),
         )
+        val second = pending("second")
+        assertTrue(journal.record(second))
+        assertFalse(DecisionJournal(context) { false }.update("second", DecisionOutcome.FAILED, "failed", 103L))
+        assertEquals(second, journal.records().last())
+        assertTrue(journal.update("second", DecisionOutcome.SUCCEEDED, "ok", 105L))
+        assertEquals(
+            second.copy(outcome = DecisionOutcome.SUCCEEDED, detail = "ok", updatedAtMs = 105L),
+            journal.records().last(),
+        )
+    }
+
+    @Test
+    fun backwardsClockCorrectionSettlesPendingDecisionWithoutLoweringTimestamp() {
+        val first = pending("first")
+        assertTrue(journal.record(first))
+        // The backend finished after the wall clock moved behind confirmedAtMs.
+        assertTrue(journal.update("first", DecisionOutcome.SUCCEEDED, "completed after clock correction", 99L))
+        assertEquals(
+            first.copy(
+                outcome = DecisionOutcome.SUCCEEDED,
+                detail = "completed after clock correction",
+                updatedAtMs = 100L,
+            ),
+            journal.records().single(),
+        )
+        assertFalse(journal.update("first", DecisionOutcome.FAILED, "late", 200L))
     }
 
     @Test

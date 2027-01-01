@@ -6,6 +6,7 @@ import com.typesafe.config.ConfigParseOptions
 import com.typesafe.config.ConfigRenderOptions
 import com.typesafe.config.ConfigSyntax
 import com.typesafe.config.ConfigValueFactory
+import com.ghostlock.app.data.AppearancePreferences
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -69,8 +70,10 @@ internal data class BackupDocument(
         )
         if (settings.keys.any { it !in allowedSettings }) return "Backup contains an unsupported setting."
         if (settings.size > 16 || settings.values.any { it.length > 256 }) return "Backup settings are too large."
+        if (!SettingsCodec.backupValuesValid(settings)) return "Invalid backup value."
         if (appearance.keys.any { it !in APPEARANCE_KEYS }) return "Backup contains an unsupported appearance key."
         if (appearance.size > 16 || appearance.values.any { it.length > 128 }) return "Backup appearance data is too large."
+        if (!AppearancePreferences.backupValuesValid(appearance)) return "Invalid backup value."
         if ((settings + appearance).keys.any { SECRET_HINT.containsMatchIn(it) }) return "Backup must not contain credentials."
         if (sources.size > MAX_SOURCES || sources.any { indexUrl(it) == null }) return "Backup contains an invalid repository source."
         if (sources.map { it.lowercase(Locale.ROOT) }.distinct().size != sources.size) return "Backup has duplicate repository sources."

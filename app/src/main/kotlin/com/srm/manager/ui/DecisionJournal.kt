@@ -187,8 +187,10 @@ internal class DecisionJournal(
         val index = current.indexOfFirst { it.operationId == operationId }
         if (index < 0 || outcome == DecisionOutcome.PENDING) return false
         val record = current[index]
-        if (record.outcome != DecisionOutcome.PENDING || nowMs < record.updatedAtMs) return false
-        current[index] = record.copy(outcome = outcome, detail = detail, updatedAtMs = nowMs)
+        if (record.outcome != DecisionOutcome.PENDING) return false
+        // A backwards wall-clock correction must not discard the only outcome.
+        val updatedAtMs = maxOf(nowMs, record.updatedAtMs, record.confirmedAtMs)
+        current[index] = record.copy(outcome = outcome, detail = detail, updatedAtMs = updatedAtMs)
         save(current)
     }
 

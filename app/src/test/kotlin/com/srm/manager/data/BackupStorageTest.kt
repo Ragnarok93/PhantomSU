@@ -22,6 +22,40 @@ class BackupStorageTest {
     private val selected = setOf(BackupDocument.Section.APPEARANCE)
 
     @Test
+    fun invalidBackupValuesAreRejectedWithoutPartialWritesAndPartialSettingsPreserveOtherKeys() {
+        val appearance = AppearancePreferences(context)
+        appearance.themeMode = "dark"
+        appearance.language = "zh"
+        appearance.navigationStyle = "standard"
+        val settingsStore = ManagerSettingsStore(context)
+        settingsStore.settings = ManagerSettings(useDirectGateway = true, autoCloseMinutes = 45, auditRetentionDays = 200)
+        val before = SettingsBackup.current(context)
+
+        val invalid = before.copy(
+            settings = mapOf(SettingsCodec.KEY_AUTO_CLOSE_MINUTES to "999", SettingsCodec.KEY_USE_DIRECT_GATEWAY to "maybe"),
+            appearance = mapOf("theme_mode" to "neon", "language" to "fr"),
+        )
+        assertEquals(
+            "Invalid backup value.",
+            SettingsBackup.apply(context, invalid, SettingsBackup.SECTIONS.toSet(), before),
+        )
+        assertEquals(before.settings, SettingsBackup.current(context).settings)
+        assertEquals(before.appearance, SettingsBackup.current(context).appearance)
+        assertFalse(file.exists())
+
+        // Invalid direct store writes are rejected atomically instead of silently dropping values.
+        assertFalse(appearance.restoreBackup(mapOf("theme_mode" to "light", "language" to "fr")))
+        assertEquals("dark", appearance.themeMode)
+        assertEquals("zh", appearance.language)
+        assertFalse(settingsStore.restoreBackup(mapOf(SettingsCodec.KEY_AUTO_CLOSE_MINUTES to "bad")))
+        assertEquals(ManagerSettings(true, 45, 200), settingsStore.settings)
+
+        // Older or partial backups update present keys and preserve unspecified settings.
+        assertTrue(settingsStore.restoreBackup(mapOf(SettingsCodec.KEY_AUTO_CLOSE_MINUTES to "15")))
+        assertEquals(ManagerSettings(true, 15, 200), settingsStore.settings)
+    }
+
+    @Test
     fun interruptedAppearanceRestoreBlocksReplacementAndRecoversOnlyOnce() {
         val previous = SettingsBackup.current(context)
         val changed = previous.copy(appearance = previous.appearance + ("theme_mode" to "dark"))

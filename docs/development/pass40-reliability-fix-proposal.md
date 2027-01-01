@@ -11,6 +11,7 @@
   - `srm/tests/test_soft_reboot_interruption.c` — 26-check explicit-termination metadata fixture
   - SHA-256 repeated-recovery case in `app/src/test/kotlin/com/srm/manager/data/BackupRecoveryTest.kt`
 - **Worktree state:** `git diff` for both production files is empty. `git apply --check` accepts the patch cleanly. The patch was tried only in disposable `/tmp` copies in WSL.
+- **Final readiness rerun · 2027-01-01:** Current unpatched tree: module reliability 33 checks / 19 failed; module interruption 33 of 54 failed (patched copy: 57 checks / 0 failed); metadata recovery 39 / 17 failed; metadata interruption 26 / 13 failed; existing `module_install_test.sh` PASS (15 cases) and existing `test_soft_reboot` PASS (70/0). Disposable patched copy: 33/0, 57/0, 39/0, 26/0, and both existing suites PASS. Logs: `build/app/reports/final-readiness/b4-fixtures/`. The patch remains unapplied in the production tree; production recovery remains unproven.
 
 ## Defects reproduced on the current tree
 

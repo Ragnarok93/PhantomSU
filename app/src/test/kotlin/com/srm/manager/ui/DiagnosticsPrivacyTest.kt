@@ -93,6 +93,17 @@ class DiagnosticsPrivacyTest {
     }
 
     @Test
+    fun redactsTwoPartPackageNamesWithoutHidingVersionNumbers() {
+        val redacted = DiagnosticsArchive.redact(
+            "failed pkg=com.termux other=android.os version=v0.1 build=1.2.3",
+        )
+        assertFalse(redacted.contains("com.termux"))
+        assertFalse(redacted.contains("android.os"))
+        assertTrue(redacted.contains("version=v0.1"))
+        assertTrue(redacted.contains("build=1.2.3"))
+    }
+
+    @Test
     fun includedLogEntriesAreBoundedAndStayOnOneLine() {
         val entries = (0..50).map { "item-$it\nnext " + "a".repeat(600) }
         val report = DiagnosticsArchive.build(

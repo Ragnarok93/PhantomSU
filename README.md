@@ -11,6 +11,11 @@ available in English and Simplified Chinese.
 > protections, crash the phone, or cause data loss. No device has passed public
 > release acceptance. Keep it off your daily phone. Read the [known issues](KNOWN_ISSUES.md)
 > and [recovery guide](RECOVERY.md) before testing.
+>
+> The final defensive validation pass on 2027-01-01 fixed Manager false-success
+> and settings-restore validation defects. Production recovery (B4), production
+> signing (B1), production upgrade (B2) and the remaining device checks (B7)
+> remain open. Closed alpha is still not approved.
 
 ## Find your way around
 

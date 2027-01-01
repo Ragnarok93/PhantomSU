@@ -2,11 +2,38 @@
 
 ## Current evidence · 2027-01-01
 
-The installed Manager remained at build 74. Pass 49 recorded 13 successful device
-checks using a separate test app (v76) and 538 host tests across 81 suites.
-[Pass 51](PARITY_MATRIX.md) covered focused Manager tests on the host and isolated
-device checks outside the Manager UI. The interface at `35fc661` was reviewed
-offscreen. Physical acceptance for the current interface remains open.
+**Final readiness pass: BLOCKED — partial checks PASS; closed alpha remains NO-GO.**
+The device observed on 2027-01-01 had production debug build 81 installed
+(`com.phantomsu.app`, same debug certificate, v2 only); the historical recorded
+baseline was build 74. Production was not modified, and the isolated test package
+and temporary files were removed after checks. Evidence:
+`build/app/reports/final-readiness/` and
+[pass39-release-acceptance.md](development/pass39-release-acceptance.md).
+
+- Isolated `com.phantomsu.acceptance` v82 (debug, v2) on the approved Galaxy S20+
+  SM-G986U1, Android 13/API 33: on-device instrumentation **13/13 PASS**.
+- Physical UI PASS: onboarding; Home/Modules unavailable-service guidance; English
+  and Simplified Chinese at 1.3 and 2.0 font scales; floating and standard
+  navigation (preference and rendered UI); backup preview and corrupt journal
+  notice with bytes preserved; rotation; backgrounding and process recreation;
+  static shortcut actions for Settings, Modules and Superuser; lock gate hides
+  content and reports an unavailable credential. The lock screen screenshot is
+  intentionally blocked by `FLAG_SECURE` and is recorded as a note.
+- BLOCKED prerequisites (unchanged): `locksettings get-disabled=true`, fingerprint
+  count 0, no credential/biometric changes allowed → real credential
+  authentication, biometric success/failure/cancellation/interruption, 1/5-minute
+  relocking and credential loss during grace are not tested; TalkBack package is
+  absent → live focus order/announcements not tested; live profile/service
+  handoff and pending-request scanner dialog not physically exercised; the
+  nonprivileged isolated `srmd` harness could not start without interacting with
+  the active production helper, so live profile presentation is BLOCKED in this
+  run and prior pass results are historical only; interactive SAF export/import
+  not exercised.
+
+Pass 49 recorded 13 successful device checks using a separate test app (v76) and
+538 host tests across 81 suites. [Pass 51](PARITY_MATRIX.md) covered focused
+Manager device checks outside the Manager UI. The interface at `35fc661` was
+reviewed offscreen.
 
 - **B3 closed by scope.** The owner chose final outcomes only. Physical confirmation
   and production behavior still need verification. Historical live-warning tests

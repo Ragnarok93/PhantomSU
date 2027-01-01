@@ -11,7 +11,7 @@ internal object DiagnosticsArchive {
     )
     private val DEPENDENCY_FIELDS = setOf("service", "catalog_supported", "module_inventory")
 
-    private val PACKAGE = Regex("\\b[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+){2,}\\b")
+    private val PACKAGE = Regex("\\b[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+\\b")
     private val EMAIL = Regex("\\b[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}\\b")
     private val LONG_HEX = Regex("\\b[0-9a-fA-F]{24,}\\b")
     private val BEARER = Regex("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+")

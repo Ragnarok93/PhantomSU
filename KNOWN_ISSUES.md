@@ -3,15 +3,24 @@
 **Internal testing only. Closed alpha remains blocked.** The [release checklist](docs/development/pass39-release-acceptance.md)
 records the evidence and remaining decisions for each item.
 
-## Open checks · 2027-01-01
+## Open checks · 2027-01-01 (final readiness pass)
 
-| Item | What remains |
-| --- | --- |
-| B4 · Recovery | A failed module replacement can lose existing files or report a successful recovery incorrectly. The proposed repair remains unapplied. |
-| B1 · Signing | Production signer continuity with the installed build 74 remains unverified. |
-| B2 · Installation | Fresh installation and an in-place production upgrade preserving data remain unverified. The isolated upgrade used synthetic data. |
-| B7 · Device | The current Manager still needs real authentication and relock, TalkBack, recovery and live service handoff checks on an approved device. |
-| B8 · Final verification | The final artifact and complete test and lint results for that same revision remain outstanding. |
+**Assessment: NO-GO for closed alpha.** Final defensive validation started at
+`69f9383b9e9980e96ba9fcb0ef32b127cfbb42d0` on `main`; the final readiness changes
+are committed on `main` after that baseline. No publication or production change
+was made. Evidence: `build/app/reports/final-readiness/`;
+full matrix: [release checklist](docs/development/pass39-release-acceptance.md)
+([中文](docs/development/pass39-release-acceptance_ZH.md)).
+
+| Item | Current status | Verified result and remaining prerequisite |
+| --- | --- | --- |
+| B4 · Recovery | **BLOCKED (production); PASS (Manager false-success fixes)** | Fresh disposable fixtures on the unpatched tree fail: module reliability 19 of 33 failed, module interruption 33 of 54 failed, metadata recovery 17 of 39 failed, metadata interruption 13 of 26 failed; existing `module_install_test.sh` (15 cases) and `test_soft_reboot` (70 checks) pass. A disposable patched copy passes 33/0, 57/0, 39/0, 26/0 and both existing suites. The production patch remains unapplied; production recovery is unproven. |
+| B1 · Signing | **BLOCKED** | Recorded historical build 74 and the debug build 81 observed on the device before cleanup carry the same debug certificate (`c5228023…70b8ae`, v2 only, no v3/v3.1 rotation). No production-signed artifact, production signing material or continuity evidence exists. |
+| B2 · Installation | **BLOCKED (production); PASS (isolated synthetic compatibility)** | `ManagerMigrationCompatibilityTest` (4 tests) and existing backup/journal tests pass with synthetic prior-version preferences, lock settings, catalog sources, templates, backup schema 1, legacy journals, corrupt/truncated records, backward-clock settlement, duplicate IDs and interrupted-restore retry. Measured production fresh install and upgrade remain NOT TESTED. |
+| B7 · Device | **BLOCKED** — partial checks PASS | Isolated `com.phantomsu.acceptance` v82 (debug, v2) on the approved SM-G986U1, Android 13/API 33: on-device instrumentation **13/13 PASS**; physical UI checks for EN/ZH, 1.3/2.0 font, floating/standard navigation, rotation, backgrounding/process recreation, backup preview/corrupt journal and lock gate PASS. BLOCKED: real credential authentication, biometric success/failure/cancel/interruption, 1/5-minute relocking, credential changes during grace, live TalkBack (package absent), live profile/service handoff, pending-request scanner dialog and interactive SAF export/import. |
+| B8 · Final verification | **BLOCKED** — partial checks PASS | Fresh host gate: **568 tests / 86 suites**, 0 failures/errors/skipped; lint **70 warnings / 9 hints / 0 errors**, release and androidTest Kotlin compile PASS; Python report checks 20 + 5 + 9 PASS. Final release artifact, production signature verification and publication approval remain NOT TESTED. |
+
+Defensive Manager fixes in this change: unconfirmed reload, failed status/reply and `complete ok=0` no longer report success; install results use the failure marker even when exit status is 0; backup restore rejects out-of-domain setting/appearance values before any write and partial settings restores preserve unspecified keys; diagnostics redacts two-label package names; a backward wall-clock correction still settles a pending decision with a nondecreasing timestamp. The production reliability patch for B4 is unchanged and unapplied.
 
 ## Decisions for this milestone
 
@@ -22,6 +31,8 @@ records the evidence and remaining decisions for each item.
 If the local decision history is unreadable, the Manager blocks new decisions
 that need to be recorded. It leaves the damaged record in place. A failed
 save does not repair the history or establish what happened in an earlier session.
+The same rule applies to a truncated, duplicate-id or partially migrated record;
+valid pending outcomes survive a backwards clock correction without replay.
 
 Read the [recovery guide](RECOVERY.md) before testing. Report sensitive findings through the [security policy](SECURITY.md).
 

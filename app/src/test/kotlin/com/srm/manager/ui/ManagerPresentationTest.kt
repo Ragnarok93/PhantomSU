@@ -170,6 +170,8 @@ class ManagerPresentationTest {
         assertEquals(SoftRestartState.COMPLETE,
             ready.copy(softRestart = status.copy(state = "complete", ok = true)).softRestartState())
         assertEquals(SoftRestartState.FAILED,
+            ready.copy(softRestart = status.copy(state = "complete", ok = false, error = "verify-protected")).softRestartState())
+        assertEquals(SoftRestartState.FAILED,
             ready.copy(softRestart = status.copy(state = "failed", error = "verify-protected")).softRestartState())
     }
 

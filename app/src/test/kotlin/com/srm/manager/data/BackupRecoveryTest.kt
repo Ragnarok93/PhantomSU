@@ -2,6 +2,7 @@ package com.srm.manager.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +23,62 @@ class BackupRecoveryTest {
         sources = listOf(DEFAULT_INDEX, NON_FREE_INDEX),
         templates = listOf(PermissionTemplate("new", "New", deny = true)),
     )
+
+    @Test
+    fun outOfDomainBackupValuesAreRejectedBeforeAnyRestore() {
+        val badAppearance = listOf(
+            "theme_mode" to "neon",
+            "language" to "fr",
+            "navigation_style" to "grid",
+            "dynamic_colors" to "yes",
+            "black_background" to "1",
+            "banners_enabled" to "",
+            "webui_debug_logging" to "TRUE",
+        )
+        for ((key, value) in badAppearance) {
+            val document = previous.copy(appearance = mapOf(key to value))
+            assertEquals("Invalid backup value.", document.validate())
+            assertTrue(runCatching { BackupCodec.encode(document) }.isFailure)
+        }
+        val badSettings = listOf(
+            SettingsCodec.KEY_USE_DIRECT_GATEWAY to "maybe",
+            SettingsCodec.KEY_AUTO_CLOSE_MINUTES to "-1",
+            SettingsCodec.KEY_AUTO_CLOSE_MINUTES to "121",
+            SettingsCodec.KEY_AUTO_CLOSE_MINUTES to "ten",
+            SettingsCodec.KEY_AUDIT_RETENTION_DAYS to "0",
+            SettingsCodec.KEY_AUDIT_RETENTION_DAYS to "366",
+            SettingsCodec.KEY_AUDIT_RETENTION_DAYS to "forever",
+        )
+        for ((key, value) in badSettings) {
+            val document = previous.copy(settings = mapOf(key to value))
+            assertEquals("Invalid backup value.", document.validate())
+            assertTrue(runCatching { BackupCodec.encode(document) }.isFailure)
+        }
+        assertNull(previous.validate())
+    }
+
+    @Test
+    fun partialRecoveryNeverReportsRecoveredUntilEverySectionAndJournalClearConfirm() {
+        var disk: String? = null
+        val store = BackupJournalStore({ disk }, { disk = it }, { disk = null })
+        assertTrue(store.record(previous, "2026-12-21T00:00:00Z"))
+        val partial = BackupRestore(store) { section, doc ->
+            assertEquals(previous, doc)
+            section != BackupDocument.Section.TEMPLATES
+        }
+        assertEquals(BackupRestore.PENDING, partial.recover())
+        assertNotNull(disk)
+        val retryWrites = mutableListOf<BackupDocument.Section>()
+        val retry = BackupRestore(store) { section, doc ->
+            assertEquals(previous, doc)
+            retryWrites += section
+            true
+        }
+        assertEquals(BackupRestore.RECOVERED, retry.recover())
+        assertEquals(SettingsBackup.SECTIONS, retryWrites)
+        assertNull(disk)
+        assertNull(retry.recover())
+    }
 
     @Test
     fun journalRoundTripsAndDetectsCorruption() {

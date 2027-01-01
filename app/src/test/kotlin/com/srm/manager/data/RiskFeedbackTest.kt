@@ -45,6 +45,25 @@ class RiskFeedbackTest {
     }
 
     @Test
+    fun installSuccessRequiresZeroExitAndNoScannerFailureMarker() {
+        assertTrue(installResultSucceeded(CommandResult(0, "installed", "")))
+        assertTrue(installResultSucceeded(CommandResult(0, "✅ Installation allowed after user confirmation.", "")))
+        for (output in listOf(
+            "Installation Blocked",
+            "Installation Stopped",
+            "Permission confirmation timed out",
+            "Risk scan failed",
+        )) {
+            assertFalse(
+                "$output must not be reported as installed with exit 0",
+                installResultSucceeded(CommandResult(0, output, "")),
+            )
+            assertFalse(installResultSucceeded(CommandResult(0, "", output)))
+        }
+        assertFalse(installResultSucceeded(CommandResult(1, "installed", "")))
+    }
+
+    @Test
     fun extractsScannerReasonAndBlockedItemOffersNoConfirmation() {
         val detail = "Installation Blocked\n│ Severity: High\n│ Reason: matches borrow rules\n└───"
         assertEquals("matches borrow rules", extractRiskReason(detail))

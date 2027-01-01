@@ -360,17 +360,36 @@ class ManagerRepository(
         if (action != "start") return gateway.srm(null, "soft-reboot", action)
         val started = gateway.srm(null, "soft-reboot", "start")
         if (started.exit != 0) return started
-        var latest = started
+        var latest: CommandResult? = null
         repeat(25) {
             val reply = gateway.srm(null, "soft-reboot", "status")
-            if (reply.exit != 0) return started
+            if (reply.exit != 0) {
+                return softRestartUnconfirmed(reply, "status command failed (exit ${reply.exit})")
+            }
             latest = reply
-            val status = SrmFormat.parseSoftRestartStatus(reply.stdout) ?: return started
-            if (!status.running) return reply
-            delay(200)
+            val status = SrmFormat.parseSoftRestartStatus(reply.stdout)
+                ?: return softRestartUnconfirmed(reply, "status reply was unreadable")
+            if (status.running) {
+                delay(200)
+            } else if (status.complete && status.ok) {
+                return reply
+            } else if (status.failed || status.complete) {
+                val reason = status.error.trim().ifBlank { status.step.trim() }.ifBlank { "job failed" }
+                return softRestartUnconfirmed(reply, "reload failed: $reason")
+            } else {
+                return softRestartUnconfirmed(reply, "no active or completed job was reported")
+            }
         }
-        return latest
+        return softRestartUnconfirmed(latest, "job was still running when status polling ended")
     }
+
+    /** An accepted request or unreadable status is never reported as a successful reload. */
+    private fun softRestartUnconfirmed(reply: CommandResult?, reason: String): CommandResult =
+        CommandResult(
+            exit = 1,
+            stdout = "Module service reload could not be confirmed: $reason",
+            stderr = reply?.stdout.orEmpty(),
+        )
 
     /** Sets the per-app `Umount modules` policy consumed by the provider shim. */
     suspend fun setZygiskUmount(pkg: String, enabled: Boolean): CommandResult =

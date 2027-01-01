@@ -51,6 +51,13 @@ internal fun classifyInstallRiskOutcome(exit: Int, stdout: String, stderr: Strin
     }
 }
 
+/** True only for a completed install; scanner failure markers win over exit 0. */
+internal fun installResultSucceeded(result: CommandResult): Boolean =
+    classifyInstallRiskOutcome(result.exit, result.stdout, result.stderr) in setOf(
+        InstallRiskOutcome.COMPLETE,
+        InstallRiskOutcome.COMPLETE_CONFIRMED,
+    )
+
 /** Extracts the scanner reason line for display without inventing one. */
 internal fun extractRiskReason(raw: String): String? {
     val line = raw.lineSequence()

@@ -234,6 +234,45 @@ class ManagerRepositoryTest {
     }
 
     @Test
+    fun softRestartFailureUnreadableAndUnconfirmedStatusCannotReportSuccess() = runBlocking {
+        val gateway = FakeGateway()
+        val repository = ManagerRepository(gateway)
+
+        gateway.softRestartStatus = CommandResult(
+            0,
+            "job=7 state=failed step=cleanup ok=0 error=verify-protected scope=phantom",
+            "",
+        )
+        val failed = repository.softRestart()
+        assertEquals(1, failed.exit)
+        assertTrue(failed.stdout.contains("reload failed: verify-protected"))
+
+        gateway.softRestartStatus = CommandResult(0, "", "")
+        val unreadable = repository.softRestart()
+        assertEquals(1, unreadable.exit)
+        assertTrue(unreadable.stdout.contains("status reply was unreadable"))
+
+        gateway.softRestartStatus = CommandResult(1, "", "status denied")
+        val statusError = repository.softRestart()
+        assertEquals(1, statusError.exit)
+        assertTrue(statusError.stdout.contains("status command failed (exit 1)"))
+
+        gateway.softRestartStatus = CommandResult(
+            0,
+            "job=7 state=complete step=done ok=0 error=verify-protected scope=phantom",
+            "",
+        )
+        val completeWithoutOk = repository.softRestart()
+        assertEquals(1, completeWithoutOk.exit)
+        assertTrue(completeWithoutOk.stdout.contains("reload failed: verify-protected"))
+
+        gateway.softRestartStatus = CommandResult(0, "job=7 state=idle", "")
+        val idleAfterStart = repository.softRestart()
+        assertEquals(1, idleAfterStart.exit)
+        assertTrue(idleAfterStart.stdout.contains("no active or completed job"))
+    }
+
+    @Test
     fun profilesRefreshAndMutationsReachGateway() = runBlocking {
         val gateway = FakeGateway().apply {
             profileReply = CommandResult(
