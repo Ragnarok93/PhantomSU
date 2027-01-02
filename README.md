@@ -13,9 +13,11 @@ available in English and Simplified Chinese.
 > and [recovery guide](RECOVERY.md) before testing.
 >
 > The final defensive validation pass on 2027-01-01 fixed Manager false-success
-> and settings-restore validation defects. Production recovery (B4), production
-> signing (B1), production upgrade (B2) and the remaining device checks (B7)
-> remain open. Closed alpha is still not approved.
+> and settings-restore validation defects. The final acceptance follow-up adds
+> Manager-side B4 replacement safeguards, durable recovery diagnostics, and
+> isolated onboarding tests; it does not change the privileged runtime. Production
+> recovery (B4), production signing (B1), production upgrade (B2) and the
+> remaining device checks (B7) remain open. Closed alpha is still not approved.
 
 ## Find your way around
 

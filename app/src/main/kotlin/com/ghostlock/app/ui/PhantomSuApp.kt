@@ -115,12 +115,7 @@ internal fun PhantomSuApp(
         context.applicationContext.getSharedPreferences(ONBOARDING_PREFS, android.content.Context.MODE_PRIVATE)
     }
     var showOnboarding by rememberSaveable {
-        mutableStateOf(
-            shouldShowOnboarding(
-                onboardingPrefs.getBoolean(ONBOARDING_SEEN_KEY, false),
-                onboardingPrefs.getInt(ONBOARDING_VERSION_KEY, 0),
-            ),
-        )
+        mutableStateOf(shouldShowOnboarding(onboardingPrefs))
     }
     val managerState by managerController.state.collectAsState()
     val riskProtection by managerController.riskProtection.collectAsState()
@@ -416,11 +411,6 @@ internal fun PhantomSuApp(
                                         HorizontalDivider()
                                         ProfileLink(stringResource(R.string.mgr_host_about_phantom_su), { navigate(PhantomPage.About) })
                                     }
-                                    PhantomGroup(stringResource(R.string.mgr_host_compatibility)) {
-                                        Text(stringResource(R.string.mgr_host_compatibility_text),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
                                 }
                                 PhantomPage.Profile, PhantomPage.RunLogs, PhantomPage.Repositories -> Unit
                             }
@@ -444,31 +434,15 @@ internal fun PhantomSuApp(
         PhantomProfileDialogs(state, actions)
         }
         if (showOnboarding) {
-            AlertDialog(
-                onDismissRequest = {},
-                title = { Text(stringResource(R.string.mgr_host_onboarding_title)) },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(stringResource(R.string.mgr_host_onboarding_supported))
-                        Text(stringResource(R.string.mgr_host_onboarding_dependencies))
-                        Text(stringResource(R.string.mgr_host_onboarding_sessions))
-                        Text(stringResource(R.string.mgr_host_onboarding_security))
-                        Text(stringResource(R.string.mgr_host_onboarding_data_loss))
-                        Text(stringResource(R.string.mgr_host_onboarding_scope))
-                        Text(stringResource(R.string.mgr_host_onboarding_diagnostics))
-                        Text(stringResource(R.string.mgr_host_onboarding_confirm))
-                    }
-                },
-                confirmButton = {
-                    Button(onClick = {
-                        onboardingPrefs.edit()
-                            .putBoolean(ONBOARDING_SEEN_KEY, true)
-                            .putInt(ONBOARDING_VERSION_KEY, ONBOARDING_VERSION)
-                            .apply()
-                        showOnboarding = false
-                    }) { Text(stringResource(R.string.mgr_host_onboarding_accept)) }
-                },
-            )
+            OnboardingDialog(onAccept = {
+                // Commit before hiding the notice so a quick process death cannot
+                // bring the warning back after the user already accepted it.
+                val saved = onboardingPrefs.edit()
+                    .putBoolean(ONBOARDING_SEEN_KEY, true)
+                    .putInt(ONBOARDING_VERSION_KEY, ONBOARDING_VERSION)
+                    .commit()
+                if (saved) showOnboarding = false
+            })
         }
     }
 }

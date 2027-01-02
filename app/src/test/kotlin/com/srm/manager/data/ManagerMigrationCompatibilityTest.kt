@@ -4,6 +4,11 @@ import android.app.Application
 import android.content.Context
 import com.ghostlock.app.data.AppearancePreferences
 import com.ghostlock.app.data.ManagerLockPreferences
+import com.ghostlock.app.ui.ONBOARDING_PREFS
+import com.ghostlock.app.ui.ONBOARDING_SEEN_KEY
+import com.ghostlock.app.ui.ONBOARDING_VERSION
+import com.ghostlock.app.ui.ONBOARDING_VERSION_KEY
+import com.ghostlock.app.ui.shouldShowOnboarding
 import com.srm.manager.ui.ConsentAction
 import com.srm.manager.ui.DecisionJournal
 import com.srm.manager.ui.DecisionOutcome
@@ -36,7 +41,7 @@ class ManagerMigrationCompatibilityTest {
     fun clearSyntheticStores() {
         for (name in listOf(
             "phantomsu_appearance", "phantomsu_manager_lock", "phantomsu_manager_settings",
-            "module_catalog", "phantomsu_templates", "phantomsu_decisions",
+            "module_catalog", "phantomsu_templates", "phantomsu_decisions", ONBOARDING_PREFS,
         )) {
             assertTrue(context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit())
         }
@@ -243,6 +248,51 @@ class ManagerMigrationCompatibilityTest {
         assertFalse(live.update("current", DecisionOutcome.FAILED, "duplicate callback", 300L))
         assertEquals(settled, live.records().single())
         assertEquals(1, live.records().count { it.operationId == "current" })
+    }
+
+    @Test
+    fun onboardingAcknowledgementSurvivesReloadAndIsNeverRestoredFromBackup() {
+        val onboarding = context.getSharedPreferences(ONBOARDING_PREFS, Context.MODE_PRIVATE)
+        // Legacy seen-only acknowledgement counts as version one.
+        assertTrue(onboarding.edit().clear().putBoolean(ONBOARDING_SEEN_KEY, true).commit())
+        assertFalse(shouldShowOnboarding(onboarding))
+        // Current explicit acknowledgement survives a new preferences instance.
+        assertTrue(
+            onboarding.edit()
+                .putBoolean(ONBOARDING_SEEN_KEY, true)
+                .putInt(ONBOARDING_VERSION_KEY, ONBOARDING_VERSION)
+                .commit(),
+        )
+        assertFalse(shouldShowOnboarding(context.getSharedPreferences(ONBOARDING_PREFS, Context.MODE_PRIVATE)))
+
+        AppearancePreferences(context).themeMode = "dark"
+        val before = SettingsBackup.current(context)
+        val encoded = BackupCodec.encode(before)
+        assertFalse(encoded.contains(ONBOARDING_PREFS))
+        assertTrue(onboarding.edit().clear().putBoolean(ONBOARDING_SEEN_KEY, true).commit())
+        // Restoring a backup never clears or rewrites onboarding acknowledgement.
+        assertNull(
+            SettingsBackup.apply(
+                context,
+                BackupCodec.decode(encoded),
+                setOf(BackupDocument.Section.APPEARANCE),
+                before,
+            ),
+        )
+        assertFalse(shouldShowOnboarding(onboarding))
+        // Corrupt or wrong-type onboarding state fails closed and stays local.
+        assertTrue(onboarding.edit().clear().putString(ONBOARDING_SEEN_KEY, "true").commit())
+        assertTrue(shouldShowOnboarding(onboarding))
+        assertNull(
+            SettingsBackup.apply(
+                context,
+                BackupCodec.decode(encoded),
+                setOf(BackupDocument.Section.APPEARANCE),
+                before,
+            ),
+        )
+        assertTrue(shouldShowOnboarding(onboarding))
+        assertEquals("true", onboarding.getString(ONBOARDING_SEEN_KEY, null))
     }
 
     @Test

@@ -3,9 +3,14 @@ package com.srm.manager
 import com.srm.manager.data.CommandResult
 import com.srm.manager.data.ManagerRepository
 import com.srm.manager.data.LocalPackageException
+import com.srm.manager.data.InstallGateDecision
 import com.srm.manager.data.ManagerSnapshot
 import com.srm.manager.data.ModuleDetail
+import com.srm.manager.data.ModuleReplacementGuard
 import com.srm.manager.data.ModuleZipValidator
+import com.srm.manager.data.PendingManagerOperation
+import com.srm.manager.data.RecoveryDiagnostic
+import com.srm.manager.data.ReplacementJournalStore
 import com.srm.manager.data.ServiceClassifier
 import com.srm.manager.data.ServiceState
 import com.srm.manager.data.RiskProtectionState
@@ -59,6 +64,16 @@ data class UiState(
 class ManagerController(
     private val repository: ManagerRepository,
 ) {
+    private var replacementGuard: ModuleReplacementGuard =
+        ModuleReplacementGuard(ReplacementJournalStore.inMemory())
+
+    internal constructor(
+        repository: ManagerRepository,
+        replacementGuard: ModuleReplacementGuard,
+    ) : this(repository) {
+        this.replacementGuard = replacementGuard
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -68,6 +83,7 @@ class ManagerController(
         _riskProtection.asStateFlow()
     private var refreshQueued = false
     private var activeJob: Job? = null
+    private var lastSafetyDiagnostic: RecoveryDiagnostic? = null
     private val sessionLock = Mutex()
 
     /**
@@ -123,7 +139,7 @@ class ManagerController(
 
     fun dispose() = scope.cancel()
 
-    private suspend fun refreshSnapshot() {
+    private suspend fun refreshSnapshot(reportRecovery: Boolean = true) {
         val snapshot = repository.refresh(_state.value.sessionId, _state.value.sessionPkg)
         _state.value = _state.value.copy(snapshot = snapshot, sessionId = snapshot.moduleSessionId)
         val protection = if (snapshot.service == ServiceState.READY) {
@@ -137,6 +153,22 @@ class ManagerController(
             RiskProtectionState.UNKNOWN
         }
         _riskProtection.value = protection
+        if (reportRecovery) reportRecoveryState(snapshot)
+    }
+
+    private fun reportRecoveryState(snapshot: ManagerSnapshot) {
+        val unavailable = snapshot.serviceDown || snapshot.moduleError != null ||
+            _state.value.sessionId == null
+        val diagnostic = replacementGuard.reconcile(
+            installed = if (unavailable) null else snapshot.modules,
+            inventoryUnavailable = unavailable,
+        )
+        if (diagnostic == null) {
+            lastSafetyDiagnostic = null
+        } else if (diagnostic != lastSafetyDiagnostic) {
+            lastSafetyDiagnostic = diagnostic
+            showMessage(UiMessage.Safety(diagnostic))
+        }
     }
 
     private val actorUid: Int get() = _state.value.snapshot.actorUid
@@ -443,8 +475,8 @@ class ManagerController(
     /**
      * Installs selected packages one at a time in selection order. Each stream
      * is reopened for validation and upload so large archives stay bounded and a
-     * failed item does not stop later items; installed configuration is only
-     * replaced by the existing installer after a successful item.
+     * failed item does not stop later items. A package that targets an installed
+     * module is blocked unless its existing data can be protected.
      */
     fun installModules(openStreams: List<() -> InputStream?>) {
         if (openStreams.isEmpty()) return
@@ -453,40 +485,8 @@ class ManagerController(
             val outcomes = mutableListOf<PackageInstallResult>()
             for ((index, open) in openStreams.withIndex()) {
                 currentCoroutineContext().ensureActive()
-                val (installed, failure) = try {
-                    withContext(Dispatchers.IO) {
-                        val first = open() ?: return@withContext false to PackageInstallFailure.OpenFailed
-                        val validation = first.use { input -> ModuleZipValidator.validate(input) }
-                        if (validation != null) {
-                            return@withContext false to PackageInstallFailure.Validation(validation)
-                        }
-                        val second = open() ?: return@withContext false to PackageInstallFailure.ReopenFailed
-                        val result = second.use { input -> repository.installModuleZip(session, input) }
-                        if (installResultSucceeded(result)) {
-                            true to null
-                        } else {
-                            val detail = result.stderr.trim().ifBlank { result.stdout.trim() }
-                            false to if (detail.isNotEmpty()) {
-                                PackageInstallFailure.Backend(detail)
-                            } else {
-                                PackageInstallFailure.Unknown
-                            }
-                        }
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (local: LocalPackageException) {
-                    false to PackageInstallFailure.Local(local.error)
-                } catch (failure: Exception) {
-                    val detail = failure.message.orEmpty().trim()
-                    false to if (detail.isNotEmpty()) {
-                        PackageInstallFailure.Backend(detail)
-                    } else {
-                        PackageInstallFailure.Unknown
-                    }
-                }
+                val (installed, failure) = installOne(open, session)
                 outcomes += PackageInstallResult(index + 1, installed, failure)
-                if (!_state.value.snapshot.serviceDown) refreshSnapshot()
             }
             showMessage(
                 UiMessage.InstallSummary(
@@ -527,59 +527,123 @@ class ManagerController(
             var ok = false
             var failure: PackageInstallFailure? = null
             try {
-                withContext(Dispatchers.IO) {
-                    val first = openStream()
-                    if (first == null) {
-                        failure = PackageInstallFailure.OpenFailed
-                        return@withContext
-                    }
-                    val validationError = first.use { input -> ModuleZipValidator.validate(input) }
-                    if (validationError != null) {
-                        failure = PackageInstallFailure.Validation(validationError)
-                        return@withContext
-                    }
-                    val second = openStream()
-                    if (second == null) {
-                        failure = PackageInstallFailure.ReopenFailed
-                        return@withContext
-                    }
-                    val result = second.use { input -> repository.installModuleZip(session, input) }
-                    ok = installResultSucceeded(result)
-                    if (!ok) {
-                        val detail = result.stderr.trim().ifBlank { result.stdout.trim() }
-                        failure = if (detail.isNotEmpty()) {
-                            PackageInstallFailure.Backend(detail)
-                        } else {
-                            PackageInstallFailure.Unknown
-                        }
-                    }
-                }
-                if (ok && !_state.value.snapshot.serviceDown) {
-                    try {
-                        refreshSnapshot()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        // The install succeeded; a follow-up read failure must not flip the result.
-                    }
-                }
+                val outcome = installOne(openStream, session)
+                ok = outcome.first
+                failure = outcome.second
             } catch (cancelled: CancellationException) {
                 failure = PackageInstallFailure.Cancelled
                 throw cancelled
-            } catch (local: LocalPackageException) {
-                failure = PackageInstallFailure.Local(local.error)
-            } catch (error: Exception) {
-                val detail = error.message.orEmpty().trim()
-                failure = if (detail.isNotEmpty()) {
-                    PackageInstallFailure.Backend(detail)
-                } else {
-                    PackageInstallFailure.Unknown
-                }
             } finally {
                 runCatching(cleanup)
                 onFinished(ok, UiMessage.RepositoryInstall(RepositoryInstallResult(ok, label, failure)))
             }
         }
+    }
+
+    private suspend fun installOne(
+        openStream: () -> InputStream?,
+        session: Long,
+    ): Pair<Boolean, PackageInstallFailure?> {
+        var pendingOperation: PendingManagerOperation? = null
+        var backendAccepted = false
+        var failure: PackageInstallFailure? = null
+        try {
+            withContext(Dispatchers.IO) {
+                val first = openStream()
+                if (first == null) {
+                    failure = PackageInstallFailure.OpenFailed
+                    return@withContext
+                }
+                val inspection = first.use { input -> ModuleZipValidator.inspect(input) }
+                if (inspection.problem != null) {
+                    failure = PackageInstallFailure.Validation(inspection.problem)
+                    return@withContext
+                }
+                val snapshot = _state.value.snapshot
+                val inventoryUnavailable = snapshot.serviceDown || snapshot.moduleError != null ||
+                    _state.value.sessionId == null
+                val decision = replacementGuard.beginInstall(
+                    targetModuleId = inspection.moduleId,
+                    expectedVersion = inspection.version,
+                    expectedVersionCode = inspection.versionCode,
+                    installed = if (inventoryUnavailable) null else snapshot.modules,
+                    inventoryUnavailable = inventoryUnavailable,
+                )
+                if (decision is InstallGateDecision.Blocked) {
+                    failure = PackageInstallFailure.Safety(decision.diagnostic, decision.detail)
+                    return@withContext
+                }
+                pendingOperation = (decision as InstallGateDecision.Allowed).operation
+                val second = openStream()
+                if (second == null) {
+                    failure = PackageInstallFailure.ReopenFailed
+                    return@withContext
+                }
+                val result = second.use { input -> repository.installModuleZip(session, input) }
+                backendAccepted = installResultSucceeded(result)
+                if (!backendAccepted) {
+                    val detail = result.stderr.trim().ifBlank { result.stdout.trim() }
+                    failure = if (detail.isNotEmpty()) {
+                        PackageInstallFailure.Backend(detail)
+                    } else {
+                        PackageInstallFailure.Unknown
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (local: LocalPackageException) {
+            failure = PackageInstallFailure.Local(local.error)
+        } catch (error: Exception) {
+            val detail = error.message.orEmpty().trim()
+            failure = if (detail.isNotEmpty()) {
+                PackageInstallFailure.Backend(detail)
+            } else {
+                PackageInstallFailure.Unknown
+            }
+        }
+        val operation = pendingOperation
+        if (operation != null && backendAccepted) {
+            val diagnostic = verifyInstalledOperation(operation)
+            if (diagnostic == RecoveryDiagnostic.RECOVERY_VERIFIED) {
+                lastSafetyDiagnostic = null
+                return true to null
+            }
+            lastSafetyDiagnostic = diagnostic
+            return false to PackageInstallFailure.Safety(diagnostic)
+        }
+        if (operation != null) {
+            // The intent record stays unresolved so a restart cannot drop it.
+            lastSafetyDiagnostic = null
+        }
+        if (!_state.value.snapshot.serviceDown) {
+            try {
+                refreshSnapshot(reportRecovery = false)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the operation outcome; recovery is reported on the next refresh.
+            }
+        }
+        return false to (failure ?: PackageInstallFailure.Unknown)
+    }
+
+    private suspend fun verifyInstalledOperation(operation: PendingManagerOperation): RecoveryDiagnostic {
+        val snapshot = try {
+            refreshSnapshot(reportRecovery = false)
+            _state.value.snapshot
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return RecoveryDiagnostic.RECOVERY_INCOMPLETE
+        }
+        val unavailable = snapshot.serviceDown || snapshot.moduleError != null ||
+            _state.value.sessionId == null
+        return replacementGuard.verifyOperation(
+            operationId = operation.operationId,
+            installed = if (unavailable) null else snapshot.modules,
+            inventoryUnavailable = unavailable,
+        )
     }
 
     companion object {

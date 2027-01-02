@@ -1,6 +1,7 @@
 package com.srm.manager
 
 import com.srm.manager.data.LocalPackageError
+import com.srm.manager.data.RecoveryDiagnostic
 import com.srm.manager.data.ServiceState
 import com.srm.manager.data.ZipValidationProblem
 
@@ -42,6 +43,7 @@ sealed interface PackageInstallFailure {
     data class Validation(val problem: ZipValidationProblem) : PackageInstallFailure
     data class Local(val error: LocalPackageError) : PackageInstallFailure
     data class Backend(val detail: String) : PackageInstallFailure
+    data class Safety(val diagnostic: RecoveryDiagnostic, val detail: String? = null) : PackageInstallFailure
     data object Cancelled : PackageInstallFailure
     data object Unknown : PackageInstallFailure
 }
@@ -80,5 +82,6 @@ sealed interface UiMessage {
     data object Cancelled : UiMessage
     data object SessionRequired : UiMessage
     data class Recovery(val result: RecoveryResult) : UiMessage
+    data class Safety(val diagnostic: RecoveryDiagnostic, val detail: String? = null) : UiMessage
     data class Plain(val text: String) : UiMessage
 }

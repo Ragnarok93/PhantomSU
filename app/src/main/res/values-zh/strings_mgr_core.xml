@@ -42,6 +42,7 @@
     <string name="mgr_prop_id_mismatch">压缩包模块 ID %1$s 与目录模块 ID %2$s 不匹配。</string>
 
     <string name="mgr_review_warn_downgrade">此压缩包比已安装版本旧（%1$s 至 %2$s）。</string>
+    <string name="mgr_review_warn_unsafe_replacement">无法保护现有模块数据，因此已阻止替换。不会进行任何更改。</string>
 
     <string name="mgr_unknown_expected_digest">预期摘要：来源未提供。显示的 SHA-256 仅供参考。</string>
     <string name="mgr_unknown_publisher">发布者身份：不可用。</string>
@@ -252,6 +253,11 @@
     <string name="mgr_msg_recovery_recovered">已在中断的还原后恢复之前的设置。</string>
     <string name="mgr_msg_recovery_corrupt">恢复日志无法读取。设置未更改；请检查备份日志文件。</string>
     <string name="mgr_msg_recovery_failed">无法恢复先前的设置。恢复日志已保留以便重试。</string>
+    <string name="mgr_safety_operation_failed">操作失败。请在重试前检查恢复状态。</string>
+    <string name="mgr_safety_recovery_incomplete">恢复未完成。无法验证现有数据；在验证成功前，后续安装将被阻止。</string>
+    <string name="mgr_safety_recovery_failed">恢复失败。无法独立验证现有数据；恢复记录已保留。</string>
+    <string name="mgr_safety_preservation_unknown">替换已阻止：无法保护现有模块数据。未进行任何更改。</string>
+    <string name="mgr_safety_recovery_verified">恢复已独立验证。操作已完成，恢复记录已清除。</string>
 
     <string name="mgr_op_grant">授权</string>
     <string name="mgr_op_deny">拒绝</string>

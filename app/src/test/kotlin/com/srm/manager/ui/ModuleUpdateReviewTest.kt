@@ -27,8 +27,11 @@ import androidx.test.core.app.ActivityScenario
 import com.ghostlock.app.R
 import com.ghostlock.app.ui.PhantomSuTheme
 import com.srm.manager.ManagerController
+import com.srm.manager.PackageInstallFailure
+import com.srm.manager.UiMessage
 import com.srm.manager.data.ManagerRepository
 import com.srm.manager.data.ModuleUpdateCheckResult
+import com.srm.manager.data.RecoveryDiagnostic
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
@@ -169,6 +172,16 @@ class ModuleUpdateReviewTest {
         }, "Review dialog did not close")
     }
 
+    private fun assertBlockedReplacementReported() {
+        waitFor({
+            controller?.state?.value?.message is UiMessage.RepositoryInstall
+        }, "Blocked replacement result never arrived")
+        val message = controller!!.state.value.message as UiMessage.RepositoryInstall
+        assertFalse(message.result.ok)
+        val failure = message.result.failure as PackageInstallFailure.Safety
+        assertEquals(RecoveryDiagnostic.PRESERVATION_UNKNOWN, failure.diagnostic)
+    }
+
     private fun testClient(
         outcomes: List<ModuleUpdateCheckResult> = emptyList(),
         body: () -> java.io.InputStream,
@@ -185,6 +198,7 @@ class ModuleUpdateReviewTest {
     }
 
     @Test
+    // Existing regression-test name retained; the expected outcome is now a blocked replacement.
     fun remoteReviewShowsOriginAndKnownUpgradeThenConfirmsOneHandoffAndCleansArchive() {
         val gateway = FakeManagerGateway()
         val client = testClient { moduleZip().inputStream() }
@@ -208,12 +222,18 @@ class ModuleUpdateReviewTest {
             composeRule.onAllNodesWithText("versionCode 1", substring = true)
                 .fetchSemanticsNodes().also { assertTrue(it.isNotEmpty()) }
 
+            // The replacement warning is visible before confirmation.
+            composeRule.onAllNodesWithText(
+                label(R.string.mgr_review_warn_unsafe_replacement),
+                substring = true,
+            ).fetchSemanticsNodes().also { assertTrue(it.isNotEmpty()) }
             val confirm = dialogButton(label(R.string.mgr_review_install))
             confirm.assertIsEnabled().performClick()
             waitForReviewClosed()
-            waitFor({ gateway.installCalls == 1 && gateway.cleanupCalls >= 1 }, "Install did not finish")
+            waitFor({ cacheZips().isEmpty() && gateway.installCalls == 0 }, "Install did not finish")
+            assertBlockedReplacementReported()
             assertTrue(cacheZips().isEmpty())
-            assertEquals(1, gateway.installCalls)
+            assertEquals(0, gateway.installCalls)
             assertEquals(1, reviewDialogsShown)
             assertEquals(1, openDownloads)
             // The dialog is gone; there is no second confirmation control to hand off again.
@@ -241,11 +261,12 @@ class ModuleUpdateReviewTest {
                 click.action?.invoke()
             }
             waitForReviewClosed()
-            waitFor({ gateway.installCalls == 1 && gateway.cleanupCalls >= 1 }, "Install did not finish")
+            waitFor({ cacheZips().isEmpty() && gateway.installCalls == 0 }, "Install did not finish")
+            assertBlockedReplacementReported()
             Thread.sleep(150)
             testIdleMain()
             composeRule.waitForIdle()
-            assertEquals(1, gateway.installCalls)
+            assertEquals(0, gateway.installCalls)
             assertEquals(1, reviewDialogsShown)
             assertTrue(cacheZips().isEmpty())
             composeRule.onAllNodesWithText(label(R.string.mgr_review_install)).assertCountEquals(0)
@@ -349,8 +370,10 @@ class ModuleUpdateReviewTest {
             waitForReviewTitle(blocked = false)
             dialogButton(label(R.string.mgr_review_install)).performClick()
             waitForReviewClosed()
-            waitFor({ gateway.installCalls == 1 && gateway.cleanupCalls >= 1 }, "Retry install did not finish")
+            waitFor({ cacheZips().isEmpty() && gateway.installCalls == 0 }, "Retry install did not finish")
+            assertBlockedReplacementReported()
             assertEquals(1, openDownloads)
+            assertEquals(0, gateway.installCalls)
             assertTrue(cacheZips().isEmpty())
         } finally {
             scenario.close()

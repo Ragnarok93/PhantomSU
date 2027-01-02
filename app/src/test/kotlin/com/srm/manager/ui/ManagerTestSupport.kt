@@ -5,6 +5,7 @@ import com.srm.manager.ManagerController
 import com.srm.manager.data.CommandResult
 import com.srm.manager.data.DownloadResponse
 import com.srm.manager.data.ManagerRepository
+import com.srm.manager.data.ModuleInfo
 import com.srm.manager.data.ModuleUpdateCheckResult
 import com.srm.manager.data.ModuleUpdateClient
 import com.srm.manager.data.ModuleUpdateInfo
@@ -32,7 +33,16 @@ internal class FakeManagerGateway : SrmGateway {
     var installResult = CommandResult(0, "installed fixture\n", "")
     var installCalls = 0
     var cleanupCalls = 0
+    /** Inventory reported after one simulated install completes. */
+    var afterInstallModule: ModuleInfo? = null
+    private var installedOverride: ModuleInfo? = null
     private var nextSession = 1L
+
+    /** Replaces the reported module inventory for a recovery/verification scenario. */
+    fun reportInstalledModule(module: ModuleInfo) {
+        installedOverride = module
+        modulePresent = true
+    }
     private val liveSessions = mutableListOf<Long>()
     private val uploads = mutableMapOf<String, ByteArrayOutputStream>()
     private val encoded = mutableMapOf<String, StringBuilder>()
@@ -63,13 +73,21 @@ internal class FakeManagerGateway : SrmGateway {
             }
             "modules" -> {
                 if (!live(session)) denied
-                else if (!modulePresent) CommandResult(0, "count=0", "")
-                else CommandResult(
-                    0,
-                    "count=1 probe:${if (moduleEnabled) "enabled" else "disabled"}:" +
-                        "$moduleVersion:webroot",
-                    "",
-                )
+                else {
+                    val override = installedOverride
+                    if (override != null) {
+                        CommandResult(0, "count=1 ${override.id}:enabled:${override.version}", "")
+                    } else if (!modulePresent) {
+                        CommandResult(0, "count=0", "")
+                    } else {
+                        CommandResult(
+                            0,
+                            "count=1 probe:${if (moduleEnabled) "enabled" else "disabled"}:" +
+                                "$moduleVersion:webroot",
+                            "",
+                        )
+                    }
+                }
             }
             "moduleinfo" -> {
                 if (!live(session)) denied
@@ -133,6 +151,10 @@ internal class FakeManagerGateway : SrmGateway {
                 .find(script)?.groupValues?.get(1) ?: return CommandResult(2, "", "bad install")
             uploads[work]?.write(Base64.getDecoder().decode(encoded.getValue(work).toString()))
             installCalls++
+            if (installResult.exit == 0 && afterInstallModule != null) {
+                installedOverride = afterInstallModule
+                modulePresent = true
+            }
             return installResult
         }
         if (script.startsWith("rm -rf -- '")) {

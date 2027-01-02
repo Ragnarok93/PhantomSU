@@ -14,6 +14,7 @@ import com.srm.manager.UiMessage
 import com.srm.manager.data.InstallRiskOutcome
 import com.srm.manager.data.LocalPackageError
 import com.srm.manager.data.ServiceState
+import com.srm.manager.data.RecoveryDiagnostic
 import com.srm.manager.data.classifyInstallRiskOutcome
 import com.srm.manager.data.extractRiskReason
 
@@ -96,9 +97,21 @@ private fun installFailureText(failure: PackageInstallFailure?): String = when (
             else -> failure.detail
         }
     }
+    is PackageInstallFailure.Safety -> safetyDiagnosticText(failure.diagnostic)
     PackageInstallFailure.Cancelled -> stringResource(R.string.mgr_msg_cancelled)
     PackageInstallFailure.Unknown, null -> stringResource(R.string.mgr_msg_operation_failed)
 }
+
+@Composable
+internal fun safetyDiagnosticText(diagnostic: RecoveryDiagnostic): String = stringResource(
+    when (diagnostic) {
+        RecoveryDiagnostic.OPERATION_FAILED -> R.string.mgr_safety_operation_failed
+        RecoveryDiagnostic.RECOVERY_INCOMPLETE -> R.string.mgr_safety_recovery_incomplete
+        RecoveryDiagnostic.RECOVERY_FAILED -> R.string.mgr_safety_recovery_failed
+        RecoveryDiagnostic.PRESERVATION_UNKNOWN -> R.string.mgr_safety_preservation_unknown
+        RecoveryDiagnostic.RECOVERY_VERIFIED -> R.string.mgr_safety_recovery_verified
+    },
+)
 
 @Composable
 private fun packageInstallResultText(result: PackageInstallResult): String = if (result.installed) {
@@ -168,6 +181,7 @@ internal fun uiMessageText(message: UiMessage): String = when (message) {
             RecoveryResult.FAILED -> R.string.mgr_msg_recovery_failed
         },
     )
+    is UiMessage.Safety -> safetyDiagnosticText(message.diagnostic)
     is UiMessage.Plain -> message.text
 }
 
@@ -179,6 +193,7 @@ internal fun uiMessageIsError(message: UiMessage): Boolean = when (message) {
     is UiMessage.InstallSummary -> message.failed > 0
     is UiMessage.RepositoryInstall -> !message.result.ok
     is UiMessage.Recovery -> message.result != RecoveryResult.RECOVERED
+    is UiMessage.Safety -> message.diagnostic != RecoveryDiagnostic.RECOVERY_VERIFIED
     is UiMessage.Plain, UiMessage.Busy, UiMessage.Cancelling, UiMessage.Cancelled, UiMessage.SessionRequired,
     is UiMessage.SessionOpened -> false
 }

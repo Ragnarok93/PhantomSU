@@ -64,8 +64,6 @@
     <string name="mgr_host_run_logs_summary">View and copy operation output</string>
     <string name="mgr_host_diagnostics_audit">Diagnostics and audit log</string>
     <string name="mgr_host_about_phantom_su">About PhantomSU</string>
-    <string name="mgr_host_compatibility">Compatibility</string>
-    <string name="mgr_host_compatibility_text">Root access on this stock kernel requires explicit application integration. System-wide su interception is unavailable. Standard su support is confirmed only for the single test app used on the proven device; every other app needs separate validation.</string>
 
     <string name="mgr_host_onboarding_title">Before you use PhantomSU</string>
     <string name="mgr_host_onboarding_supported">Supported configuration: SM-G986U1 with stock kernel 4.19.113-27095354 only. Other devices are unverified.</string>

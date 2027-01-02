@@ -23,10 +23,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 
 class ShortcutDialogInstrumentedTest {
+    private val composeRule = createComposeRule()
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val rules: RuleChain = RuleChain.outerRule(DeviceReadyRule()).around(composeRule)
 
     private class FakePublisher : ShortcutPublisher {
         val attempts = mutableListOf<ShortcutPinAttempt>()

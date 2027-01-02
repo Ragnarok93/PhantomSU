@@ -64,8 +64,6 @@
     <string name="mgr_host_run_logs_summary">查看并复制操作输出</string>
     <string name="mgr_host_diagnostics_audit">诊断和审计日志</string>
     <string name="mgr_host_about_phantom_su">关于 PhantomSU</string>
-    <string name="mgr_host_compatibility">兼容性</string>
-    <string name="mgr_host_compatibility_text">此原厂内核上的 root 访问需要明确的应用集成。系统级 su 拦截不可用。仅对已验证设备上所使用的单个测试应用确认支持标准 su；其他每个应用都需要单独验证。</string>
 
     <string name="mgr_host_onboarding_title">使用 PhantomSU 之前</string>
     <string name="mgr_host_onboarding_supported">支持的配置：仅限 SM-G986U1 与原厂内核 4.19.113-27095354。其他设备尚未验证。</string>

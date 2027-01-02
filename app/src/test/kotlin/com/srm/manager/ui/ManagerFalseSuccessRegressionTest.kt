@@ -37,7 +37,7 @@ class ManagerFalseSuccessRegressionTest {
         }
         val controller = refreshedController(gateway)
         try {
-            controller.installModule { moduleZip().inputStream() }
+            controller.installModule { moduleZip(id = "fresh-blocked").inputStream() }
             waitFor({
                 controller.state.value.message is UiMessage.InstallSummary && !controller.state.value.busy
             }, "install summary never arrived")
@@ -60,7 +60,7 @@ class ManagerFalseSuccessRegressionTest {
         var callback: Pair<Boolean, UiMessage>? = null
         try {
             controller.installRepositoryModule(
-                openStream = { moduleZip().inputStream() },
+                openStream = { moduleZip(id = "fresh-expired").inputStream() },
                 cleanup = {},
                 label = "fixture",
             ) { ok, message -> callback = ok to message }

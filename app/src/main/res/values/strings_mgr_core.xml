@@ -42,6 +42,7 @@
     <string name="mgr_prop_id_mismatch">Archive module id %1$s does not match catalog module id %2$s.</string>
 
     <string name="mgr_review_warn_downgrade">This archive is older than the installed version (%1$s to %2$s).</string>
+    <string name="mgr_review_warn_unsafe_replacement">Replacement is blocked because existing module data cannot be protected. No changes will be made.</string>
 
     <string name="mgr_unknown_expected_digest">Expected digest: not provided by the source. Computed SHA-256 is shown for record only.</string>
     <string name="mgr_unknown_publisher">Publisher identity: unavailable.</string>
@@ -252,6 +253,11 @@
     <string name="mgr_msg_recovery_recovered">Recovered the previous settings after an interrupted restore.</string>
     <string name="mgr_msg_recovery_corrupt">Recovery journal is unreadable. Settings were not changed; inspect the backup journal file.</string>
     <string name="mgr_msg_recovery_failed">Could not recover the previous settings. The recovery journal was kept for retry.</string>
+    <string name="mgr_safety_operation_failed">The operation failed. Check the recovery status before trying again.</string>
+    <string name="mgr_safety_recovery_incomplete">Recovery is incomplete. Existing data could not be verified; further installations are blocked until verification succeeds.</string>
+    <string name="mgr_safety_recovery_failed">Recovery failed. Existing data could not be independently verified; the recovery record was kept.</string>
+    <string name="mgr_safety_preservation_unknown">Replacement blocked: existing module data cannot be protected. No changes were made.</string>
+    <string name="mgr_safety_recovery_verified">Recovery independently verified. The operation completed and its recovery record was cleared.</string>
 
     <string name="mgr_op_grant">grant</string>
     <string name="mgr_op_deny">deny</string>

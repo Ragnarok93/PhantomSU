@@ -61,6 +61,7 @@ internal fun packageBlockingReasonText(reason: PackageBlockingReason): String = 
 
 @Composable
 internal fun packageWarningText(warning: PackageWarning): String = when (warning) {
+    PackageWarning.UnsafeReplacement -> stringResource(R.string.mgr_review_warn_unsafe_replacement)
     is PackageWarning.Downgrade -> stringResource(
         R.string.mgr_review_warn_downgrade,
         warning.installedVersion,

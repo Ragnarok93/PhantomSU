@@ -70,6 +70,7 @@ internal sealed interface PackageBlockingReason {
 
 internal sealed interface PackageWarning {
     data class Downgrade(val installedVersion: String, val archiveVersion: String?) : PackageWarning
+    data object UnsafeReplacement : PackageWarning
 }
 
 enum class LocalPackageError {
@@ -292,6 +293,7 @@ internal fun reviewModulePackage(
                     if (versionChange == VersionChange.DOWNGRADE) {
                         warnings += PackageWarning.Downgrade(current.version, moduleVersion)
                     }
+                    warnings += PackageWarning.UnsafeReplacement
                     if (installedVersionCode == null) {
                         unknown += PackageUnknownEvidence.INSTALLED_VERSION_CODE_UNAVAILABLE
                     }

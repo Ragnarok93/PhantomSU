@@ -34,6 +34,8 @@ import com.srm.manager.ManagerController
 import com.srm.manager.data.AndroidHarnessSource
 import com.srm.manager.data.HarnessDeployer
 import com.srm.manager.data.ManagerRepository
+import com.srm.manager.data.ModuleReplacementGuard
+import com.srm.manager.data.ReplacementJournalStore
 import com.srm.manager.data.ShizukuGateway
 import com.srm.manager.data.ShortcutContract
 import com.srm.manager.data.ShortcutRequest
@@ -61,6 +63,7 @@ class MainActivity : ComponentActivity() {
                 ShizukuGateway(),
                 harness = HarnessDeployer(AndroidHarnessSource(applicationContext.assets)),
             ),
+            ModuleReplacementGuard(ReplacementJournalStore.android(applicationContext)),
         )
     }
     private val documentPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->

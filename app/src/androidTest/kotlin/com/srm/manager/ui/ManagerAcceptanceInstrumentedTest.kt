@@ -46,6 +46,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -101,6 +102,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 
 /**
  * Inert physical-device checks for the Manager surfaces. Every dependency is
@@ -109,8 +111,10 @@ import org.junit.Test
  * modules, document providers or network endpoints are read or written.
  */
 class ManagerAcceptanceInstrumentedTest {
+    private val compose = createAndroidComposeRule<ComponentActivity>()
+
     @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
+    val rules: RuleChain = RuleChain.outerRule(DeviceReadyRule()).around(compose)
 
     private val contexts = mutableListOf<InertContext>()
 
@@ -630,8 +634,11 @@ class ManagerAcceptanceInstrumentedTest {
         compose.waitUntil(timeoutMillis = 15_000) {
             compose.onAllNodesWithText(label(R.string.mgr_bak_contents_title)).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText(label(R.string.mgr_bak_import_settings)).assertIsEnabled().performClick()
         compose.waitForIdle()
+        compose.onNodeWithText(label(R.string.mgr_bak_import_settings))
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(timeoutMillis = 10_000) { registry.launches == 1 }
         assertEquals(1, registry.launches)
         assertEquals("OpenDocument", registry.lastContract)
         compose.runOnIdle { registry.deliver(Uri.fromFile(backupFile)) }
