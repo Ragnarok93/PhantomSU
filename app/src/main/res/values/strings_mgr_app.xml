@@ -347,13 +347,6 @@
     <string name="mgr_diag_share_subject">PhantomSU diagnostics</string>
     <string name="mgr_diag_share_chooser">Share diagnostics</string>
 
-    <string name="mgr_about_root_service">Root service</string>
-    <string name="mgr_about_connection">Connection</string>
-    <string name="mgr_about_session_timeout">Session timeout</string>
-    <plurals name="mgr_about_seconds">
-        <item quantity="one">%1$d second</item>
-        <item quantity="other">%1$d seconds</item>
-    </plurals>
     <string name="mgr_about_about_app">About PhantomSU</string>
     <string name="mgr_about_app_version">App version</string>
     <string name="mgr_about_manager_uid">Manager UID</string>

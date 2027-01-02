@@ -344,12 +344,6 @@
     <string name="mgr_diag_share_subject">PhantomSU 诊断</string>
     <string name="mgr_diag_share_chooser">分享诊断</string>
 
-    <string name="mgr_about_root_service">根服务</string>
-    <string name="mgr_about_connection">连接</string>
-    <string name="mgr_about_session_timeout">会话超时</string>
-    <plurals name="mgr_about_seconds">
-        <item quantity="other">%1$d 秒</item>
-    </plurals>
     <string name="mgr_about_about_app">关于 PhantomSU</string>
     <string name="mgr_about_app_version">应用版本</string>
     <string name="mgr_about_manager_uid">Manager UID</string>

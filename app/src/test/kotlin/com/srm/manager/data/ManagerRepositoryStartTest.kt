@@ -58,7 +58,7 @@ class ManagerRepositoryStartTest {
     @Test
     fun stoppedServiceIsStartedAndThenReadable() = runBlocking {
         val gateway = FakeGateway(startSucceeds = true)
-        val snapshot = ManagerRepository(gateway).refresh()
+        val snapshot = ManagerRepository(gateway).refresh(startService = true)
 
         assertTrue("the repository must issue the start command", gateway.started)
         assertEquals(ServiceState.READY, snapshot.service)
@@ -69,7 +69,7 @@ class ManagerRepositoryStartTest {
     @Test
     fun failedStartIsReportedAndStillDown() = runBlocking {
         val gateway = FakeGateway(startSucceeds = false)
-        val snapshot = ManagerRepository(gateway).refresh()
+        val snapshot = ManagerRepository(gateway).refresh(startService = true)
 
         assertEquals(ServiceState.DOWN, snapshot.service)
         assertTrue(snapshot.startNote.orEmpty().startsWith("Start failed: "))
@@ -83,7 +83,7 @@ class ManagerRepositoryStartTest {
             override suspend fun ensureDeployed(gateway: SrmGateway): CommandResult =
                 CommandResult(1, "", "harness deploy failed: disk full")
         }
-        val snapshot = ManagerRepository(gateway, harness = harness).refresh()
+        val snapshot = ManagerRepository(gateway, harness = harness).refresh(startService = true)
 
         assertEquals(ServiceState.GATEWAY_UNAVAILABLE, snapshot.service)
         assertTrue(snapshot.serviceDetail.contains("disk full"))
@@ -94,7 +94,7 @@ class ManagerRepositoryStartTest {
     @Test
     fun startCommandIsTheProvenColdStartLine() = runBlocking {
         val gateway = FakeGateway(startSucceeds = false)
-        ManagerRepository(gateway).refresh()
+        ManagerRepository(gateway).refresh(startService = true)
         val script = gateway.commands.first { it.contains("./srmd --root-exec") }
 
         assertTrue(script.contains("cd /data/local/tmp/srm"))

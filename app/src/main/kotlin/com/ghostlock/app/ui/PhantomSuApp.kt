@@ -106,7 +106,7 @@ internal fun PhantomSuApp(
     pendingPage: PhantomPage? = null,
     navigationToken: Int = 0,
     onPendingPageConsumed: () -> Unit = {},
-    manager: @Composable () -> Unit,
+    manager: @Composable (rootAccess: @Composable () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val appearance = remember(context) { AppearancePreferences(context) }
@@ -239,10 +239,11 @@ internal fun PhantomSuApp(
                         ) {
                             when (page) {
                                 PhantomPage.Home -> {
-                                    manager()
-                                    RootStatus(state, managerSessionActive, actions::onRun) { navigate(PhantomPage.RunLogs) }
+                                    manager {
+                                        RootStatus(state, managerSessionActive, actions::onRun) { navigate(PhantomPage.RunLogs) }
+                                    }
                                 }
-                                PhantomPage.Apps, PhantomPage.Modules, PhantomPage.Audit, PhantomPage.Diagnostics, PhantomPage.About -> manager()
+                                PhantomPage.Apps, PhantomPage.Modules, PhantomPage.Audit, PhantomPage.Diagnostics, PhantomPage.About -> manager {}
                                 PhantomPage.Backup -> BackupSettingsScreen()
                                 PhantomPage.Templates -> TemplateSettingsScreen()
                                 PhantomPage.Settings -> {

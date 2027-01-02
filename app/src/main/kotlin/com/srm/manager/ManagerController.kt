@@ -82,23 +82,25 @@ class ManagerController(
     internal val riskProtection: StateFlow<RiskProtectionState> =
         _riskProtection.asStateFlow()
     private var refreshQueued = false
+    private var refreshQueuedStartService = false
     private var activeJob: Job? = null
     private var lastSafetyDiagnostic: RecoveryDiagnostic? = null
     private val sessionLock = Mutex()
 
     /**
-     * Re-reads the pages. A stopped root service is started first, so the Retry
-     * control does something instead of repeating a ping that cannot connect.
-     * A refresh requested while an operation is busy runs once that operation
-     * finishes instead of being dropped.
+     * Re-reads the pages. The root service is started only when [startService]
+     * is true, after an explicit "Start root session" run; passive page loads
+     * and navigation never start it. A refresh requested while an operation is
+     * busy runs once that operation finishes instead of being dropped.
      */
-    fun refresh() {
+    fun refresh(startService: Boolean = false) {
         if (_state.value.busy) {
             refreshQueued = true
+            refreshQueuedStartService = refreshQueuedStartService || startService
             return
         }
         runOperation {
-            refreshSnapshot()
+            refreshSnapshot(startService = startService)
             val snapshot = _state.value.snapshot
             if (snapshot.service == com.srm.manager.data.ServiceState.READY) ensureManagerSession()
             val current = _state.value.snapshot
@@ -139,8 +141,15 @@ class ManagerController(
 
     fun dispose() = scope.cancel()
 
-    private suspend fun refreshSnapshot(reportRecovery: Boolean = true) {
-        val snapshot = repository.refresh(_state.value.sessionId, _state.value.sessionPkg)
+    private suspend fun refreshSnapshot(
+        reportRecovery: Boolean = true,
+        startService: Boolean = false,
+    ) {
+        val snapshot = repository.refresh(
+            _state.value.sessionId,
+            _state.value.sessionPkg,
+            startService = startService,
+        )
         _state.value = _state.value.copy(snapshot = snapshot, sessionId = snapshot.moduleSessionId)
         val protection = if (snapshot.service == ServiceState.READY) {
             val reply = runCatching { repository.riskProtectionStatus() }.getOrNull()
@@ -802,8 +811,10 @@ class ManagerController(
                 activeJob = null
                 _state.value = _state.value.copy(busy = false)
                 if (refreshQueued) {
+                    val queuedStartService = refreshQueuedStartService
                     refreshQueued = false
-                    refresh()
+                    refreshQueuedStartService = false
+                    refresh(startService = queuedStartService)
                 }
             }
         }

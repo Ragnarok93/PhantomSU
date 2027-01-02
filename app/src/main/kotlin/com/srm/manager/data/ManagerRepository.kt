@@ -27,7 +27,11 @@ class ManagerRepository(
     private val harness: HarnessInstaller? = null,
 ) {
 
-    suspend fun refresh(moduleSessionId: Long? = null, sessionPkg: String = "com.phantomsu.app"): ManagerSnapshot {
+    suspend fun refresh(
+        moduleSessionId: Long? = null,
+        sessionPkg: String = "com.phantomsu.app",
+        startService: Boolean = false,
+    ): ManagerSnapshot {
         val gatewayStatus = gateway.status
         if (gatewayStatus != GatewayStatus.READY) {
             val (service, detail) = when (gatewayStatus) {
@@ -64,10 +68,10 @@ class ManagerRepository(
         var ping = gateway.srm(null, "ping")
         var state = ServiceClassifier.classify(ping)
         var startNote: String? = null
-        // A stopped daemon is the normal state after a reboot: nothing starts
-        // srmd for the user, so the page showed "Root service not running" and
-        // Retry only re-sent the ping. Start it here and re-read the state.
-        if (state == ServiceState.DOWN) {
+        // A stopped daemon is the normal state after a reboot. Start it only
+        // when the caller opts in (after an explicit "Start root session" run),
+        // then re-read the state.
+        if (state == ServiceState.DOWN && startService) {
             val start = startService()
             startNote = start.stdout.trim().lineSequence().firstOrNull { it.isNotBlank() }
                 ?: start.stderr.trim().lineSequence().firstOrNull { it.isNotBlank() }

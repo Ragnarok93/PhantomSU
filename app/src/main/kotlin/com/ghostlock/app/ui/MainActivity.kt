@@ -223,7 +223,7 @@ class MainActivity : ComponentActivity() {
             /* The chain just proved uid 0, which is what srmd checks before it
              * runs. Start the root service here so the Manager page is live
              * without a second tap. */
-            GhostlockEffect.RootSessionReady -> managerController.refresh()
+            GhostlockEffect.RootSessionReady -> managerController.refresh(startService = true)
             is GhostlockEffect.Toast -> Toast.makeText(this, effect.resourceId, Toast.LENGTH_SHORT).show()
             is GhostlockEffect.Clipboard -> {
                 getSystemService(ClipboardManager::class.java)
@@ -382,8 +382,10 @@ private fun PhantomSuRoute(
                 pendingPage = pendingPage,
                 navigationToken = navigationToken,
                 onPendingPageConsumed = onPageConsumed,
-                manager = {
-                    ManagerTheme { ManagerApp(managerController, embedded = true) }
+                manager = { rootAccess ->
+                    ManagerTheme {
+                        ManagerApp(managerController, embedded = true, rootAccess = rootAccess)
+                    }
                 },
             )
         }

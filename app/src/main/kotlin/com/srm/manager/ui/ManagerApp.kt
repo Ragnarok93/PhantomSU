@@ -312,7 +312,11 @@ private fun localPackageErrorRes(error: LocalPackageError): Int = when (error) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
+fun ManagerApp(
+    controller: ManagerController,
+    embedded: Boolean = false,
+    rootAccess: @Composable () -> Unit = {},
+) {
     val state by controller.state.collectAsState()
     UpdateLaunchEffect()
     val recoveryContext = LocalContext.current
@@ -340,15 +344,15 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
         return
     }
     if (hostPage != null) {
-        LaunchedEffect(hostPage) { controller.refresh() }
+        LaunchedEffect(hostPage) { controller.refresh(startService = false) }
         ManagerFeedback(state, controller)
         when (hostPage) {
-            PhantomPage.Home -> ManagerOverview(state, controller)
+            PhantomPage.Home -> ManagerOverview(state, controller, rootAccess)
             PhantomPage.Apps -> SuperuserScreen(state, controller)
             PhantomPage.Modules -> ModulesScreen(state, controller)
             PhantomPage.Audit -> AuditLog(state.snapshot)
             PhantomPage.Diagnostics -> DiagnosticsScreen(state, controller)
-            PhantomPage.About -> AboutScreen(state)
+            PhantomPage.About -> AboutScreen()
             else -> Unit
         }
         return
@@ -427,7 +431,7 @@ fun ManagerApp(controller: ManagerController, embedded: Boolean = false) {
                 Page.Superuser -> SuperuserScreen(state, controller)
                 Page.Modules -> ModulesScreen(state, controller)
                 Page.Diagnostics -> DiagnosticsScreen(state, controller)
-                Page.About -> AboutScreen(state)
+                Page.About -> AboutScreen()
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -469,7 +473,11 @@ private fun currentGrants(snapshot: ManagerSnapshot): List<PolicyRule> {
 }
 
 @Composable
-private fun ManagerOverview(state: UiState, controller: ManagerController) {
+private fun ManagerOverview(
+    state: UiState,
+    controller: ManagerController,
+    rootAccess: @Composable () -> Unit = {},
+) {
     val snapshot = state.snapshot
     val go = LocalNavigate.current
     val live = snapshot.sessionLive && !snapshot.serviceDown
@@ -493,6 +501,7 @@ private fun ManagerOverview(state: UiState, controller: ManagerController) {
         active = live,
         unavailable = snapshot.serviceDown,
     )
+    rootAccess()
     fun cardCount(count: Int?): String =
         if (snapshot.serviceDown || count == null) "—" else count.toString()
     OverviewCounts(
@@ -3309,7 +3318,7 @@ private fun UpdateLaunchEffect() {
 }
 
 @Composable
-private fun AboutScreen(state: UiState) {
+private fun AboutScreen() {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -3342,17 +3351,6 @@ private fun AboutScreen(state: UiState) {
         java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
             .format(java.util.Date(lastSuccess))
     } else stringResource(R.string.mgr_about_never)
-    SectionCard(stringResource(R.string.mgr_about_root_service)) {
-        InfoRow(stringResource(R.string.mgr_about_connection), serviceHeadline(state.snapshot.service))
-        val ttl = state.snapshot.diag?.takeUnless { state.snapshot.serviceDown }?.ttl
-        InfoRow(
-            stringResource(R.string.mgr_about_session_timeout),
-            if (ttl != null) pluralStringResource(R.plurals.mgr_about_seconds, ttl, ttl)
-            else stringResource(R.string.mgr_overview_unavailable),
-        )
-    }
-    Spacer(Modifier.height(12.dp))
-
     SectionCard(stringResource(R.string.mgr_about_about_app)) {
         InfoRow(stringResource(R.string.mgr_about_app_version), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         InfoRow(stringResource(R.string.mgr_about_manager_uid), android.os.Process.myUid().toString())
